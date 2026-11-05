@@ -1,6 +1,6 @@
 # Zpeak
 
-A desktop app living in the Tray that acts on text the user has marked in any other app: reading it aloud, explaining it, or translating it.
+A desktop app living in the Tray that acts on text the user has marked in any other app (reading it aloud, explaining it, or translating it) and types what the user says into any other app.
 
 ## Language
 
@@ -19,7 +19,7 @@ One thing Zpeak can do with the Selection. Each Action can be enabled or disable
 _Avoid_: Option, command, feature
 
 **Hotkey**:
-A global key combination bound to exactly one Action, rebindable by the user.
+A global key combination bound to exactly one Action or to Dictation, rebindable by the user.
 _Avoid_: Shortcut, keybinding, short key
 
 **Primary Action**:
@@ -81,3 +81,25 @@ _Avoid_: Engine, TTS backend
 **Language Voice**:
 The Voice the user has chosen for one language; Read Aloud picks the Language Voice matching the Selection's detected language.
 _Avoid_: Default voice
+
+### Dictation
+
+**Dictation**:
+Turning what the user says into text typed at the Insertion Point. It has its own Hotkey but is not an Action: it never reads the Selection and never appears in the Picker.
+_Avoid_: Transcribe, voice typing, speech-to-text
+
+**Insertion Point**:
+The place in the focused app where typed text would appear when Dictation finishes.
+_Avoid_: Cursor, caret, text field
+
+**Listening Indicator**:
+The small animated overlay that shows Dictation is hearing the user, moving with their voice.
+_Avoid_: Recorder, popup, waveform window
+
+**Cleanup**:
+The step that turns raw dictated speech into the text the user meant: dropping filler words such as "uh" and "um", false starts and repeats, and fixing punctuation.
+_Avoid_: Post-processing, formatting, polish
+
+**Vocabulary**:
+The user's own list of words and names that Dictation must spell exactly as written.
+_Avoid_: Glossary, dictionary, custom words
