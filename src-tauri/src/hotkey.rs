@@ -9,7 +9,7 @@ use tauri::{plugin::TauriPlugin, AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::settings::{Store, Target};
-use crate::{dictation, read_aloud};
+use crate::{dictation, mouse, read_aloud};
 
 /// Set while Setup checks that each Hotkey reaches Zpeak.
 pub static TESTING: AtomicBool = AtomicBool::new(false);
@@ -29,20 +29,27 @@ pub fn plugin() -> TauriPlugin<Wry> {
                 return;
             }
             let target = app.state::<Bindings>().0.lock().unwrap().get(&shortcut.id()).copied();
-            if TESTING.load(Ordering::Relaxed) {
-                if let (Some(target), ShortcutState::Pressed) = (target, event.state()) {
-                    let _ = app.emit("setup-hotkey", target);
-                }
-                return;
-            }
-            match (target, event.state()) {
-                (Some(Target::ReadAloud), ShortcutState::Pressed) => read_aloud::trigger(app),
-                (Some(Target::Dictation), ShortcutState::Pressed) => dictation::press(app),
-                (Some(Target::Dictation), ShortcutState::Released) => dictation::release(app),
-                _ => {}
+            if let Some(target) = target {
+                dispatch(app, target, event.state() == ShortcutState::Pressed);
             }
         })
         .build()
+}
+
+/// Runs what a Hotkey is bound to, from the keyboard or a mouse button.
+pub fn dispatch(app: &AppHandle, target: Target, pressed: bool) {
+    if TESTING.load(Ordering::Relaxed) {
+        if pressed {
+            let _ = app.emit("setup-hotkey", target);
+        }
+        return;
+    }
+    match (target, pressed) {
+        (Target::ReadAloud, true) => read_aloud::trigger(app),
+        (Target::Dictation, true) => dictation::press(app),
+        (Target::Dictation, false) => dictation::release(app),
+        _ => {}
+    }
 }
 
 pub fn register_all(app: &AppHandle) {
@@ -54,6 +61,10 @@ pub fn register_all(app: &AppHandle) {
 }
 
 fn bind(app: &AppHandle, target: Target, accelerator: &str) -> Result<(), String> {
+    if let Some(button) = mouse::parse(accelerator) {
+        mouse::bind(target, Some(button));
+        return Ok(());
+    }
     let shortcut = Shortcut::from_str(accelerator).map_err(|e| e.to_string())?;
     app.state::<Bindings>().0.lock().unwrap().insert(shortcut.id(), target);
     app.global_shortcut().register(shortcut).map_err(|e| e.to_string())?;
@@ -65,22 +76,26 @@ fn bind(app: &AppHandle, target: Target, accelerator: &str) -> Result<(), String
 /// warning (but keeps the binding) when macOS or another app holds the keys.
 #[tauri::command]
 pub fn set_hotkey(app: AppHandle, target: Target, accelerator: String) -> Result<Option<String>, String> {
-    let new = Shortcut::from_str(&accelerator).map_err(|e| format!("Not a valid Hotkey: {e}"))?;
-    if new.mods.is_empty() {
-        return Err("A Hotkey needs at least one modifier key.".into());
-    }
+    let normalised = match mouse::parse(&accelerator) {
+        Some(button) => button,
+        None => {
+            let new = Shortcut::from_str(&accelerator).map_err(|e| format!("Not a valid Hotkey: {e}"))?;
+            if new.mods.is_empty() {
+                return Err("A Hotkey needs at least one modifier key.".into());
+            }
+            new.into_string()
+        }
+    };
     let store = app.state::<Store>();
     let settings = store.get();
     for (other, keys) in &settings.hotkeys {
-        if *other != target && Shortcut::from_str(keys).is_ok_and(|s| s.id() == new.id()) {
+        if *other != target && same(keys, &normalised) {
             return Err(format!("Already used by {}.", label(*other)));
         }
     }
-    if let Some(old) = settings.hotkey(target).and_then(|k| Shortcut::from_str(k).ok()) {
-        let _ = app.global_shortcut().unregister(old);
-        app.state::<Bindings>().0.lock().unwrap().remove(&old.id());
+    if let Some(old) = settings.hotkey(target) {
+        unbind(&app, target, old);
     }
-    let normalised = new.into_string();
     store.update(|s| {
         s.hotkeys.retain(|(t, _)| *t != target);
         s.hotkeys.push((target, normalised.clone()));
@@ -88,6 +103,27 @@ pub fn set_hotkey(app: AppHandle, target: Target, accelerator: String) -> Result
     Ok(bind(&app, target, &normalised)
         .err()
         .map(|_| "macOS or another app already uses these keys, so this Hotkey may not fire.".into()))
+}
+
+fn unbind(app: &AppHandle, target: Target, accelerator: &str) {
+    if mouse::parse(accelerator).is_some() {
+        mouse::bind(target, None);
+    } else if let Ok(old) = Shortcut::from_str(accelerator) {
+        let _ = app.global_shortcut().unregister(old);
+        app.state::<Bindings>().0.lock().unwrap().remove(&old.id());
+    }
+}
+
+/// Whether two accelerators name the same keys or button.
+fn same(a: &str, b: &str) -> bool {
+    match (mouse::parse(a), mouse::parse(b)) {
+        (Some(a), Some(b)) => a == b,
+        (None, None) => match (Shortcut::from_str(a), Shortcut::from_str(b)) {
+            (Ok(a), Ok(b)) => a.id() == b.id(),
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 /// Escape cancels Dictation, but only while dictating so other apps keep it.

@@ -42,7 +42,7 @@ let stopRecording: (() => void) | undefined;
 function record(target: Target, button: HTMLButtonElement) {
   stopRecording?.();
   button.classList.add("recording");
-  note("Press the new combination, or Esc to keep the current one. If nothing shows up, another app already uses it.");
+  note("Press the new combination, or Esc to keep the current one. Keys or a side mouse button both work. If nothing shows up, another app already uses it.");
   stopRecording = recordHotkey(
     (keys) => (button.textContent = keys),
     async (acc) => {

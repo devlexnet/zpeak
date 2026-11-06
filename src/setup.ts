@@ -155,7 +155,7 @@ function rebind(target: Target, shown: HTMLElement, button: HTMLButtonElement) {
   clearTimeout(hotkeyTimer);
   button.textContent = "Cancel";
   button.onclick = () => finish(null);
-  $("hotkey-note").textContent = "Press the new combination. If nothing shows up, another app already uses it.";
+  $("hotkey-note").textContent = "Press the new combination. Keys or a side mouse button both work. If nothing shows up, another app already uses it.";
   const finish = async (acc: string | null) => {
     stopRecording?.();
     stopRecording = undefined;

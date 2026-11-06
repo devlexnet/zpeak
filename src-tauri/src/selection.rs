@@ -73,7 +73,11 @@ fn selected_text(app: &CFType, app_name: &str) -> Option<String> {
         }
     };
     if let Ok(text) = attribute(&focused, "AXSelectedText") {
-        if let Some(text) = text.downcast::<CFString>().map(|s| s.to_string()).filter(|t| !t.trim().is_empty()) {
+        if let Some(text) = text
+            .downcast::<CFString>()
+            .map(|s| s.to_string())
+            .filter(|t| !t.trim().is_empty())
+        {
             return Some(text);
         }
     }

@@ -23,7 +23,7 @@ One thing Zpeak can do with the Selection. Each Action can be enabled or disable
 _Avoid_: Option, command, feature
 
 **Hotkey**:
-A global key combination bound to exactly one Action or to Dictation, rebindable by the user.
+A global key combination, or an extra mouse button (middle or side, optionally with modifier keys), bound to exactly one Action or to Dictation, rebindable by the user.
 _Avoid_: Shortcut, keybinding, short key
 
 **Primary Action**:

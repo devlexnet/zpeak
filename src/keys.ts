@@ -1,4 +1,6 @@
 // Hotkey display and capture, shared by Settings and Setup.
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 export type Target = "read_aloud" | "dictation";
 
@@ -6,12 +8,12 @@ export const LABELS: Record<Target, string> = { read_aloud: "Read Aloud", dictat
 const MOD_SYMBOLS: Record<string, string> = { control: "⌃", alt: "⌥", shift: "⇧", super: "⌘" };
 const MOD_ORDER = ["control", "alt", "shift", "super"];
 
-/** "control+alt+KeyD" → "⌃⌥D" */
+/** "control+alt+KeyD" → "⌃⌥D", "Mouse4" → "Mouse 4" */
 export function pretty(accelerator: string): string {
   const parts = accelerator.split("+");
   const key = parts.pop()!;
   const mods = parts.map((m) => m.toLowerCase()).sort((a, b) => MOD_ORDER.indexOf(a) - MOD_ORDER.indexOf(b));
-  const label = key.replace(/^Key/, "").replace(/^Digit/, "").replace(/^Arrow/, "");
+  const label = key.replace(/^Key/, "").replace(/^Digit/, "").replace(/^Arrow/, "").replace(/^Mouse(\d+)$/, "Mouse $1");
   return mods.map((m) => MOD_SYMBOLS[m] ?? m).join("") + label;
 }
 
@@ -28,7 +30,8 @@ function heldMods(e: KeyboardEvent): string {
 }
 
 /**
- * Records the next Hotkey from the keyboard. `show` gets the keys held so far,
+ * Records the next Hotkey from the keyboard or a mouse button beyond the main
+ * two (the core watches those). `show` gets the keys held so far,
  * so the user sees what they press; bare modifiers keep it listening. `done`
  * gets the accelerator, or null when Esc cancels. Returns a function that stops
  * recording without calling `done`.
@@ -42,9 +45,12 @@ export function recordHotkey(show: (keys: string) => void, done: (accelerator: s
     if (acc) return finish(acc);
     show(heldMods(e) ? `${heldMods(e)}…` : "Press keys…");
   };
+  const unlisten = listen<string>("mouse-hotkey", ({ payload }) => finish(payload));
   const stop = () => {
     window.removeEventListener("keydown", onKey, true);
     window.removeEventListener("keyup", onKey, true);
+    invoke("record_mouse", { on: false });
+    unlisten.then((f) => f());
   };
   const finish = (acc: string | null) => {
     stop();
@@ -53,6 +59,7 @@ export function recordHotkey(show: (keys: string) => void, done: (accelerator: s
   };
   window.addEventListener("keydown", onKey, true);
   window.addEventListener("keyup", onKey, true);
+  invoke("record_mouse", { on: true });
   show("Press keys…");
   return stop;
 }

@@ -6,9 +6,10 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 
 - **Trigger**: Actions run only from a Hotkey. Selecting text alone never does anything.
 - **No Selection**: show a small "no text selected" hint and do nothing. Never fall back to the clipboard.
+- **Selection in Zpeak's own windows**: read by the window itself rather than through Accessibility, so Setup's practice text works.
 - **Default Hotkeys (macOS)**: Read Aloud ⌃⌥R, Explain ⌃⌥X, Translate ⌃⌥L, Pick ⌃⌥P, Dictation ⌃⌥S. All four Actions are enabled on first launch. The letters avoid the ⌃⌥ shortcuts of Rectangle, a common window manager, whose recommended set takes D, E, T, F, G, U, I, J, K, C, N, B, the arrows, Enter and ⌫ (decided 2026-11-06, after ⌃⌥D moved windows on the first test Mac). ⌃⌥Space was dropped because launchers and macOS's input-source switching commonly take it, and on the first test Mac it never reached Zpeak.
 - **Picker**: opens at the mouse cursor. Choose with number keys 1–9, arrow keys + Enter, or a click; Esc cancels. Pressing Pick again closes it; pressing another Action's Hotkey runs that Action straight away.
-- **Rebinding**: refuse clashes between Zpeak's own Actions; warn but allow when the clash is with the OS or another app.
+- **Rebinding**: refuse clashes between Zpeak's own Actions; warn but allow when the clash is with the OS or another app. The recorder shows the keys as they are held. A Hotkey can also be a mouse button beyond the main two (middle or side buttons), with or without modifier keys; Zpeak swallows a bound button so it no longer does its usual job, such as Back in a browser. Holding a mouse button works for Dictation's hold-to-talk like holding keys.
 - **Read Aloud playback**: pressing the Hotkey again stops playback; a new Selection replaces what is playing; speed is a setting. No mini player.
 - **Result Panel**: one-shot (no follow-up chat), streams the answer, closes on Esc or click-away, has Read Aloud and Copy buttons.
 - **Model Provider**: one shared provider and model for all Actions. Cloud = any OpenAI-compatible endpoint or Anthropic, with the user's own key stored in the OS keychain. Local = an existing Ollama install in v1; an embedded on-demand model download comes later.

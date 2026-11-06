@@ -6,6 +6,7 @@ mod hotkey;
 mod indicator;
 pub mod mic;
 mod models;
+mod mouse;
 mod paste;
 pub mod player;
 pub mod pronounce;
@@ -56,6 +57,7 @@ pub fn run() {
             settings::microphones,
             settings::set_microphone,
             hotkey::set_hotkey,
+            mouse::record_mouse,
             setup::setup_status,
             setup::request_accessibility,
             setup::open_microphone_settings,
@@ -76,6 +78,7 @@ pub fn run() {
             tray::create(app.handle())?;
             indicator::create(app.handle())?;
             hotkey::register_all(app.handle());
+            mouse::start(app.handle().clone());
 
             // Setup asks for Accessibility; prompting here would cover its window.
             log::info!(

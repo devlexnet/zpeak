@@ -36,7 +36,11 @@ pub fn trigger(app: &AppHandle) {
     // Accessibility can't reliably read Zpeak's own web views, so a Zpeak
     // window (Setup's practice text) sends its Selection back through `read_text`.
     if selection::frontmost().is_some_and(|(pid, _)| pid == std::process::id() as i32) {
-        if let Some(window) = app.webview_windows().into_values().find(|w| w.is_focused().unwrap_or(false)) {
+        if let Some(window) = app
+            .webview_windows()
+            .into_values()
+            .find(|w| w.is_focused().unwrap_or(false))
+        {
             let _ = window.emit_to(window.label(), "read-selection", ());
         }
         return;
