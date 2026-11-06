@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { LABELS, pretty, recordHotkey, type Target } from "./keys";
 import { microphonePicker } from "./microphones";
+import "./selection";
 
 type Model =
   | { state: "missing" | "installed" }

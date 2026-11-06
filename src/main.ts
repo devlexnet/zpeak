@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { LABELS, pretty, recordHotkey, type Target } from "./keys";
 import { microphonePicker } from "./microphones";
+import "./selection";
 
 interface Settings {
   hotkeys: [Target, string][];

@@ -1,4 +1,4 @@
-//! Reads the Selection from the focused app through the macOS Accessibility API.
+//! Reads the Selection from the frontmost app through the macOS Accessibility API.
 //! Never falls back to the clipboard (SPEC: No Selection).
 
 use std::ffi::c_void;
@@ -16,9 +16,15 @@ const AX_SUCCESS: AXError = 0;
 unsafe extern "C" {
     fn AXIsProcessTrusted() -> bool;
     fn AXIsProcessTrustedWithOptions(options: *const c_void) -> bool;
-    fn AXUIElementCreateSystemWide() -> AXUIElementRef;
+    fn AXUIElementCreateApplication(pid: i32) -> AXUIElementRef;
     fn AXUIElementCopyAttributeValue(element: AXUIElementRef, attribute: CFStringRef, value: *mut CFTypeRef)
         -> AXError;
+    fn AXUIElementCopyParameterizedAttributeValue(
+        element: AXUIElementRef,
+        attribute: CFStringRef,
+        parameter: CFTypeRef,
+        value: *mut CFTypeRef,
+    ) -> AXError;
     fn AXUIElementSetAttributeValue(element: AXUIElementRef, attribute: CFStringRef, value: CFTypeRef) -> AXError;
     fn AXUIElementSetMessagingTimeout(element: AXUIElementRef, seconds: f32) -> AXError;
 }
@@ -34,25 +40,65 @@ pub fn trusted(prompt: bool) -> bool {
     unsafe { AXIsProcessTrustedWithOptions(options.as_concrete_TypeRef() as *const c_void) }
 }
 
-/// The marked text in the focused app, or None when nothing is marked.
+/// The frontmost app's process id and name.
+pub fn frontmost() -> Option<(i32, String)> {
+    let app = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()?;
+    let name = app.localizedName().map(|n| n.to_string()).unwrap_or_default();
+    Some((app.processIdentifier(), name))
+}
+
+/// The marked text in the frontmost app, or None when nothing is marked.
 pub fn capture() -> Option<String> {
-    let system = owned(unsafe { AXUIElementCreateSystemWide() })?;
-    unsafe { AXUIElementSetMessagingTimeout(system.as_CFTypeRef(), 0.25) };
-    let app = attribute(&system, "AXFocusedApplication")?;
+    let (pid, name) = frontmost()?;
+    let app = owned(unsafe { AXUIElementCreateApplication(pid) })?;
+    unsafe { AXUIElementSetMessagingTimeout(app.as_CFTypeRef(), 0.25) };
     // Electron and Chromium apps build their accessibility tree only on request.
     enable_manual_accessibility(&app);
-    let text = selected_text(&app).or_else(|| {
+    let text = selected_text(&app, &name).or_else(|| {
         std::thread::sleep(std::time::Duration::from_millis(60));
-        selected_text(&app)
+        selected_text(&app, &name)
     })?;
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-fn selected_text(app: &CFType) -> Option<String> {
-    let focused = attribute(app, "AXFocusedUIElement")?;
-    let value = attribute(&focused, "AXSelectedText")?;
-    value.downcast::<CFString>().map(|s| s.to_string())
+/// Text fields answer AXSelectedText; web pages in Safari and Chrome often
+/// answer only with a text-marker range, which is turned into a string.
+fn selected_text(app: &CFType, app_name: &str) -> Option<String> {
+    let focused = match attribute(app, "AXFocusedUIElement") {
+        Ok(f) => f,
+        Err(err) => {
+            log::info!("Selection: {app_name} has no focused element (AXError {err})");
+            return None;
+        }
+    };
+    if let Ok(text) = attribute(&focused, "AXSelectedText") {
+        if let Some(text) = text.downcast::<CFString>().map(|s| s.to_string()).filter(|t| !t.trim().is_empty()) {
+            return Some(text);
+        }
+    }
+    let range = match attribute(&focused, "AXSelectedTextMarkerRange") {
+        Ok(r) => r,
+        Err(err) => {
+            log::info!("Selection: {app_name} offers no selected text (AXError {err})");
+            return None;
+        }
+    };
+    let name = CFString::new("AXStringForTextMarkerRange");
+    let mut value: CFTypeRef = std::ptr::null();
+    let err = unsafe {
+        AXUIElementCopyParameterizedAttributeValue(
+            focused.as_CFTypeRef(),
+            name.as_concrete_TypeRef(),
+            range.as_CFTypeRef(),
+            &mut value,
+        )
+    };
+    if err != AX_SUCCESS {
+        log::info!("Selection: {app_name} could not turn its text-marker range into text (AXError {err})");
+        return None;
+    }
+    owned(value)?.downcast::<CFString>().map(|s| s.to_string())
 }
 
 fn enable_manual_accessibility(app: &CFType) {
@@ -66,14 +112,14 @@ fn enable_manual_accessibility(app: &CFType) {
     }
 }
 
-fn attribute(element: &CFType, name: &str) -> Option<CFType> {
+fn attribute(element: &CFType, name: &str) -> Result<CFType, AXError> {
     let name = CFString::new(name);
     let mut value: CFTypeRef = std::ptr::null();
     let err = unsafe { AXUIElementCopyAttributeValue(element.as_CFTypeRef(), name.as_concrete_TypeRef(), &mut value) };
     if err != AX_SUCCESS {
-        return None;
+        return Err(err);
     }
-    owned(value)
+    owned(value).ok_or(AX_SUCCESS)
 }
 
 fn owned(ptr: CFTypeRef) -> Option<CFType> {

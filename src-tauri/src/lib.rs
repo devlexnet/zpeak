@@ -64,6 +64,7 @@ pub fn run() {
             setup::download_model,
             setup::hotkey_test,
             setup::speak_sample,
+            read_aloud::read_text,
             setup::finish_setup,
         ])
         .setup(|app| {
