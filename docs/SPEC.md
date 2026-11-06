@@ -44,5 +44,6 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 - [ ] Dictation slice: Hotkey → Listening Indicator → speech model → Cleanup → typed at the Insertion Point, meeting its budget. Built and awaiting an end-to-end check.
 - [ ] Dictation: in-app download of the speech model on first use (the slice uses `scripts/fetch-models.sh`).
 - [ ] Dictation: Model Provider Cleanup pass (false starts, phrasing, Vocabulary in context), once Model Providers exist.
+- [ ] Dictation: guard the Vocabulary's one-letter fuzzy match with an English word list, so real words are never rewritten ("locker" → "Docker").
 - [ ] Tray icon states (speaking, working) and onboarding screen.
 - [ ] Windows default Hotkey scheme (Ctrl+Alt acts as AltGr on European layouts, e.g. Ctrl+Alt+E types €). Decide in the Windows phase.
