@@ -6,7 +6,7 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 
 - **Trigger**: Actions run only from a Hotkey. Selecting text alone never does anything.
 - **No Selection**: show a small "no text selected" hint and do nothing. Never fall back to the clipboard.
-- **Default Hotkeys (macOS)**: Read Aloud ⌃⌥R, Explain ⌃⌥E, Translate ⌃⌥T, Pick ⌃⌥P, Dictation ⌃⌥D. All four Actions are enabled on first launch. ⌃⌥Space was dropped (2026-11-06) because launchers and macOS's input-source switching commonly take it, and on the first test Mac it never reached Zpeak.
+- **Default Hotkeys (macOS)**: Read Aloud ⌃⌥R, Explain ⌃⌥X, Translate ⌃⌥L, Pick ⌃⌥P, Dictation ⌃⌥S. All four Actions are enabled on first launch. The letters avoid the ⌃⌥ shortcuts of Rectangle, a common window manager, whose recommended set takes D, E, T, F, G, U, I, J, K, C, N, B, the arrows, Enter and ⌫ (decided 2026-11-06, after ⌃⌥D moved windows on the first test Mac). ⌃⌥Space was dropped because launchers and macOS's input-source switching commonly take it, and on the first test Mac it never reached Zpeak.
 - **Picker**: opens at the mouse cursor. Choose with number keys 1–9, arrow keys + Enter, or a click; Esc cancels. Pressing Pick again closes it; pressing another Action's Hotkey runs that Action straight away.
 - **Rebinding**: refuse clashes between Zpeak's own Actions; warn but allow when the clash is with the OS or another app.
 - **Read Aloud playback**: pressing the Hotkey again stops playback; a new Selection replaces what is playing; speed is a setting. No mini player.
@@ -28,7 +28,7 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 
 ## Dictation
 
-- **Hotkey**: ⌃⌥D by default, rebindable in the same Settings and under the same clash rules as the Action Hotkeys. Tap to start and tap again to finish; or hold while talking and release to finish. Esc cancels and types nothing.
+- **Hotkey**: ⌃⌥S by default, rebindable in the same Settings and under the same clash rules as the Action Hotkeys. Tap to start and tap again to finish; or hold while talking and release to finish. Esc cancels and types nothing.
 - **Listening Indicator**: a small pill at the bottom centre of the screen whose bars follow the voice level. It appears within 50 ms of the Hotkey and never takes focus, so the Insertion Point stays in the user's app.
 - **Typing the result**: Zpeak pastes the finished text at the Insertion Point and then puts the user's clipboard back as it was. This is the only time Zpeak touches the clipboard; Selection capture still never uses it.
 - **Cleanup**: on-device rules always drop filler words and apply the Vocabulary. When a Model Provider is set, it also fixes false starts, repeats and punctuation, unless the user turns that off.

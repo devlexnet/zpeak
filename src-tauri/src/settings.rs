@@ -32,7 +32,7 @@ impl Default for Settings {
         Self {
             hotkeys: vec![
                 (Target::ReadAloud, "Control+Alt+KeyR".into()),
-                (Target::Dictation, "Control+Alt+KeyD".into()),
+                (Target::Dictation, "Control+Alt+KeyS".into()),
             ],
             vocabulary: vec!["Zpeak".into()],
             speed: 1.0,
