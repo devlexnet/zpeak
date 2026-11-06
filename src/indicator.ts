@@ -39,7 +39,10 @@ function frame(t: number) {
     level += (target - level) * (target > level ? 0.5 : 0.12);
     bars.forEach((bar, i) => {
       const wobble = 0.85 + 0.15 * Math.sin(t / 90 + i * 1.7);
-      const goal = 0.18 + 0.82 * level * SHAPE[i] * wobble;
+      // A slow, low wave runs across the bars even in silence, so the
+      // indicator reads as sound waves rather than stubs; the voice rides on top.
+      const idle = 0.2 + 0.14 * (0.5 + 0.5 * Math.sin(t / 260 - i * 0.7));
+      const goal = idle + (0.95 - idle) * level * SHAPE[i] * wobble;
       heights[i] += (goal - heights[i]) * 0.35;
       bar.style.transform = `scaleY(${heights[i].toFixed(3)})`;
     });

@@ -45,7 +45,14 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .size(LogicalSize::new(WIDTH, HEIGHT).into())
         .level(PanelLevel::Status)
         .add_style_mask(StyleMask::empty().nonactivating_panel())
-        .with_window(|w| w.decorations(false).visible(false).skip_taskbar(true).focused(false))
+        // The web view must be transparent too, or it paints a white box round the pill.
+        .with_window(|w| {
+            w.decorations(false)
+                .transparent(true)
+                .visible(false)
+                .skip_taskbar(true)
+                .focused(false)
+        })
         .collection_behavior(
             CollectionBehavior::new()
                 .can_join_all_spaces()

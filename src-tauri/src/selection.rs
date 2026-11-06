@@ -40,16 +40,26 @@ pub fn trusted(prompt: bool) -> bool {
     unsafe { AXIsProcessTrustedWithOptions(options.as_concrete_TypeRef() as *const c_void) }
 }
 
-/// The frontmost app's process id and name.
-pub fn frontmost() -> Option<(i32, String)> {
+/// Ghostty keeps its mouse selection on this pasteboard of its own (its
+/// copy-on-select), apart from the user's clipboard. Ghostty offers no
+/// Selection through Accessibility, so this is the only way to read it.
+const GHOSTTY: &str = "com.mitchellh.ghostty";
+const GHOSTTY_SELECTION: &str = "com.mitchellh.ghostty.selection";
+
+/// The frontmost app's process id, name and bundle id.
+pub fn frontmost() -> Option<(i32, String, String)> {
     let app = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()?;
     let name = app.localizedName().map(|n| n.to_string()).unwrap_or_default();
-    Some((app.processIdentifier(), name))
+    let bundle = app.bundleIdentifier().map(|n| n.to_string()).unwrap_or_default();
+    Some((app.processIdentifier(), name, bundle))
 }
 
 /// The marked text in the frontmost app, or None when nothing is marked.
 pub fn capture() -> Option<String> {
-    let (pid, name) = frontmost()?;
+    let (pid, name, bundle) = frontmost()?;
+    if bundle == GHOSTTY {
+        return ghostty_selection();
+    }
     let app = owned(unsafe { AXUIElementCreateApplication(pid) })?;
     unsafe { AXUIElementSetMessagingTimeout(app.as_CFTypeRef(), 0.25) };
     // Electron and Chromium apps build their accessibility tree only on request.
@@ -58,6 +68,14 @@ pub fn capture() -> Option<String> {
         std::thread::sleep(std::time::Duration::from_millis(60));
         selected_text(&app, &name)
     })?;
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+fn ghostty_selection() -> Option<String> {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+    let board = NSPasteboard::pasteboardWithName(&objc2_foundation::NSString::from_str(GHOSTTY_SELECTION));
+    let text = board.stringForType(unsafe { NSPasteboardTypeString })?.to_string();
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
 }
