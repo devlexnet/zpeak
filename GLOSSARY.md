@@ -27,7 +27,7 @@ A global key combination bound to exactly one Action or to Dictation, rebindable
 _Avoid_: Shortcut, keybinding, short key
 
 **Primary Action**:
-The Action bound to the simplest default Hotkey; Read Aloud out of the box.
+The Action Zpeak is chiefly for; Read Aloud out of the box.
 _Avoid_: Default option
 
 ### Actions

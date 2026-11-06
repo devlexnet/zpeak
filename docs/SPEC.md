@@ -6,7 +6,7 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 
 - **Trigger**: Actions run only from a Hotkey. Selecting text alone never does anything.
 - **No Selection**: show a small "no text selected" hint and do nothing. Never fall back to the clipboard.
-- **Default Hotkeys (macOS)**: Read Aloud ⌃⌥Space, Explain ⌃⌥E, Translate ⌃⌥T, Pick ⌃⌥P. All four Actions are enabled on first launch.
+- **Default Hotkeys (macOS)**: Read Aloud ⌃⌥R, Explain ⌃⌥E, Translate ⌃⌥T, Pick ⌃⌥P, Dictation ⌃⌥D. All four Actions are enabled on first launch. ⌃⌥Space was dropped (2026-11-06) because launchers and macOS's input-source switching commonly take it, and on the first test Mac it never reached Zpeak.
 - **Picker**: opens at the mouse cursor. Choose with number keys 1–9, arrow keys + Enter, or a click; Esc cancels. Pressing Pick again closes it; pressing another Action's Hotkey runs that Action straight away.
 - **Rebinding**: refuse clashes between Zpeak's own Actions; warn but allow when the clash is with the OS or another app.
 - **Read Aloud playback**: pressing the Hotkey again stops playback; a new Selection replaces what is playing; speed is a setting. No mini player.
