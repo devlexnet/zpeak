@@ -18,14 +18,15 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 - **Tray icon**: idle, speaking (click to stop) and working (waiting on the Model Provider). Launch at login is on by default.
 - **History**: none. Nothing about Selections or results is stored.
 
-## Dictation (proposed 2026-11-05, awaiting sign-off)
+## Dictation
 
-- **Hotkey**: ⌃⌥D by default. Tap to start and tap again to finish; or hold while talking and release to finish. Esc cancels and types nothing.
+- **Hotkey**: ⌃⌥D by default, rebindable in the same Settings and under the same clash rules as the Action Hotkeys. Tap to start and tap again to finish; or hold while talking and release to finish. Esc cancels and types nothing.
 - **Listening Indicator**: a small pill at the bottom centre of the screen whose bars follow the voice level. It appears within 50 ms of the Hotkey and never takes focus, so the Insertion Point stays in the user's app.
 - **Typing the result**: Zpeak pastes the finished text at the Insertion Point and then puts the user's clipboard back as it was. This is the only time Zpeak touches the clipboard; Selection capture still never uses it.
 - **Cleanup**: on-device rules always drop filler words and apply the Vocabulary. When a Model Provider is set, it also fixes false starts, repeats and punctuation, unless the user turns that off.
-- **Vocabulary**: a list in Settings. Each entry biases recognition and is enforced in Cleanup.
-- **Speech model**: on-device, downloaded on first use (see [ADR 0004](adr/0004-on-device-speech-recognition.md)). Microphone permission is requested on first Dictation, not at onboarding.
+- **Vocabulary**: a list in Settings, enforced in Cleanup. Cleanup fixes the casing ("github" → "GitHub"), joins split words ("z peak" → "Zpeak") and corrects one-letter slips in long words. A word recognised as a different real word ("Zpeak" heard as "steak") needs the Model Provider pass, because biasing recognition had no effect on Parakeet (ADR 0004).
+- **Languages**: English first; other languages come later as Downloaded speech models.
+- **Speech model**: on-device (see [ADR 0004](adr/0004-on-device-speech-recognition.md)). The first slice fetches it with a developer script; an in-app download on first use comes after. Microphone permission is requested on first Dictation, not at onboarding.
 - **History**: none, as for the Actions. Audio is discarded after it is turned into text.
 - **Budget**: Hotkey release → text typed < 500 ms for 15 s of speech with on-device Cleanup only; < 1.5 s with a Cloud Model Provider.
 
@@ -37,8 +38,11 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 ## Open items
 
 - [x] Scaffold the Tauri 2 project (Rust core + thin web UI) with a Tray icon and a global Hotkey.
-- [ ] First vertical slice: Read Aloud (Hotkey → Selection capture → bundled Kokoro Voice → audio) meeting the ADR 0003 budget.
+- [ ] First vertical slice: Read Aloud (Hotkey → Selection capture → bundled Kokoro Voice → audio) meeting the ADR 0003 budget. Built and awaiting an end-to-end check. Measured on an M4 Max: first audio about 320 ms once Kokoro is loaded (about 20 ms over budget); the first press after launch or after 10 idle minutes adds about 0.6 s to load it. Idle memory is about 48 MB including WebKit.
 - [ ] Picker, Result Panel, Explain, Translate, Model Provider settings.
 - [ ] Voices tab with downloads from upstream hosts.
-- [ ] Dictation slice: Hotkey → Listening Indicator → speech model → Cleanup → typed at the Insertion Point, meeting its budget. Needs the language decision in ADR 0004.
+- [ ] Dictation slice: Hotkey → Listening Indicator → speech model → Cleanup → typed at the Insertion Point, meeting its budget. Built and awaiting an end-to-end check.
+- [ ] Dictation: in-app download of the speech model on first use (the slice uses `scripts/fetch-models.sh`).
+- [ ] Dictation: Model Provider Cleanup pass (false starts, phrasing, Vocabulary in context), once Model Providers exist.
+- [ ] Tray icon states (speaking, working) and onboarding screen.
 - [ ] Windows default Hotkey scheme (Ctrl+Alt acts as AltGr on European layouts, e.g. Ctrl+Alt+E types €). Decide in the Windows phase.
