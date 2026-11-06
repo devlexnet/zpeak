@@ -64,13 +64,7 @@ pub fn press(app: &AppHandle) {
     let dictation = app.state::<Dictation>();
     let mut state = dictation.state.lock().unwrap();
     match &*state {
-        State::Idle => match start(app, &dictation) {
-            Ok(session) => *state = State::Recording(session),
-            Err(err) => {
-                log::error!("Dictation: {err}");
-                indicator::hint(app, "Microphone unavailable");
-            }
-        },
+        State::Idle => *state = State::Recording(start(app, &dictation)),
         State::Recording(_) => finish(app, &mut state),
         State::Finishing => {}
     }
@@ -96,10 +90,19 @@ pub fn cancel(app: &AppHandle) {
     }
 }
 
-fn start(app: &AppHandle, dictation: &Dictation) -> Result<Session, String> {
-    let level_app = app.clone();
-    let mic = Mic::start(move |rms| indicator::level(&level_app, rms))?;
+fn start(app: &AppHandle, dictation: &Dictation) -> Session {
+    let pressed_at = Instant::now();
+    // Indicator first: it must appear within 50 ms, before the mic is up.
     indicator::listen(app);
+    let (level_app, error_app) = (app.clone(), app.clone());
+    let mic = Mic::start(
+        move |rms| indicator::level(&level_app, rms),
+        move |err| {
+            log::error!("Dictation: {err}");
+            cancel(&error_app);
+            indicator::hint(&error_app, "Microphone unavailable");
+        },
+    );
     hotkey::grab_escape(app, true);
 
     // Load Parakeet while the user talks, hiding its load time.
@@ -116,14 +119,17 @@ fn start(app: &AppHandle, dictation: &Dictation) -> Result<Session, String> {
             Err(err) => log::error!("Dictation: {err}"),
         }
     });
-    log::info!("Dictation: listening");
-    Ok(Session {
+    log::info!(
+        "Dictation: listening {} ms after Hotkey",
+        pressed_at.elapsed().as_millis()
+    );
+    Session {
         mic,
-        pressed_at: Instant::now(),
+        pressed_at,
         early,
         stop_early,
         early_thread,
-    })
+    }
 }
 
 fn finish(app: &AppHandle, state: &mut State) {
@@ -174,7 +180,7 @@ fn transcribe_rest(
     stop_early: &AtomicBool,
     early_thread: JoinHandle<()>,
 ) -> Result<String, String> {
-    let rate = recording.rate as usize;
+    let rate = recording.rate() as usize;
     stop_early.store(true, Ordering::Relaxed);
     if recording.len() < rate * MIN_SPEECH.as_millis() as usize / 1000 {
         indicator::hide(app);
@@ -188,7 +194,7 @@ fn transcribe_rest(
         .get_or_load(|| Err("Parakeet failed to load".into()))?;
     let mut early = early.lock().unwrap();
     let rest = recording.slice(early.cut, recording.len());
-    let tail = model.transcribe(&rest, recording.rate);
+    let tail = model.transcribe(&rest, recording.rate());
     early.text.push(tail);
     Ok(early
         .text
@@ -202,7 +208,13 @@ fn transcribe_rest(
 /// While recording, decodes everything up to a long pause once enough audio
 /// has built up.
 fn decode_at_pauses(model: &Recognizer, rec: &Recording, early: &Mutex<Early>, stop: &AtomicBool) {
-    let rate = rec.rate as usize;
+    while rec.rate() == 0 {
+        if stop.load(Ordering::Relaxed) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let rate = rec.rate() as usize;
     let frame = rate / 50; // 20 ms
     let pause_frames = PAUSE.as_millis() as usize / 20;
     let min_segment = rate * MIN_SEGMENT.as_secs() as usize;
@@ -228,7 +240,7 @@ fn decode_at_pauses(model: &Recognizer, rec: &Recording, early: &Mutex<Early>, s
         });
         if let Some(end) = pause_end {
             let mid = (end + 1 - pause_frames / 2) * frame;
-            let text = model.transcribe(&audio[..mid], rec.rate);
+            let text = model.transcribe(&audio[..mid], rec.rate());
             let mut early = early.lock().unwrap();
             early.text.push(text);
             early.cut = cut + mid;

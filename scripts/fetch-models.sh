@@ -19,3 +19,12 @@ fetch() {
 
 fetch "$BASE/tts-models/kokoro-multi-lang-v1_0.tar.bz2" kokoro-multi-lang-v1_0
 fetch "$BASE/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2" sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
+
+# Release builds bundle only Kokoro; they find Parakeet where the in-app
+# download will put it. Link it there until that download exists.
+if [[ "$(uname)" == Darwin ]]; then
+  DATA="$HOME/Library/Application Support/net.devlex.zpeak/models"
+  mkdir -p "$DATA"
+  ln -sfn "$DEST/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8" "$DATA/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+  echo "linked Parakeet into $DATA"
+fi
