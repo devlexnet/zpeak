@@ -49,14 +49,17 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 ## Open items
 
 - [x] Scaffold the Tauri 2 project (Rust core + thin web UI) with a Tray icon and a global Hotkey.
-- [ ] First vertical slice: Read Aloud (Hotkey → Selection capture → bundled Kokoro Voice → audio) meeting the ADR 0003 budget. Built and awaiting an end-to-end check. Measured on an M4 Max: first audio about 320 ms once Kokoro is loaded (about 20 ms over budget); the first press after launch or after 10 idle minutes adds about 0.6 s to load it. Idle memory is about 48 MB including WebKit.
+- [ ] First vertical slice: Read Aloud (Hotkey → Selection capture → bundled Kokoro Voice → audio) meeting the ADR 0003 budget. The user confirmed it works from the installed DMG (2026-11-06) in ordinary apps and Setup's practice text. Open: the budget (see the decision below; the installed app logged 653–1099 ms on cold presses) and a check of the latest build in Ghostty (its selection pasteboard; iTerm2 still offers nothing).
+- [ ] Decide: in terminals that draw their own selection (herdr, tmux mouse mode), read the general clipboard when it changed in the last few seconds, or keep "never the clipboard" and ask for Shift+drag. Recommended: keep the rule. Awaiting the user.
 - [ ] Picker, Result Panel, Explain, Translate, Model Provider settings.
 - [ ] Voices tab with downloads from upstream hosts.
-- [ ] Dictation slice: Hotkey → Listening Indicator → speech model → Cleanup → typed at the Insertion Point, meeting its budget. Built and awaiting an end-to-end check.
+- [x] Dictation slice: Hotkey → Listening Indicator → speech model → Cleanup → typed at the Insertion Point, meeting its budget. The user confirmed typing from the installed DMG (2026-11-06); typed 153–307 ms after finishing. The microphone choice (Automatic skips a closed laptop's built-in mic) came out of this check.
 - [ ] Dictation: Model Provider Cleanup pass (false starts, phrasing, Vocabulary in context), once Model Providers exist.
 - [ ] Dictation: guard the Vocabulary's one-letter fuzzy match with an English word list, so real words are never rewritten ("locker" → "Docker").
-- [ ] Setup (first-run steps above) and the release workflow for the DMG. Built on branch `onboarding` and awaiting the user's click-through from an installed DMG. The headless model download and the DMG contents are verified; the workflow has never run.
+- [ ] Setup (first-run steps above) and the release workflow for the DMG. The user clicked through it from an installed DMG (2026-11-06): download, microphone meter (after the microphone choice fix), Hotkey check and the Try it step work. Open: a check of the latest DMG (live Hotkey recorder, mouse-button Hotkeys, transparent Listening Indicator with its idle wave, Z-with-waves icon); the release workflow has never run.
 - [ ] Decide: sign every build with one stable self-signed certificate so macOS keeps permission grants across updates. This needs a keychain certificate and a CI secret. Awaiting the user.
 - [ ] Decide: accept the measured budget breaks: app about 330 MB (fp32 Kokoro, ADR 0002), first audio about 320 ms, and about 0.6 s more on the first press after an idle unload. Awaiting the user.
 - [ ] Tray icon states (speaking, working).
+- [ ] Console window: a main window in the style of 1980s broadcast equipment (reference image from the user), opened from the Tray, with Read Aloud and Dictation controls, Voice choice (English male by default), levels and waveform, plus secondary views for the pronunciation dictionary, Dictation history, Settings and Help. Requested 2026-11-06; needs a grilling first, because it changes three settled points: Zpeak has no main window (Tray only), "History: none" for Actions and Dictation, and "dictionary" is an _Avoid_ word for Vocabulary in GLOSSARY.md.
+- [ ] Help in the Tray menu: getting started, FAQ, troubleshooting, Voices and models, pronunciations, privacy and where data is stored, version. Requested 2026-11-06, with the Console window.
 - [ ] Windows default Hotkey scheme (Ctrl+Alt acts as AltGr on European layouts, e.g. Ctrl+Alt+E types €). Decide in the Windows phase.
