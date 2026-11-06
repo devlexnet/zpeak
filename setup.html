@@ -7,11 +7,15 @@
     <link rel="stylesheet" href="/src/setup.css" />
   </head>
   <body>
-    <ol class="dots" id="dots" aria-label="Setup progress"></ol>
+    <header class="titlebar" data-tauri-drag-region>
+      <span class="wordmark" data-tauri-drag-region>ZPEAK SETUP</span>
+      <ol class="dots" id="dots" aria-label="Setup progress"></ol>
+    </header>
 
+    <div class="frame">
     <main id="steps">
       <section data-step="welcome">
-        <div class="mark" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+        <svg class="z" viewBox="0 0 120 64" aria-hidden="true"><path d="M34 6h66l-4 10-46 32h44l-4 10H22l4-10 46-32H30z" /><path d="M6 18h20M2 26h18M10 34h14M4 42h10" class="lines" /></svg>
         <h1>Welcome to Zpeak</h1>
         <p>Zpeak lives in your menu bar. It reads marked text aloud and types what you say, all on your Mac.</p>
         <div class="keys-grid" id="welcome-keys"></div>
@@ -74,11 +78,12 @@
       </section>
 
       <section data-step="done">
-        <div class="mark" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+        <svg class="z" viewBox="0 0 120 64" aria-hidden="true"><path d="M34 6h66l-4 10-46 32h44l-4 10H22l4-10 46-32H30z" /><path d="M6 18h20M2 26h18M10 34h14M4 42h10" class="lines" /></svg>
         <h1>You're all set</h1>
-        <p>Zpeak starts when you log in. Find Settings and this Setup again under the waveform icon in your menu bar.</p>
+        <p>Zpeak starts when you log in. Open the Console, Settings, Help and this Setup again from the Z icon in your menu bar.</p>
       </section>
     </main>
+    </div>
 
     <footer>
       <button id="back">Back</button>

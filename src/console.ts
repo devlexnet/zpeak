@@ -49,8 +49,24 @@ listen<View>("console-view", ({ payload }) => show(payload));
 
 let status: Status = "ready";
 
+const keyOf = (t: Target) => {
+  const k = settings?.hotkeys.find(([target]) => target === t)?.[1];
+  return k ? pretty(k) : "";
+};
+
+/** The text box's hint says what the current mode's keys do with it. */
+function placeholder() {
+  const read = keyOf("read_aloud");
+  const dictate = keyOf("dictation");
+  tape.placeholder =
+    document.body.dataset.mode === "dictate"
+      ? `Press Record and talk: your words are typed here. In any other app, ${dictate} dictates where the cursor is.`
+      : `Type or paste text here, then press Play. In any other app, mark text and press ${read} to hear it.`;
+}
+
 function setMode(mode: "read" | "dictate") {
   document.body.dataset.mode = mode;
+  placeholder();
   for (const b of document.querySelectorAll<HTMLButtonElement>(".mode")) {
     b.setAttribute("aria-checked", String(b.dataset.mode === mode));
   }
@@ -224,10 +240,7 @@ knob.addEventListener("keydown", (e) => {
 // ── Hotkey hints, Help and start-up ──────────────────────────────────────
 
 function hotkeyHints() {
-  const keyOf = (t: Target) => {
-    const k = settings.hotkeys.find(([target]) => target === t)?.[1];
-    return k ? pretty(k) : "";
-  };
+  placeholder();
   const hints: [string, string][] = [
     ["play", `Play the text box · Read Aloud anywhere: ${keyOf("read_aloud")}`],
     ["record", `Record into the text box · Dictation anywhere: ${keyOf("dictation")}`],

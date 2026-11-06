@@ -50,12 +50,17 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         window.show()?;
         return window.set_focus();
     }
-    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("setup.html".into()))
+    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("setup.html".into()))
         .title("Set up Zpeak")
         .inner_size(560.0, 560.0)
         .resizable(false)
-        .center()
-        .build()?;
+        .center();
+    // Its own dark title bar, like the Console's.
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true);
+    let window = builder.build()?;
     // An Accessory app is not activated by showing a window; Dictation's test
     // pastes into this window, so it must become the key window.
     app.show()?;
