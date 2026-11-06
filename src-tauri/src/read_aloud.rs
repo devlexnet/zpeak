@@ -29,13 +29,16 @@ struct Playing {
 
 impl ReadAloud {
     pub fn new(app: &AppHandle) -> Self {
-        let level_app = app.clone();
-        let last = Mutex::new(Instant::now());
-        let output = Output::new(app.state::<Store>().get().volume, move |rms| {
-            let mut last = last.lock().unwrap();
-            if last.elapsed() >= LEVEL_EVERY {
-                *last = Instant::now();
-                console::level(&level_app, rms);
+        let output = Output::new(app.state::<Store>().get().volume);
+        // The audio thread only stores the level; this thread sends it on.
+        let (level_app, level) = (app.clone(), output.clone());
+        std::thread::spawn(move || loop {
+            std::thread::sleep(LEVEL_EVERY);
+            let playing = level_app
+                .try_state::<ReadAloud>()
+                .is_some_and(|s| s.playing.lock().unwrap().is_some());
+            if playing {
+                console::level(&level_app, level.level());
             }
         });
         Self {
@@ -175,7 +178,8 @@ fn run(app: &AppHandle, started: Instant, selection: Option<String>, voice: Opti
     console::status(app, Status::Speaking);
     let result = speak(app, &text, voice, &stop, started);
     let mut playing = state.playing.lock().unwrap();
-    if playing.as_ref().is_some_and(|p| Arc::ptr_eq(&p.stop, &stop)) {
+    // Ended by itself or stopped by the Hotkey; a newer Selection keeps playing.
+    if playing.as_ref().is_none_or(|p| Arc::ptr_eq(&p.stop, &stop)) {
         *playing = None;
         state.output.paused.store(false, Ordering::Relaxed);
         console::status(app, Status::Ready);

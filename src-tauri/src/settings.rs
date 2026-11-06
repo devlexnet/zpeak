@@ -180,7 +180,13 @@ pub fn set_voice(store: tauri::State<'_, Store>, voice: String) {
 }
 
 #[tauri::command]
-pub fn set_pronunciations(store: tauri::State<'_, Store>, entries: Vec<Pronunciation>) {
+pub fn set_pronunciations(store: tauri::State<'_, Store>, entries: Vec<Pronunciation>) -> Result<(), String> {
+    if let Some(bad) = entries.iter().find(|p| !crate::pronounce::matchable(&p.word)) {
+        return Err(format!(
+            "\"{}\" has symbols Read Aloud can't match yet. Use letters, digits and spaces.",
+            bad.word.trim()
+        ));
+    }
     let entries = entries
         .into_iter()
         .map(|p| Pronunciation {
@@ -191,6 +197,7 @@ pub fn set_pronunciations(store: tauri::State<'_, Store>, entries: Vec<Pronuncia
         .filter(|p| !p.word.is_empty() && !p.say.is_empty())
         .collect();
     store.update(|s| s.pronunciations = entries);
+    Ok(())
 }
 
 #[derive(Serialize)]

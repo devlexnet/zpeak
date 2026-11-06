@@ -44,7 +44,7 @@ Decided 2026-11-06. Zpeak's one window, after the user's reference image of 1980
 
 ## Voices
 
-- **Choices**: only Voices Kokoro really has. The Console offers English (American) Female, af_heart and the default, and English (American) Male, am_michael. Settings lists every American Voice by Kokoro's own grade as "English (American) Female 1…11" and "Male 1…9" (Kokoro's Santa Voice is left out). Kokoro's own names are never shown.
+- **Choices**: only Voices Kokoro really has. The Console offers English (American) Female, af_heart and the default, and English (American) Male, am_michael. Settings lists every American Voice by Kokoro's own grade as "English (American) Female 1…11" and "Male 1…9" (Kokoro's Santa Voice is left out). Kokoro's own names are never shown. A ▶ next to each Voice menu plays a short sample in the chosen Voice.
 - **Default**: af_heart. The brief asked for a male default, but after hearing every male Voice the user kept af_heart, which Kokoro grades well above them (2026-11-06).
 - **British Voices** need Kokoro's British lexicon, which is not yet bundled; they come later with the Voices tab. There is no Norwegian Kokoro Voice.
 - The chosen Voice is stored by name, so a model update that reorders speakers keeps the user's choice.
@@ -52,7 +52,7 @@ Decided 2026-11-06. Zpeak's one window, after the user's reference image of 1980
 ## Pronunciations
 
 - A list in the Console's Pronunciations view: add, edit, remove, and ▶ to hear an entry before saving it. Each entry shows how often it was used and when last.
-- An entry is a word or phrase and a sounds-like spelling; phoneme entries may come later.
+- An entry is a word or phrase and a sounds-like spelling; phoneme entries may come later. The word holds letters, digits, spaces and apostrophes only; an entry with symbols ("C#") is refused, because it would match every "C".
 - Matching: whole words only, case-insensitive unless the entry asks to match case; phrases of several words work; when entries overlap, the longest wins. Applied to the text before anything else Read Aloud does to it.
 - Pronunciations never touch Dictation, the clipboard or anything typed.
 
@@ -66,12 +66,12 @@ Decided 2026-11-06. Zpeak's one window, after the user's reference image of 1980
 - **Hotkey**: ⌃⌥S by default, rebindable in the same Settings and under the same clash rules as the Action Hotkeys. Tap to start and tap again to finish; or hold while talking and release to finish. Esc cancels and types nothing.
 - **Microphone**: Automatic by default, or one the user picks in Settings or in Setup's microphone step. Automatic uses the system's default input, except that a closed laptop's built-in mic records only silence, so with the lid shut it takes a headset (USB or Bluetooth) instead. A chosen microphone that is unplugged falls back to Automatic.
 - **Listening Indicator**: a small pill at the bottom centre of the screen whose bars follow the voice level. It appears within 50 ms of the Hotkey and never takes focus, so the Insertion Point stays in the user's app.
-- **Typing the result**: Zpeak pastes the finished text at the Insertion Point and then puts the user's clipboard back as it was. This is the only time Zpeak touches the clipboard; Selection capture still never uses it.
+- **Typing the result**: Zpeak pastes the finished text at the Insertion Point and then puts the user's clipboard back as it was. Besides the Copy button in History, which the user presses, this is the only time Zpeak touches the clipboard; Selection capture still never uses it.
 - **Cleanup**: on-device rules always drop filler words and apply the Vocabulary. When a Model Provider is set, it also fixes false starts, repeats and punctuation, unless the user turns that off.
 - **Vocabulary**: a list in Settings, enforced in Cleanup. Cleanup fixes the casing ("github" → "GitHub"), joins split words ("z peak" → "Zpeak") and corrects one-letter slips in long words. A word recognised as a different real word ("Zpeak" heard as "steak") needs the Model Provider pass, because biasing recognition had no effect on Parakeet (ADR 0004).
 - **Languages**: English first; other languages come later as Downloaded speech models.
 - **Speech model**: on-device (see [ADR 0004](adr/0004-on-device-speech-recognition.md)). Setup downloads it (about 460 MB) from its upstream release and checks it against a pinned SHA-256. Microphone permission is requested during Setup.
-- **History**: off by default; the user turns it on in Settings → Dictation ("Keep Dictation history"), with a retention of 7 days, 30 days (default), 1 year or until deleted. Expired entries are pruned at launch and daily. Each entry holds the typed text, the time, the app it was typed into, the speech length, the processing time (finishing → typed) and Cleanup's changes (Vocabulary fixes such as "github → GitHub", filler words dropped). The History view searches the text, groups by day and pages through results without loading them all, with Copy, Read Aloud, Delete, Clear all and Export (a text file). Turning History off asks "Also delete the N saved Dictations?" with Delete, Export and delete, and Keep. Audio is always discarded after it is turned into text, and History text never goes into the log. Storage: [ADR 0005](adr/0005-history-in-sqlite.md).
+- **History**: off by default; the user turns it on in Settings → Dictation ("Keep Dictation history"), with a retention of 7 days, 30 days (default), 1 year or until deleted. Expired entries are pruned at launch and daily. Each entry holds the typed text, the time, the app it was typed into, the speech length, the processing time (finishing → typed) and Cleanup's changes (Vocabulary fixes such as "github → GitHub", filler words dropped). The History view searches the text, groups by day and pages through results without loading them all, with Copy, Read Aloud, Delete, Clear all and Export (a text file). Turning History off asks "Also delete the N saved Dictations?" with Delete, Export and delete, and Keep. Audio is always discarded after it is turned into text, History text never goes into the log, and deleted entries leave no text behind in the file. Storage: [ADR 0005](adr/0005-history-in-sqlite.md).
 - **Budget**: Hotkey release → text typed < 500 ms for 15 s of speech with on-device Cleanup only; < 1.5 s with a Cloud Model Provider.
 
 ## Distribution

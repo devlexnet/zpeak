@@ -7,29 +7,37 @@ use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
-/// Controls shared by every playback: pause, volume and a level tap.
+/// Controls shared by every playback: pause, volume and the output level.
 #[derive(Clone)]
 pub struct Output {
     pub paused: Arc<AtomicBool>,
     /// Volume as f32 bits, so the knob applies while speaking.
     gain: Arc<AtomicU32>,
-    /// Receives the RMS of what is played, about every 20 ms.
-    on_level: Arc<dyn Fn(f32) + Send + Sync>,
+    /// RMS of what was just played, as f32 bits; read off the audio thread.
+    level: Arc<AtomicU32>,
 }
 
 impl Default for Output {
     fn default() -> Self {
-        Self::new(1.0, |_| {})
+        Self::new(1.0)
     }
 }
 
 impl Output {
-    pub fn new(volume: f32, on_level: impl Fn(f32) + Send + Sync + 'static) -> Self {
+    pub fn new(volume: f32) -> Self {
         Self {
             paused: Arc::default(),
             gain: Arc::new(AtomicU32::new(volume.to_bits())),
-            on_level: Arc::new(on_level),
+            level: Arc::default(),
         }
+    }
+
+    pub fn level(&self) -> f32 {
+        f32::from_bits(self.level.load(Ordering::Relaxed))
+    }
+
+    fn set_level(&self, rms: f32) {
+        self.level.store(rms.to_bits(), Ordering::Relaxed);
     }
 
     pub fn set_volume(&self, volume: f32) {
@@ -124,7 +132,7 @@ fn play(
                 // Paused: play silence and keep the queue and position.
                 if output.paused.load(Ordering::Relaxed) && !s.load(Ordering::Relaxed) {
                     data.fill(0.0);
-                    (output.on_level)(0.0);
+                    output.set_level(0.0);
                     return;
                 }
                 let gain = output.gain();
@@ -150,7 +158,7 @@ fn play(
                     level_sum += sample * sample;
                     level_n += 1;
                     if level_n >= level_every {
-                        (output.on_level)((level_sum / level_n as f32).sqrt());
+                        output.set_level((level_sum / level_n as f32).sqrt());
                         (level_sum, level_n) = (0.0, 0);
                     }
                 }

@@ -272,6 +272,10 @@ async function start() {
 
   const voice = $<HTMLSelectElement>("voice");
   voice.addEventListener("change", () => chooseVoice(voice.value));
+  const sample = (select: HTMLSelectElement) => () =>
+    invoke("preview", { text: "Hi, I'm Zpeak. Mark text in any app and I'll read it to you.", voice: select.value });
+  $("voice-sample").addEventListener("click", sample(voice));
+  $("voice-all-sample").addEventListener("click", sample($<HTMLSelectElement>("voice-all")));
   document.addEventListener("settings-changed", () => {
     fillVoices(voice, voices, false);
     hotkeyHints();

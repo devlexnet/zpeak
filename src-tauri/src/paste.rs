@@ -19,6 +19,14 @@ unsafe extern "C" {
     fn IsSecureEventInputEnabled() -> bool;
 }
 
+/// History's Copy button: puts `text` on the clipboard, to stay.
+#[tauri::command]
+pub fn copy_text(text: String) {
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    board.setString_forType(&NSString::from_str(&text), unsafe { NSPasteboardTypeString });
+}
+
 pub fn type_text(text: &str) -> Result<(), String> {
     if unsafe { IsSecureEventInputEnabled() } {
         return Err("a password field has secure input on".into());

@@ -43,7 +43,10 @@
             </button>
           </div>
 
-          <label class="engraved" for="voice" data-for="read">Voice</label>
+          <div class="engraved voice-label" data-for="read">
+            <label for="voice">Voice</label>
+            <button class="key sample" id="voice-sample" title="Hear this Voice">▶ Hear</button>
+          </div>
           <select id="voice" class="well" data-for="read"></select>
           <label class="engraved" for="mic" data-for="dictate">Microphone</label>
           <select id="mic" class="well" data-for="dictate"></select>
@@ -129,6 +132,7 @@
               <button type="button" id="say-try" aria-label="Hear it">▶</button>
               <button type="submit" id="say-save">Add</button>
             </form>
+            <p class="note say-note" id="say-note" role="status"></p>
             <div class="view-body" id="say-list"></div>
           </section>
 
@@ -143,7 +147,10 @@
               <p class="note" id="hotkey-note" role="status"></p>
 
               <h3>Read Aloud</h3>
-              <label class="row"><span>Voice</span><select id="voice-all"></select></label>
+              <div class="row">
+                <label for="voice-all">Voice</label>
+                <span class="speed"><select id="voice-all"></select><button id="voice-all-sample" aria-label="Hear this Voice" title="Hear this Voice">▶</button></span>
+              </div>
               <label class="row">
                 <span>Speed</span>
                 <span class="speed"><input type="range" id="speed" min="0.5" max="2" step="0.05" /><output id="speed-value"></output></span>
@@ -212,7 +219,7 @@
                   <h4>Does anything leave my Mac?</h4>
                   <p>No. Read Aloud and Dictation run on this Mac. The only network use is downloading the speech model during Setup, from its public upstream release.</p>
                   <h4>Does Zpeak use my clipboard?</h4>
-                  <p>Only to type a Dictation: it pastes the text and then puts your clipboard back. Reading the Selection never uses the clipboard.</p>
+                  <p>Only in two cases: to type a Dictation, where it pastes the text and then puts your clipboard back, and when you press Copy in History. Reading the Selection never uses the clipboard.</p>
                   <h4>Why does nothing happen when I press Read Aloud?</h4>
                   <p>Zpeak needs Accessibility permission to read the Selection, and the text must be marked. If nothing is marked, Zpeak shows "No text selected".</p>
                   <h4>Can Dictation write a word my way?</h4>
@@ -243,7 +250,7 @@
                 </article>
                 <article data-page="pron" hidden>
                   <h3>Pronunciations</h3>
-                  <p>A Pronunciation tells Read Aloud how to say a word or name. Write how it sounds in ordinary letters: "Zpeak" as "speak", "Øines" as "Oy ness". Press ▶ to hear it before you add it.</p>
+                  <p>A Pronunciation tells Read Aloud how to say a word or name. Write how it sounds in ordinary letters: "Zpeak" as "speak", "Øines" as "Oy ness". Press ▶ to hear it before you add it. The word can hold letters, digits, spaces and apostrophes; words with symbols, such as "C#", can't be matched yet.</p>
                   <ul>
                     <li>Only whole words match: "Zpeak" changes "Zpeak's" but not "Zpeaks".</li>
                     <li>Capitals don't matter unless you tick Match case, for words like "US" and "us".</li>

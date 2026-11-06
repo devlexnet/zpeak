@@ -13,10 +13,19 @@ const matchCase = () => $<HTMLInputElement>("say-case");
 /** The entry being edited, replaced on save even if its word changed. */
 let editing: string | null = null;
 
-async function save(entries: Pronunciation[]) {
-  await invoke("set_pronunciations", { entries });
+/** Saves the list; returns false and says why when an entry is refused. */
+async function save(entries: Pronunciation[]): Promise<boolean> {
+  const note = $("say-note");
+  try {
+    await invoke("set_pronunciations", { entries });
+  } catch (err) {
+    note.textContent = String(err);
+    return false;
+  }
+  note.textContent = "";
   await reload();
   renderPronunciations();
+  return true;
 }
 
 function hear(text: string) {
@@ -79,10 +88,12 @@ export function initPronunciations() {
     if (!entry.word || !entry.say) return;
     // Saving the same word again replaces it.
     const others = settings.pronunciations.filter((p) => p.word !== entry.word && p.word !== editing);
-    editing = null;
-    word().value = sayAs().value = "";
-    matchCase().checked = false;
-    $("say-save").textContent = "Add";
-    save([...others, entry]);
+    save([...others, entry]).then((saved) => {
+      if (!saved) return;
+      editing = null;
+      word().value = sayAs().value = "";
+      matchCase().checked = false;
+      $("say-save").textContent = "Add";
+    });
   });
 }

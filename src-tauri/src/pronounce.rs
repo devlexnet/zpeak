@@ -86,6 +86,13 @@ pub fn apply(text: &str, entries: &[Pronunciation]) -> (String, Vec<usize>) {
     (out, used)
 }
 
+/// Whether `word` can be matched: letters, digits, spaces and apostrophes only.
+/// "C#" would otherwise match every "C".
+pub fn matchable(word: &str) -> bool {
+    let plain = words_of(word).join(" ");
+    !plain.is_empty() && plain == word.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn fold(word: &str, match_case: bool) -> String {
     if match_case {
         word.to_owned()
@@ -403,6 +410,16 @@ mod tests {
         let entries = [entry("Øines", "Oy ness", false), entry("Brien", "Bryan", false)];
         let (text, _) = apply("øines's notes, Øines' notes, O'Brien and Brien’s.", &entries);
         assert_eq!(text, "Oy ness's notes, Oy ness' notes, O'Brien and Bryan’s.");
+    }
+
+    #[test]
+    fn refuses_words_with_symbols() {
+        assert!(matchable("Zpeak"));
+        assert!(matchable("SQL  Server"));
+        assert!(matchable("O'Brien"));
+        assert!(!matchable("C#"));
+        assert!(!matchable("Wi-Fi"));
+        assert!(!matchable("  "));
     }
 
     #[test]

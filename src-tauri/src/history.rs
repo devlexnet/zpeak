@@ -60,6 +60,7 @@ impl History {
     fn init(db: Connection) -> Result<Self, String> {
         db.execute_batch(
             "PRAGMA journal_mode = WAL;
+             PRAGMA secure_delete = ON;
              CREATE TABLE IF NOT EXISTS dictation (
                  id INTEGER PRIMARY KEY,
                  at INTEGER NOT NULL,
@@ -138,8 +139,17 @@ impl History {
         let _ = self.db.execute("DELETE FROM dictation WHERE id = ?1", [id]);
     }
 
+    /// Deletes every entry and leaves none of their text in the file.
     pub fn clear(&self) {
-        let _ = self.db.execute("DELETE FROM dictation", []);
+        let result = self.db.execute_batch(
+            "DELETE FROM dictation;
+             INSERT INTO dictation_text (dictation_text) VALUES ('delete-all');
+             VACUUM;
+             PRAGMA wal_checkpoint(TRUNCATE);",
+        );
+        if let Err(err) = result {
+            log::error!("History: could not clear: {err}");
+        }
     }
 
     /// Deletes entries from before `cutoff` (Unix ms); returns how many.

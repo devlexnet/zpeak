@@ -68,9 +68,7 @@ function render(entry: Entry) {
   const actions = document.createElement("span");
   actions.className = "actions";
   actions.append(
-    button("Copy", "Copy this Dictation", async () => {
-      await navigator.clipboard.writeText(entry.text);
-    }),
+    button("Copy", "Copy this Dictation", () => invoke("copy_text", { text: entry.text })),
     button("▶", "Read this Dictation aloud", () => invoke("preview", { text: entry.text, voice: null })),
     button("Delete", "Delete this Dictation", async () => {
       await invoke("history_delete", { id: entry.id });
