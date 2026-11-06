@@ -52,6 +52,8 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 - [ ] Dictation slice: Hotkey → Listening Indicator → speech model → Cleanup → typed at the Insertion Point, meeting its budget. Built and awaiting an end-to-end check.
 - [ ] Dictation: Model Provider Cleanup pass (false starts, phrasing, Vocabulary in context), once Model Providers exist.
 - [ ] Dictation: guard the Vocabulary's one-letter fuzzy match with an English word list, so real words are never rewritten ("locker" → "Docker").
-- [ ] Setup (first-run steps above) and the release workflow for the DMG.
+- [ ] Setup (first-run steps above) and the release workflow for the DMG. Built on branch `onboarding` and awaiting the user's click-through from an installed DMG. The headless model download and the DMG contents are verified; the workflow has never run.
+- [ ] Decide: sign every build with one stable self-signed certificate so macOS keeps permission grants across updates. This needs a keychain certificate and a CI secret. Awaiting the user.
+- [ ] Decide: accept the measured budget breaks: app about 330 MB (fp32 Kokoro, ADR 0002), first audio about 320 ms, and about 0.6 s more on the first press after an idle unload. Awaiting the user.
 - [ ] Tray icon states (speaking, working).
 - [ ] Windows default Hotkey scheme (Ctrl+Alt acts as AltGr on European layouts, e.g. Ctrl+Alt+E types €). Decide in the Windows phase.
