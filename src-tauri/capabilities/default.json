@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Permissions for Zpeak's own windows.",
-  "windows": ["settings", "indicator", "setup"],
-  "permissions": ["core:default"]
+  "windows": ["console", "indicator", "setup"],
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
 }

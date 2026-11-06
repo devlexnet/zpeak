@@ -1,0 +1,191 @@
+// The Console's Settings view: Hotkeys, Read Aloud, Dictation, History and Vocabulary.
+import { invoke } from "@tauri-apps/api/core";
+import { LABELS, pretty, recordHotkey, type Target } from "./keys";
+import { microphonePicker } from "./microphones";
+
+export interface Pronunciation {
+  word: string;
+  say: string;
+  match_case: boolean;
+}
+
+export interface Settings {
+  hotkeys: [Target, string][];
+  vocabulary: string[];
+  speed: number;
+  volume: number;
+  voice: string;
+  pronunciations: Pronunciation[];
+  history: boolean;
+  retention: "week" | "month" | "year" | "forever";
+}
+
+export interface VoiceInfo {
+  name: string;
+  label: string;
+  panel: boolean;
+}
+
+export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Settings as last loaded; views re-read it after "settings-changed". */
+export let settings: Settings;
+
+export async function reload(): Promise<Settings> {
+  settings = await invoke<Settings>("get_settings");
+  document.dispatchEvent(new Event("settings-changed"));
+  return settings;
+}
+
+function note(text: string, kind: "error" | "warn" | "" = "") {
+  const el = $("hotkey-note");
+  el.textContent = text;
+  el.dataset.kind = kind;
+}
+
+function renderHotkeys() {
+  const rows = $("hotkeys");
+  rows.replaceChildren();
+  for (const [target, keys] of settings.hotkeys) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const name = document.createElement("span");
+    name.textContent = LABELS[target];
+    const button = document.createElement("button");
+    button.className = "keys";
+    button.textContent = pretty(keys);
+    button.title = "Click, then press the new keys";
+    button.addEventListener("click", () => record(target, button));
+    row.append(name, button);
+    rows.append(row);
+  }
+}
+
+let stopRecording: (() => void) | undefined;
+
+function record(target: Target, button: HTMLButtonElement) {
+  stopRecording?.();
+  button.classList.add("recording");
+  note("Press the new combination, or Esc to keep the current one. Keys or a side mouse button both work. If nothing shows up, another app already uses it.");
+  stopRecording = recordHotkey(
+    (keys) => (button.textContent = keys),
+    async (acc) => {
+      stopRecording = undefined;
+      if (acc) {
+        try {
+          const warning = await invoke<string | null>("set_hotkey", { target, accelerator: acc });
+          await reload();
+          note(warning ?? "", warning ? "warn" : "");
+        } catch (err) {
+          note(String(err), "error");
+        }
+      } else {
+        note("");
+      }
+      button.classList.remove("recording");
+      renderHotkeys();
+    },
+  );
+}
+
+function renderVocabulary() {
+  const list = $("vocab");
+  list.replaceChildren();
+  for (const word of settings.vocabulary) {
+    const chip = document.createElement("li");
+    chip.textContent = word;
+    const remove = document.createElement("button");
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", `Remove ${word}`);
+    remove.addEventListener("click", () => saveVocabulary(settings.vocabulary.filter((w) => w !== word)));
+    chip.append(remove);
+    list.append(chip);
+  }
+}
+
+async function saveVocabulary(words: string[]) {
+  settings.vocabulary = words;
+  renderVocabulary();
+  await invoke("set_vocabulary", { words });
+}
+
+/** Fills a Voice menu. `all` lists every Voice; otherwise the panel's pair plus the current one. */
+export function fillVoices(select: HTMLSelectElement, voices: VoiceInfo[], all: boolean) {
+  const shown = voices.filter((v) => all || v.panel || v.name === settings.voice);
+  // The panel shows "English (American) Male", without Settings' rank number.
+  const label = (v: VoiceInfo) => (all || !v.panel ? v.label : v.label.replace(/ \d+$/, ""));
+  select.replaceChildren(...shown.map((v) => new Option(label(v), v.name)));
+  select.value = settings.voice;
+}
+
+export async function chooseVoice(name: string) {
+  await invoke("set_voice", { voice: name });
+  await reload();
+}
+
+function historyOff() {
+  const box = $("history-off-confirm");
+  invoke<number>("history_count").then((n) => {
+    if (n === 0) return setHistory(false, false);
+    $("history-off-text").textContent = `Also delete the ${n} saved Dictation${n === 1 ? "" : "s"}?`;
+    box.hidden = false;
+  });
+}
+
+async function setHistory(on: boolean, remove: boolean) {
+  await invoke("set_history", { on, delete: remove });
+  $("history-off-confirm").hidden = true;
+  await reload();
+}
+
+export function initSettings(voices: VoiceInfo[]) {
+  $("vocab-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = $<HTMLInputElement>("vocab-input");
+    const word = input.value.trim();
+    input.value = "";
+    if (word && !settings.vocabulary.includes(word)) saveVocabulary([...settings.vocabulary, word]);
+  });
+
+  const speed = $<HTMLInputElement>("speed");
+  speed.addEventListener("input", () => ($("speed-value").textContent = `${Number(speed.value).toFixed(2)}×`));
+  speed.addEventListener("change", () => invoke("set_speed", { speed: Number(speed.value) }));
+
+  const voice = $<HTMLSelectElement>("voice-all");
+  voice.addEventListener("change", () => chooseVoice(voice.value));
+
+  const historyOn = $<HTMLInputElement>("history-on");
+  historyOn.addEventListener("change", () => (historyOn.checked ? setHistory(true, false) : historyOff()));
+  $("history-off-confirm").addEventListener("click", async (e) => {
+    const choice = (e.target as HTMLElement).dataset.off;
+    if (choice === "keep") return setHistory(false, false);
+    if (choice === "export") {
+      try {
+        await invoke("history_export");
+      } catch (err) {
+        $("history-off-text").textContent = `Export failed: ${err}. Nothing was deleted.`;
+        return;
+      }
+    }
+    if (choice) setHistory(false, true);
+  });
+  const retention = $<HTMLSelectElement>("retention");
+  retention.addEventListener("change", async () => {
+    await invoke("set_retention", { retention: retention.value });
+    await reload();
+  });
+
+  microphonePicker($<HTMLSelectElement>("mic-all"));
+
+  document.addEventListener("settings-changed", () => {
+    renderHotkeys();
+    renderVocabulary();
+    speed.value = String(settings.speed);
+    $("speed-value").textContent = `${settings.speed.toFixed(2)}×`;
+    fillVoices(voice, voices, true);
+    historyOn.checked = settings.history;
+    if (settings.history) $("history-off-confirm").hidden = true;
+    retention.value = settings.retention;
+    retention.disabled = !settings.history;
+  });
+}

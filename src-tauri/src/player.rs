@@ -1,11 +1,45 @@
 //! Plays streamed mono samples on the default output device.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+
+/// Controls shared by every playback: pause, volume and a level tap.
+#[derive(Clone)]
+pub struct Output {
+    pub paused: Arc<AtomicBool>,
+    /// Volume as f32 bits, so the knob applies while speaking.
+    gain: Arc<AtomicU32>,
+    /// Receives the RMS of what is played, about every 20 ms.
+    on_level: Arc<dyn Fn(f32) + Send + Sync>,
+}
+
+impl Default for Output {
+    fn default() -> Self {
+        Self::new(1.0, |_| {})
+    }
+}
+
+impl Output {
+    pub fn new(volume: f32, on_level: impl Fn(f32) + Send + Sync + 'static) -> Self {
+        Self {
+            paused: Arc::default(),
+            gain: Arc::new(AtomicU32::new(volume.to_bits())),
+            on_level: Arc::new(on_level),
+        }
+    }
+
+    pub fn set_volume(&self, volume: f32) {
+        self.gain.store(volume.to_bits(), Ordering::Relaxed);
+    }
+
+    fn gain(&self) -> f32 {
+        f32::from_bits(self.gain.load(Ordering::Relaxed))
+    }
+}
 
 pub struct Player {
     queue: Arc<Mutex<VecDeque<f32>>>,
@@ -17,13 +51,18 @@ impl Player {
     /// Opens the output device in the background, so synthesis can start at
     /// once. `stop` silences playback when set; `on_first_audio` runs when the
     /// device first plays real samples.
-    pub fn start(source_rate: u32, stop: Arc<AtomicBool>, on_first_audio: impl FnOnce() + Send + 'static) -> Self {
+    pub fn start(
+        source_rate: u32,
+        stop: Arc<AtomicBool>,
+        output: Output,
+        on_first_audio: impl FnOnce() + Send + 'static,
+    ) -> Self {
         let queue = Arc::new(Mutex::new(VecDeque::<f32>::new()));
         let fed = Arc::new(AtomicBool::new(false));
         let (q, f) = (queue.clone(), fed.clone());
         // cpal streams are not Send on every platform, so one thread owns it.
         let thread = std::thread::spawn(move || {
-            if let Err(err) = play(source_rate, &q, &f, &stop, on_first_audio) {
+            if let Err(err) = play(source_rate, &q, &f, &stop, output, on_first_audio) {
                 log::error!("audio output: {err}");
             }
         });
@@ -52,6 +91,7 @@ fn play(
     queue: &Arc<Mutex<VecDeque<f32>>>,
     fed: &Arc<AtomicBool>,
     stop: &Arc<AtomicBool>,
+    output: Output,
     on_first_audio: impl FnOnce() + Send + 'static,
 ) -> Result<(), String> {
     let device = cpal::default_host()
@@ -71,6 +111,8 @@ fn play(
     let drained = Arc::new(AtomicBool::new(false));
     let (q, f, s, d) = (queue.clone(), fed.clone(), stop.clone(), drained.clone());
     let mut on_first_audio = Some(on_first_audio);
+    let level_every = config.sample_rate as usize / 50;
+    let (mut level_sum, mut level_n) = (0.0f32, 0usize);
     let stream = device
         .build_output_stream(
             config,
@@ -79,6 +121,13 @@ fn play(
                 if s.load(Ordering::Relaxed) {
                     queue.clear();
                 }
+                // Paused: play silence and keep the queue and position.
+                if output.paused.load(Ordering::Relaxed) && !s.load(Ordering::Relaxed) {
+                    data.fill(0.0);
+                    (output.on_level)(0.0);
+                    return;
+                }
+                let gain = output.gain();
                 if !queue.is_empty() {
                     if let Some(cb) = on_first_audio.take() {
                         cb();
@@ -95,8 +144,15 @@ fn play(
                             continue;
                         }
                     };
+                    let sample = (sample * gain).clamp(-1.0, 1.0);
                     frame.fill(sample);
                     pos += step;
+                    level_sum += sample * sample;
+                    level_n += 1;
+                    if level_n >= level_every {
+                        (output.on_level)((level_sum / level_n as f32).sqrt());
+                        (level_sum, level_n) = (0.0, 0);
+                    }
                 }
                 let consumed = (pos as usize).min(queue.len());
                 queue.drain(..consumed);

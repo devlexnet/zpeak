@@ -1,7 +1,9 @@
 mod cache;
 pub mod cleanup;
+mod console;
 mod dictation;
 pub mod download;
+mod history;
 mod hotkey;
 mod indicator;
 pub mod mic;
@@ -17,6 +19,7 @@ mod settings;
 mod setup;
 mod tray;
 pub mod voice;
+mod voices;
 
 use std::time::Duration;
 
@@ -24,6 +27,8 @@ use tauri::{Manager, RunEvent};
 
 /// Models are dropped after this long unused, to keep idle memory low.
 const UNLOAD_AFTER: Duration = Duration::from_secs(10 * 60);
+/// How often expired History entries are pruned while Zpeak runs.
+const PRUNE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub fn run() {
     tauri::Builder::default()
@@ -47,13 +52,16 @@ pub fn run() {
         ))
         .plugin(hotkey::plugin())
         .manage(hotkey::Bindings::default())
-        .manage(read_aloud::ReadAloud::default())
         .manage(dictation::Dictation::default())
         .manage(setup::Setup::default())
+        .manage(history::Db::default())
         .invoke_handler(tauri::generate_handler![
             settings::get_settings,
             settings::set_vocabulary,
             settings::set_speed,
+            settings::set_volume,
+            settings::set_voice,
+            settings::set_pronunciations,
             settings::microphones,
             settings::set_microphone,
             hotkey::set_hotkey,
@@ -67,6 +75,22 @@ pub fn run() {
             setup::hotkey_test,
             setup::speak_sample,
             read_aloud::read_text,
+            read_aloud::play,
+            read_aloud::pause,
+            read_aloud::stop,
+            read_aloud::preview,
+            dictation::toggle,
+            voices::voices,
+            history::history_page,
+            history::history_count,
+            history::history_delete,
+            history::history_clear,
+            history::history_export,
+            history::set_history,
+            history::set_retention,
+            history::pronunciation_uses,
+            console::about,
+            console::reveal_path,
             setup::finish_setup,
         ])
         .setup(|app| {
@@ -75,6 +99,13 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             app.manage(settings::Store::load(app.handle()));
+            app.manage(read_aloud::ReadAloud::new(app.handle()));
+            app.set_menu(console::app_menu(app.handle())?)?;
+            app.on_menu_event(|app, event| {
+                if event.id == "app-quit" {
+                    app.exit(0);
+                }
+            });
             tray::create(app.handle())?;
             indicator::create(app.handle())?;
             hotkey::register_all(app.handle());
@@ -95,6 +126,12 @@ pub fn run() {
 
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {
+                history::prune(&handle);
+                std::thread::sleep(PRUNE_EVERY);
+            });
+
+            let handle = app.handle().clone();
+            std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(60));
                 handle
                     .state::<read_aloud::ReadAloud>()
@@ -110,7 +147,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to build Zpeak")
         .run(|_app, event| {
-            // Closing Settings must not quit: Zpeak lives in the Tray. Only Quit
+            // Closing the Console must not quit: Zpeak lives in the Tray. Only Quit
             // (which calls `exit`, so `code` is set) ends the app.
             if let RunEvent::ExitRequested { api, code: None, .. } = event {
                 api.prevent_exit();

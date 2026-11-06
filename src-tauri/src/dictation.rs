@@ -12,10 +12,11 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 use crate::cache::Cached;
+use crate::console::{self, Status};
 use crate::mic::{Mic, Recording};
 use crate::recognizer::{Recognizer, PARAKEET_DIR};
 use crate::settings::Store;
-use crate::{cleanup, hotkey, indicator, models, paste, setup};
+use crate::{cleanup, history, hotkey, indicator, models, paste, selection, setup};
 
 /// Held longer than this, the Hotkey works push-to-talk: release finishes.
 const HOLD: Duration = Duration::from_millis(350);
@@ -71,6 +72,12 @@ pub fn press(app: &AppHandle) {
     }
 }
 
+/// The Console's Record key: starts Dictation, or finishes it.
+#[tauri::command]
+pub fn toggle(app: AppHandle) {
+    press(&app);
+}
+
 pub fn release(app: &AppHandle) {
     let dictation = app.state::<Dictation>();
     let mut state = dictation.state.lock().unwrap();
@@ -87,6 +94,7 @@ pub fn cancel(app: &AppHandle) {
         session.mic.stop();
         hotkey::grab_escape(app, false);
         indicator::hide(app);
+        console::status(app, Status::Ready);
         log::info!("Dictation: cancelled");
     }
 }
@@ -98,7 +106,10 @@ fn start(app: &AppHandle, dictation: &Dictation) -> Session {
     let (level_app, error_app) = (app.clone(), app.clone());
     let mic = Mic::start(
         app.state::<Store>().get().microphone,
-        move |rms| indicator::level(&level_app, rms),
+        move |rms| {
+            indicator::level(&level_app, rms);
+            console::level(&level_app, rms);
+        },
         move |err| {
             log::error!("Dictation: {err}");
             cancel(&error_app);
@@ -106,6 +117,7 @@ fn start(app: &AppHandle, dictation: &Dictation) -> Session {
         },
     );
     hotkey::grab_escape(app, true);
+    console::status(app, Status::Listening);
 
     // Load Parakeet while the user talks, hiding its load time.
     let recognizer = dictation.recognizer.clone();
@@ -149,29 +161,36 @@ fn finish(app: &AppHandle, state: &mut State) {
     } = session;
     let recording = mic.stop();
     let app = app.clone();
+    console::status(&app, Status::Working);
     std::thread::spawn(move || {
+        let speech_ms = (recording.len() as u64 * 1000 / u64::from(recording.rate().max(1))) as i64;
         let result = transcribe_rest(&app, &recording, &early, &stop_early, early_thread);
         let typed = result.and_then(|text| {
             if text.is_empty() {
                 return Err("Didn't catch that".into());
             }
             let vocabulary = app.state::<Store>().get().vocabulary;
-            let cleaned = cleanup::clean(&text, &vocabulary);
+            let (cleaned, changes) = cleanup::clean_with_changes(&text, &vocabulary);
             indicator::hide(&app);
-            paste::type_text(&format!("{cleaned} ")).map(|_| cleaned)
+            paste::type_text(&format!("{cleaned} ")).map(|_| (cleaned, changes))
         });
         match typed {
-            Ok(text) => log::info!(
-                "Dictation: typed {} chars {} ms after finishing",
-                text.chars().count(),
-                finished_at.elapsed().as_millis()
-            ),
+            Ok((text, changes)) => {
+                let process_ms = finished_at.elapsed().as_millis() as i64;
+                log::info!(
+                    "Dictation: typed {} chars {process_ms} ms after finishing",
+                    text.chars().count()
+                );
+                let typed_into = selection::frontmost().map(|(_, name, _)| name).unwrap_or_default();
+                history::record(&app, &typed_into, &text, speech_ms, process_ms, &changes);
+            }
             Err(err) => {
                 log::warn!("Dictation: {err}");
                 indicator::hint(&app, &err);
             }
         }
         *app.state::<Dictation>().state.lock().unwrap() = State::Idle;
+        console::status(&app, Status::Ready);
     });
 }
 

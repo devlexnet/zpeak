@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::RwLock;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use tauri::{AppHandle, Manager};
 
 /// What a Hotkey triggers. Only the Actions built so far are listed.
@@ -21,8 +21,15 @@ pub struct Settings {
     pub vocabulary: Vec<String>,
     /// Read Aloud speed, 1.0 = natural.
     pub speed: f32,
-    /// Kokoro speaker id; 3 is af_heart.
-    pub voice: i32,
+    /// Read Aloud volume, 1.0 = as synthesised, up to 1.5.
+    pub volume: f32,
+    /// The Kokoro Voice's name, e.g. "af_heart".
+    #[serde(deserialize_with = "voice_name")]
+    pub voice: String,
+    pub pronunciations: Vec<Pronunciation>,
+    /// Dictation History is opt-in.
+    pub history: bool,
+    pub retention: Retention,
     /// Setup was finished once; until then it opens at launch.
     pub set_up: bool,
     /// The chosen microphone's name; None picks one automatically.
@@ -38,11 +45,61 @@ impl Default for Settings {
             ],
             vocabulary: vec!["Zpeak".into()],
             speed: 1.0,
-            voice: 3,
+            volume: 1.0,
+            voice: crate::voices::DEFAULT.into(),
+            pronunciations: Vec::new(),
+            history: false,
+            retention: Retention::default(),
             set_up: false,
             microphone: None,
         }
     }
+}
+
+/// A word or phrase and how Read Aloud should say it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pronunciation {
+    pub word: String,
+    pub say: String,
+    #[serde(default)]
+    pub match_case: bool,
+}
+
+/// How long History keeps a Dictation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Retention {
+    Week,
+    #[default]
+    Month,
+    Year,
+    Forever,
+}
+
+impl Retention {
+    pub fn days(self) -> Option<u64> {
+        match self {
+            Retention::Week => Some(7),
+            Retention::Month => Some(30),
+            Retention::Year => Some(365),
+            Retention::Forever => None,
+        }
+    }
+}
+
+/// Before 0.2 the Voice was stored as Kokoro's speaker id, and only 3
+/// (af_heart) was ever offered; any number becomes the default Voice.
+fn voice_name<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Stored {
+        Name(String),
+        Id(serde::de::IgnoredAny),
+    }
+    Ok(match Stored::deserialize(d)? {
+        Stored::Name(name) => name,
+        Stored::Id(_) => crate::voices::DEFAULT.into(),
+    })
 }
 
 impl Settings {
@@ -110,6 +167,32 @@ pub fn set_speed(store: tauri::State<'_, Store>, speed: f32) {
     store.update(|s| s.speed = speed.clamp(0.5, 2.0));
 }
 
+#[tauri::command]
+pub fn set_volume(app: AppHandle, volume: f32) {
+    let volume = volume.clamp(0.0, 1.5);
+    app.state::<Store>().update(|s| s.volume = volume);
+    crate::read_aloud::set_volume(&app, volume);
+}
+
+#[tauri::command]
+pub fn set_voice(store: tauri::State<'_, Store>, voice: String) {
+    store.update(|s| s.voice = voice);
+}
+
+#[tauri::command]
+pub fn set_pronunciations(store: tauri::State<'_, Store>, entries: Vec<Pronunciation>) {
+    let entries = entries
+        .into_iter()
+        .map(|p| Pronunciation {
+            word: p.word.split_whitespace().collect::<Vec<_>>().join(" "),
+            say: p.say.trim().to_owned(),
+            match_case: p.match_case,
+        })
+        .filter(|p| !p.word.is_empty() && !p.say.is_empty())
+        .collect();
+    store.update(|s| s.pronunciations = entries);
+}
+
 #[derive(Serialize)]
 pub struct Microphones {
     /// The user's choice; None is automatic.
@@ -132,4 +215,43 @@ pub fn microphones(store: tauri::State<'_, Store>) -> Microphones {
 #[tauri::command]
 pub fn set_microphone(store: tauri::State<'_, Store>, name: Option<String>) {
     store.update(|s| s.microphone = name);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The settings file written by 0.1, as found on the first test Mac.
+    const V0_1: &str = r#"{
+  "hotkeys": [["read_aloud", "Mouse5"], ["dictation", "Mouse4"]],
+  "vocabulary": ["Zpeak"],
+  "speed": 1.0,
+  "voice": 3,
+  "set_up": true,
+  "microphone": null
+}"#;
+
+    #[test]
+    fn loads_0_1_settings_without_losing_anything() {
+        let s: Settings = serde_json::from_str(V0_1).unwrap();
+        assert_eq!(s.hotkey(Target::ReadAloud), Some("Mouse5"));
+        assert_eq!(s.hotkey(Target::Dictation), Some("Mouse4"));
+        assert_eq!(s.vocabulary, ["Zpeak"]);
+        assert!(s.set_up);
+        assert_eq!(s.microphone, None);
+        assert_eq!(s.voice, "af_heart");
+        assert_eq!(s.volume, 1.0);
+        assert!(!s.history);
+        assert_eq!(s.retention, Retention::Month);
+    }
+
+    #[test]
+    fn voice_round_trips_by_name() {
+        let s = Settings {
+            voice: "am_michael".into(),
+            ..Default::default()
+        };
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.voice, "am_michael");
+    }
 }

@@ -93,7 +93,7 @@ Decided 2026-11-06. Zpeak's one window, after the user's reference image of 1980
 - [ ] Decide: sign every build with one stable self-signed certificate so macOS keeps permission grants across updates. This needs a keychain certificate and a CI secret. Awaiting the user.
 - [ ] Decide: accept the measured budget breaks: app about 330 MB (fp32 Kokoro, ADR 0002), first audio about 320 ms, and about 0.6 s more on the first press after an idle unload. Awaiting the user.
 - [ ] Tray icon states (speaking, working).
-- [ ] Console (see Console, Voices, Pronunciations, Help and Dictation → History above). Grilled and decided 2026-11-06; awaiting the user's sign-off on the build plan.
+- [ ] Console (see Console, Voices, Pronunciations, Help and Dictation → History above). Grilled and decided 2026-11-06 and built on the `console` branch; awaiting the user's check of the DMG.
 - [ ] Later: British Voices (bundle Kokoro's British lexicon), phoneme Pronunciations, and a better male Voice from another permissively licensed model if one is found.
 - [ ] Later: History search folds only accents ("é" → "e"); letters such as "ø" and "æ" must be typed as written.
 - [ ] Windows default Hotkey scheme (Ctrl+Alt acts as AltGr on European layouts, e.g. Ctrl+Alt+E types €). Decide in the Windows phase.

@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Zpeak</title>
+    <link rel="stylesheet" href="/src/console.css" />
+  </head>
+  <body data-mode="read" data-status="ready">
+    <div class="chassis">
+      <header class="titlebar" data-tauri-drag-region>
+        <span class="wordmark" data-tauri-drag-region>ZPEAK</span>
+        <nav class="softkeys" aria-label="Views">
+          <button data-view="history">History</button>
+          <button data-view="pronunciations">Pronunciations</button>
+          <button data-view="help">Help</button>
+          <button data-view="settings" class="gear" aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+          </button>
+        </nav>
+      </header>
+
+      <div class="body">
+        <aside class="side metal">
+          <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i>
+          <div class="plate">
+            <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+            <svg class="z" viewBox="0 0 120 64" aria-hidden="true">
+              <path d="M34 6h66l-4 10-46 32h44l-4 10H22l4-10 46-32H30z" />
+              <path d="M6 18h20M2 26h18M10 34h14M4 42h10" class="lines" />
+            </svg>
+            <span class="plate-name">ZPEAK</span>
+          </div>
+
+          <h2 class="engraved">Mode</h2>
+          <div class="modes" role="radiogroup" aria-label="Mode">
+            <button class="key mode" data-mode="read" role="radio" aria-checked="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" class="stroke" /></svg>
+              Read aloud
+            </button>
+            <button class="key mode" data-mode="dictate" role="radio" aria-checked="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" class="stroke" /></svg>
+              Dictation
+            </button>
+          </div>
+
+          <label class="engraved" for="voice" data-for="read">Voice</label>
+          <select id="voice" class="well" data-for="read"></select>
+          <label class="engraved" for="mic" data-for="dictate">Microphone</label>
+          <select id="mic" class="well" data-for="dictate"></select>
+        </aside>
+
+        <main class="right">
+          <section class="screen" aria-label="Screen">
+            <div class="glass">
+              <div class="readout">
+                <span class="lamp" aria-hidden="true"></span>
+                <span id="readout-text">Ready</span>
+                <span class="clock" id="clock">00:00:00</span>
+              </div>
+              <textarea
+                id="tape"
+                spellcheck="false"
+                placeholder="Type or paste text, then press Play. In Dictation mode, press Record and talk."
+                aria-label="Text to read aloud or dictate into"
+              ></textarea>
+              <canvas id="wave" aria-hidden="true"></canvas>
+              <div class="meter-row">
+                <span>LEVEL</span>
+                <div class="meter" id="level" aria-hidden="true"></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="deck metal">
+            <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+            <div class="transport">
+              <button class="key big" id="play" data-for="read" data-hotkey="read_aloud" aria-label="Play">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>
+              </button>
+              <button class="key big" id="stop" aria-label="Stop">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" /></svg>
+              </button>
+              <button class="key big rec" id="record" data-for="dictate" data-hotkey="dictation" aria-label="Record" tabindex="-1">
+                <span class="rec-dot" aria-hidden="true"></span>
+              </button>
+              <button class="key big" id="pause" data-for="read" aria-label="Pause">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" /><rect x="14" y="4" width="5" height="16" /></svg>
+              </button>
+            </div>
+            <div class="volume" data-for="read">
+              <span class="engraved">Volume</span>
+              <div class="meter small" id="volume-meter" aria-hidden="true"></div>
+              <div
+                class="knob"
+                id="knob"
+                role="slider"
+                tabindex="0"
+                aria-label="Read Aloud volume"
+                aria-valuemin="0"
+                aria-valuemax="150"
+              >
+                <span class="knob-cap"></span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Secondary views take over the screen and deck. -->
+          <section class="view" id="view-history" hidden>
+            <header class="view-head">
+              <h2>History</h2>
+              <input id="history-search" type="search" placeholder="Search Dictations" spellcheck="false" />
+              <button id="history-export">Export</button>
+              <button id="history-clear">Clear all</button>
+              <button class="close" aria-label="Back to the panel">×</button>
+            </header>
+            <div class="view-body" id="history-list"></div>
+          </section>
+
+          <section class="view" id="view-pronunciations" hidden>
+            <header class="view-head">
+              <h2>Pronunciations</h2>
+              <span class="sub">How Read Aloud should say a word or name</span>
+              <button class="close" aria-label="Back to the panel">×</button>
+            </header>
+            <form class="say-form" id="say-form">
+              <input id="say-word" placeholder="Word or phrase, e.g. Zpeak" autocomplete="off" spellcheck="false" required />
+              <input id="say-as" placeholder="Say it as, e.g. speak" autocomplete="off" spellcheck="false" required />
+              <label class="check" title="Only match this exact capitalisation"><input type="checkbox" id="say-case" /> Match case</label>
+              <button type="button" id="say-try" aria-label="Hear it">▶</button>
+              <button type="submit" id="say-save">Add</button>
+            </form>
+            <div class="view-body" id="say-list"></div>
+          </section>
+
+          <section class="view" id="view-settings" hidden>
+            <header class="view-head">
+              <h2>Settings</h2>
+              <button class="close" aria-label="Back to the panel">×</button>
+            </header>
+            <div class="view-body settings">
+              <h3>Hotkeys</h3>
+              <div class="rows" id="hotkeys"></div>
+              <p class="note" id="hotkey-note" role="status"></p>
+
+              <h3>Read Aloud</h3>
+              <label class="row"><span>Voice</span><select id="voice-all"></select></label>
+              <label class="row">
+                <span>Speed</span>
+                <span class="speed"><input type="range" id="speed" min="0.5" max="2" step="0.05" /><output id="speed-value"></output></span>
+              </label>
+
+              <h3>Dictation</h3>
+              <label class="row"><span>Microphone</span><select id="mic-all"></select></label>
+              <label class="row">
+                <span>Keep Dictation history</span>
+                <input type="checkbox" id="history-on" />
+              </label>
+              <label class="row">
+                <span>Keep entries for</span>
+                <select id="retention">
+                  <option value="week">7 days</option>
+                  <option value="month">30 days</option>
+                  <option value="year">1 year</option>
+                  <option value="forever">Until I delete them</option>
+                </select>
+              </label>
+              <div class="confirm" id="history-off-confirm" hidden>
+                <p id="history-off-text"></p>
+                <button data-off="delete">Delete</button>
+                <button data-off="export">Export and delete</button>
+                <button data-off="keep">Keep</button>
+              </div>
+
+              <h3>Vocabulary</h3>
+              <p class="muted">Words and names Dictation must spell exactly as written.</p>
+              <form id="vocab-form" class="add">
+                <input id="vocab-input" placeholder="Add a word, e.g. GitHub" autocomplete="off" spellcheck="false" />
+                <button type="submit">Add</button>
+              </form>
+              <ul class="chips" id="vocab"></ul>
+            </div>
+          </section>
+
+          <section class="view" id="view-help" hidden>
+            <header class="view-head">
+              <h2>Help</h2>
+              <button class="close" aria-label="Back to the panel">×</button>
+            </header>
+            <div class="help">
+              <nav class="help-nav" id="help-nav">
+                <button data-page="start" aria-current="true">Getting started</button>
+                <button data-page="faq">FAQ</button>
+                <button data-page="trouble">Troubleshooting</button>
+                <button data-page="voices">Voices and models</button>
+                <button data-page="pron">Pronunciations</button>
+                <button data-page="privacy">Privacy and data</button>
+                <button data-page="about">About</button>
+              </nav>
+              <div class="view-body help-pages">
+                <article data-page="start">
+                  <h3>Getting started</h3>
+                  <p>Zpeak lives in the menu bar. It does two things, both from a Hotkey, in any app:</p>
+                  <ul>
+                    <li><b>Read Aloud</b> (<kbd data-key="read_aloud"></kbd>): mark text in any app and press the Hotkey. Press it again to stop. Mark other text and press it to switch.</li>
+                    <li><b>Dictation</b> (<kbd data-key="dictation"></kbd>): put the cursor where text should go and tap the Hotkey, talk, then tap it again. Or hold it while you talk and let go. Esc cancels.</li>
+                  </ul>
+                  <p>This window, the Console, does the same with its own text box: Play reads it, and Record dictates into it. Its text is not saved.</p>
+                  <p>Change Hotkeys, the Voice, the microphone and Vocabulary in Settings. Set Up Zpeak… in the menu bar runs the first-launch steps again.</p>
+                </article>
+                <article data-page="faq" hidden>
+                  <h3>FAQ</h3>
+                  <h4>Does anything leave my Mac?</h4>
+                  <p>No. Read Aloud and Dictation run on this Mac. The only network use is downloading the speech model during Setup, from its public upstream release.</p>
+                  <h4>Does Zpeak use my clipboard?</h4>
+                  <p>Only to type a Dictation: it pastes the text and then puts your clipboard back. Reading the Selection never uses the clipboard.</p>
+                  <h4>Why does nothing happen when I press Read Aloud?</h4>
+                  <p>Zpeak needs Accessibility permission to read the Selection, and the text must be marked. If nothing is marked, Zpeak shows "No text selected".</p>
+                  <h4>Can Dictation write a word my way?</h4>
+                  <p>Add it to the Vocabulary in Settings. Zpeak fixes its capitals ("github" becomes "GitHub"), joins split words ("z peak" becomes "Zpeak") and fixes one-letter slips in long words.</p>
+                  <h4>Can Read Aloud say a name my way?</h4>
+                  <p>Add a Pronunciation. See Pronunciations.</p>
+                  <h4>Which languages?</h4>
+                  <p>English for now, for both Read Aloud and Dictation.</p>
+                </article>
+                <article data-page="trouble" hidden>
+                  <h3>Troubleshooting</h3>
+                  <h4>Read Aloud or Dictation stopped working after an update</h4>
+                  <p>Zpeak's builds are not yet signed, so macOS can forget its Accessibility permission after an update. Open System Settings → Privacy &amp; Security → Accessibility, remove Zpeak with the minus button, and add it again from Applications.</p>
+                  <h4>Dictation types nothing, or says "Didn't catch that"</h4>
+                  <p>With a laptop's lid closed, its built-in microphone records only silence. Automatic picks a headset instead; if you chose the built-in mic in Settings, switch to Automatic or your headset.</p>
+                  <h4>Read Aloud doesn't read text in my terminal</h4>
+                  <p>Terminals don't share their Selection through Accessibility. In Ghostty, Zpeak reads Ghostty's own selection. Programs that draw their own selection inside the terminal, such as tmux with the mouse on, need Shift+drag to make a selection Ghostty knows about. iTerm2 is not supported yet.</p>
+                  <h4>A Hotkey moves windows instead</h4>
+                  <p>Window managers such as Rectangle use many ⌃⌥ keys. Zpeak's defaults avoid Rectangle's, but if a Hotkey still clashes, set a new one in Settings. A side mouse button works too.</p>
+                  <h4>"Open Setup to download the speech model"</h4>
+                  <p>Dictation needs its speech model, about 460 MB, downloaded once in Setup. Choose Set Up Zpeak… in the menu bar.</p>
+                </article>
+                <article data-page="voices" hidden>
+                  <h3>Voices and models</h3>
+                  <p>Read Aloud uses Kokoro (Apache 2.0), a neural voice model that ships inside Zpeak and runs on this Mac. The Voice menu offers its American English Voices: one female and one male on the panel, and all of them in Settings, best first by Kokoro's own grades. British and other languages come later.</p>
+                  <p>Dictation uses NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), downloaded during Setup. It runs on this Mac too.</p>
+                  <p>Both models load on first use and unload after 10 minutes unused, so the first press after a while takes about half a second longer.</p>
+                </article>
+                <article data-page="pron" hidden>
+                  <h3>Pronunciations</h3>
+                  <p>A Pronunciation tells Read Aloud how to say a word or name. Write how it sounds in ordinary letters: "Zpeak" as "speak", "Øines" as "Oy ness". Press ▶ to hear it before you add it.</p>
+                  <ul>
+                    <li>Only whole words match: "Zpeak" changes "Zpeak's" but not "Zpeaks".</li>
+                    <li>Capitals don't matter unless you tick Match case, for words like "US" and "us".</li>
+                    <li>Phrases of several words work. When two entries overlap, the longer one wins.</li>
+                  </ul>
+                  <p>Pronunciations change only what you hear. They never change Dictation or typed text. Vocabulary is the list for Dictation's spelling.</p>
+                </article>
+                <article data-page="privacy" hidden>
+                  <h3>Privacy and data</h3>
+                  <p>Audio is never saved: Dictation's recording is thrown away once it is turned into text. What you read aloud is never saved.</p>
+                  <p>History is off unless you turn it on in Settings. Then it keeps each Dictation's text, time, the app it went into, and what Cleanup changed, for as long as you choose. Pronunciations record how often each one is used.</p>
+                  <p>Zpeak keeps its data here:</p>
+                  <dl class="paths">
+                    <dt>Settings</dt><dd><code data-path="settings"></code><button data-reveal="settings">Show</button></dd>
+                    <dt>History and Pronunciation use</dt><dd><code data-path="history"></code><button data-reveal="history">Show</button></dd>
+                    <dt>Downloaded models</dt><dd><code data-path="models"></code><button data-reveal="models">Show</button></dd>
+                    <dt>Bundled Voice</dt><dd><code data-path="voices"></code><button data-reveal="voices">Show</button></dd>
+                    <dt>Log</dt><dd><code data-path="log"></code><button data-reveal="log">Show</button></dd>
+                  </dl>
+                  <p>The log records timings and errors, never the text you read or dictate.</p>
+                </article>
+                <article data-page="about" hidden>
+                  <h3>About</h3>
+                  <p>Zpeak <span id="version"></span>. MIT license.</p>
+                  <p>Read Aloud: Kokoro v1.0 (Apache 2.0) through sherpa-onnx. Dictation: Parakeet TDT 0.6B v3 (CC-BY-4.0).</p>
+                </article>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <footer class="statusbar">
+        <span class="lamp" aria-hidden="true"></span>
+        <span id="status-text">Ready</span>
+        <span class="where">Local · offline</span>
+      </footer>
+    </div>
+    <script type="module" src="/src/console.ts"></script>
+  </body>
+</html>

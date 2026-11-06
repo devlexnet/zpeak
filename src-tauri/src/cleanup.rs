@@ -2,6 +2,20 @@
 //! enforces the Vocabulary's spelling. Runs in microseconds, so it never
 //! costs Dictation latency.
 
+use serde::{Deserialize, Serialize};
+
+/// One thing Cleanup changed, shown in History.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Change {
+    /// A filler word dropped, e.g. "um".
+    Filler { word: String },
+    /// A word said twice in a row, kept once.
+    Repeat { word: String },
+    /// The Vocabulary's spelling replaced what was heard.
+    Vocabulary { heard: String, wrote: String },
+}
+
 const FILLERS: &[&str] = &[
     "um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "ahh", "eh", "hmm", "hm", "mm", "mhm",
 ];
@@ -41,21 +55,29 @@ impl Token {
     }
 }
 
+#[cfg(test)]
 pub fn clean(raw: &str, vocabulary: &[String]) -> String {
-    let mut tokens: Vec<Token> = raw.split_whitespace().map(Token::parse).collect();
-    tokens = drop_fillers(tokens);
-    tokens = drop_stutters(tokens);
-    tokens = apply_vocabulary(tokens, vocabulary);
-    render(&tokens)
+    clean_with_changes(raw, vocabulary).0
 }
 
-fn drop_fillers(tokens: Vec<Token>) -> Vec<Token> {
+/// Cleans `raw` and lists what was changed.
+pub fn clean_with_changes(raw: &str, vocabulary: &[String]) -> (String, Vec<Change>) {
+    let mut changes = Vec::new();
+    let mut tokens: Vec<Token> = raw.split_whitespace().map(Token::parse).collect();
+    tokens = drop_fillers(tokens, &mut changes);
+    tokens = drop_stutters(tokens, &mut changes);
+    tokens = apply_vocabulary(tokens, vocabulary, &mut changes);
+    (render(&tokens), changes)
+}
+
+fn drop_fillers(tokens: Vec<Token>, changes: &mut Vec<Change>) -> Vec<Token> {
     let mut out: Vec<Token> = Vec::with_capacity(tokens.len());
     for t in tokens {
         if !FILLERS.contains(&t.key().as_str()) {
             out.push(t);
             continue;
         }
+        changes.push(Change::Filler { word: t.key() });
         let Some(prev) = out.last_mut() else { continue };
         if t.ends_sentence() {
             // Keep a sentence end the filler carried: "ship it, um." → "ship it."
@@ -69,11 +91,12 @@ fn drop_fillers(tokens: Vec<Token>) -> Vec<Token> {
 }
 
 /// Drops immediate repeats: "the, the review" → "the review".
-fn drop_stutters(tokens: Vec<Token>) -> Vec<Token> {
+fn drop_stutters(tokens: Vec<Token>, changes: &mut Vec<Change>) -> Vec<Token> {
     let mut out: Vec<Token> = Vec::with_capacity(tokens.len());
     for t in tokens {
         if let Some(prev) = out.last_mut() {
             if !t.word.is_empty() && prev.key() == t.key() && !prev.ends_sentence() {
+                changes.push(Change::Repeat { word: t.word });
                 prev.trail = t.trail;
                 continue;
             }
@@ -83,7 +106,7 @@ fn drop_stutters(tokens: Vec<Token>) -> Vec<Token> {
     out
 }
 
-fn apply_vocabulary(mut tokens: Vec<Token>, vocabulary: &[String]) -> Vec<Token> {
+fn apply_vocabulary(mut tokens: Vec<Token>, vocabulary: &[String], changes: &mut Vec<Change>) -> Vec<Token> {
     for entry in vocabulary {
         let entry = entry.trim();
         let parts: Vec<&str> = entry.split_whitespace().collect();
@@ -112,6 +135,17 @@ fn apply_vocabulary(mut tokens: Vec<Token>, vocabulary: &[String]) -> Vec<Token>
                 }
             }
             if matched > 0 {
+                let heard = tokens[i..i + matched]
+                    .iter()
+                    .map(|t| t.word.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if heard != entry {
+                    changes.push(Change::Vocabulary {
+                        heard,
+                        wrote: entry.to_owned(),
+                    });
+                }
                 let trail = tokens[i + matched - 1].trail.clone();
                 tokens[i].word = entry.to_owned();
                 tokens[i].trail = trail;
@@ -249,6 +283,23 @@ mod tests {
             "Deploy to Kubernetes"
         );
         assert_eq!(clean("I ate a steak", &["Zpeak".into()]), "I ate a steak");
+    }
+
+    #[test]
+    fn lists_what_it_changed() {
+        let (text, changes) = clean_with_changes("um push the the fix to github", &["GitHub".into()]);
+        assert_eq!(text, "Push the fix to GitHub");
+        assert_eq!(
+            changes,
+            [
+                Change::Filler { word: "um".into() },
+                Change::Repeat { word: "the".into() },
+                Change::Vocabulary {
+                    heard: "github".into(),
+                    wrote: "GitHub".into()
+                },
+            ]
+        );
     }
 
     #[test]

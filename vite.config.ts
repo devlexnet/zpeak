@@ -10,7 +10,7 @@ export default defineConfig({
     outDir: "dist",
     rollupOptions: {
       input: {
-        settings: resolve(__dirname, "index.html"),
+        console: resolve(__dirname, "console.html"),
         indicator: resolve(__dirname, "indicator.html"),
         setup: resolve(__dirname, "setup.html"),
       },

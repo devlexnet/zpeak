@@ -2,19 +2,24 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::cache::Cached;
-use crate::player::Player;
+use crate::console::{self, Status};
+use crate::player::{Output, Player};
 use crate::settings::Store;
 use crate::voice::{Voice, KOKORO_DIR};
-use crate::{indicator, models, selection};
+use crate::{history, indicator, models, pronounce, selection, voices};
+
+/// How often the Console's meter hears the output level.
+const LEVEL_EVERY: Duration = Duration::from_millis(33);
 
 pub struct ReadAloud {
     playing: Mutex<Option<Playing>>,
     pub voice: Cached<Voice>,
+    output: Output,
 }
 
 struct Playing {
@@ -22,13 +27,27 @@ struct Playing {
     stop: Arc<AtomicBool>,
 }
 
-impl Default for ReadAloud {
-    fn default() -> Self {
+impl ReadAloud {
+    pub fn new(app: &AppHandle) -> Self {
+        let level_app = app.clone();
+        let last = Mutex::new(Instant::now());
+        let output = Output::new(app.state::<Store>().get().volume, move |rms| {
+            let mut last = last.lock().unwrap();
+            if last.elapsed() >= LEVEL_EVERY {
+                *last = Instant::now();
+                console::level(&level_app, rms);
+            }
+        });
         Self {
             playing: Mutex::new(None),
             voice: Cached::new("Kokoro Voice"),
+            output,
         }
     }
+}
+
+pub fn set_volume(app: &AppHandle, volume: f32) {
+    app.state::<ReadAloud>().output.set_volume(volume);
 }
 
 pub fn trigger(app: &AppHandle) {
@@ -47,7 +66,7 @@ pub fn trigger(app: &AppHandle) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(err) = run(&app, started, selection::capture()) {
+        if let Err(err) = run(&app, started, selection::capture(), None) {
             log::error!("Read Aloud: {err}");
         }
     });
@@ -59,7 +78,54 @@ pub fn read_text(app: AppHandle, text: String) {
     let text = text.trim().to_owned();
     let app2 = app.clone();
     std::thread::spawn(move || {
-        if let Err(err) = run(&app2, Instant::now(), (!text.is_empty()).then_some(text)) {
+        if let Err(err) = run(&app2, Instant::now(), (!text.is_empty()).then_some(text), None) {
+            log::error!("Read Aloud: {err}");
+        }
+    });
+}
+
+/// The Console's Play: resumes when paused, otherwise reads `text` unless
+/// something is already playing.
+#[tauri::command]
+pub fn play(app: AppHandle, text: String) {
+    let state = app.state::<ReadAloud>();
+    if state.output.paused.swap(false, Ordering::Relaxed) {
+        console::status(&app, Status::Speaking);
+        return;
+    }
+    if state.playing.lock().unwrap().is_some() {
+        return;
+    }
+    read_text(app, text);
+}
+
+/// The Console's Pause; acts on whatever is playing.
+#[tauri::command]
+pub fn pause(app: AppHandle) {
+    let state = app.state::<ReadAloud>();
+    if state.playing.lock().unwrap().is_some() {
+        let paused = !state.output.paused.fetch_xor(true, Ordering::Relaxed);
+        console::status(&app, if paused { Status::Paused } else { Status::Speaking });
+    }
+}
+
+/// The Console's Stop.
+#[tauri::command]
+pub fn stop(app: AppHandle) {
+    let state = app.state::<ReadAloud>();
+    if let Some(current) = state.playing.lock().unwrap().take() {
+        current.stop.store(true, Ordering::Relaxed);
+        log::info!("Read Aloud: stopped");
+    }
+    state.output.paused.store(false, Ordering::Relaxed);
+    console::status(&app, Status::Ready);
+}
+
+/// Speaks a short sample in `voice`, for the Voice and Pronunciation pickers.
+#[tauri::command]
+pub fn preview(app: AppHandle, text: String, voice: Option<String>) {
+    std::thread::spawn(move || {
+        if let Err(err) = run(&app, Instant::now(), Some(text), voice) {
             log::error!("Read Aloud: {err}");
         }
     });
@@ -69,13 +135,14 @@ pub fn read_text(app: AppHandle, text: String) {
 pub fn say(app: &AppHandle, text: String) {
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(err) = run(&app, Instant::now(), Some(text)) {
+        if let Err(err) = run(&app, Instant::now(), Some(text), None) {
             log::error!("Read Aloud: {err}");
         }
     });
 }
 
-fn run(app: &AppHandle, started: Instant, selection: Option<String>) -> Result<(), String> {
+/// `voice` overrides the chosen Voice, for previews.
+fn run(app: &AppHandle, started: Instant, selection: Option<String>, voice: Option<String>) -> Result<(), String> {
     let state = app.state::<ReadAloud>();
     let (text, stop) = {
         let mut playing = state.playing.lock().unwrap();
@@ -92,6 +159,7 @@ fn run(app: &AppHandle, started: Instant, selection: Option<String>) -> Result<(
             return Ok(());
         };
         let stop = Arc::new(AtomicBool::new(false));
+        state.output.paused.store(false, Ordering::Relaxed);
         *playing = Some(Playing {
             text: text.clone(),
             stop: stop.clone(),
@@ -104,28 +172,48 @@ fn run(app: &AppHandle, started: Instant, selection: Option<String>) -> Result<(
         started.elapsed().as_millis()
     );
 
-    let result = speak(app, &text, &stop, started);
+    console::status(app, Status::Speaking);
+    let result = speak(app, &text, voice, &stop, started);
     let mut playing = state.playing.lock().unwrap();
     if playing.as_ref().is_some_and(|p| Arc::ptr_eq(&p.stop, &stop)) {
         *playing = None;
+        state.output.paused.store(false, Ordering::Relaxed);
+        console::status(app, Status::Ready);
     }
     result
 }
 
-fn speak(app: &AppHandle, text: &str, stop: &Arc<AtomicBool>, started: Instant) -> Result<(), String> {
+fn speak(
+    app: &AppHandle,
+    text: &str,
+    voice_name: Option<String>,
+    stop: &Arc<AtomicBool>,
+    started: Instant,
+) -> Result<(), String> {
     let voice = app.state::<ReadAloud>().voice.get_or_load(|| {
         let root = models::locate(app, KOKORO_DIR).ok_or("Kokoro model not found; run scripts/fetch-models.sh")?;
         Voice::load(&root)
     })?;
     let settings = app.state::<Store>().get();
-    let player = Arc::new(Player::start(voice.sample_rate(), stop.clone(), move || {
+    let (text, used) = pronounce::apply(text, &settings.pronunciations);
+    if used.iter().any(|&n| n > 0) {
+        let now = history::now_ms();
+        history::with(app, |h| {
+            for (entry, n) in settings.pronunciations.iter().zip(used).filter(|(_, n)| *n > 0) {
+                h.note_use(&entry.word, n, now);
+            }
+        });
+    }
+    let speaker = voices::id(app, voice_name.as_deref().unwrap_or(&settings.voice));
+    let output = app.state::<ReadAloud>().output.clone();
+    let player = Arc::new(Player::start(voice.sample_rate(), stop.clone(), output, move || {
         log::info!(
             "Read Aloud: first audio {} ms after Hotkey",
             started.elapsed().as_millis()
         );
     }));
     let (p, s) = (player.clone(), stop.clone());
-    voice.speak(text, settings.voice, settings.speed, move |samples| {
+    voice.speak(&text, speaker, settings.speed, move |samples| {
         if s.load(Ordering::Relaxed) {
             return false;
         }

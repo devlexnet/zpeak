@@ -6,7 +6,10 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Instant;
 
-use zpeak_lib::{player::Player, voice::Voice};
+use zpeak_lib::{
+    player::{Output, Player},
+    voice::Voice,
+};
 
 fn main() {
     let text = std::env::args()
@@ -17,7 +20,7 @@ fn main() {
         println!("{run} press:");
         let started = Instant::now();
         let stop = Arc::new(AtomicBool::new(false));
-        let player = Arc::new(Player::start(voice.sample_rate(), stop, move || {
+        let player = Arc::new(Player::start(voice.sample_rate(), stop, Output::default(), move || {
             println!("first audio after {} ms", started.elapsed().as_millis())
         }));
         let p = player.clone();

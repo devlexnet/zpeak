@@ -4,6 +4,10 @@
 //! the lexicon, so numbers, names and acronyms would vanish from Read Aloud.
 //! We spell numbers out, split unknown words into known pieces and spell what
 //! is left letter by letter.
+//!
+//! The user's Pronunciations run first, on the text as written.
+
+use crate::settings::Pronunciation;
 
 const ONES: [&str; 20] = [
     "zero",
@@ -33,6 +37,102 @@ const TENS: [&str; 10] = [
 
 /// Longest word piece considered when splitting an unknown word.
 const MAX_PIECE: usize = 12;
+
+/// Replaces every Pronunciation's word or phrase with its sounds-like spelling.
+/// Whole words only; when entries overlap at one place the longest wins. Returns
+/// the new text and, per entry, how often it was used.
+pub fn apply(text: &str, entries: &[Pronunciation]) -> (String, Vec<usize>) {
+    let mut used = vec![0; entries.len()];
+    if entries.is_empty() {
+        return (text.to_owned(), used);
+    }
+    let words = words(text);
+    let patterns: Vec<Vec<String>> = entries
+        .iter()
+        .map(|e| words_of(&e.word).into_iter().map(|w| fold(w, e.match_case)).collect())
+        .collect();
+    // Longest first, by words and then by letters.
+    let mut order: Vec<usize> = (0..entries.len()).filter(|&i| !patterns[i].is_empty()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse((patterns[i].len(), entries[i].word.len())));
+
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut w = 0;
+    while w < words.len() {
+        let hit = order.iter().copied().find(|&i| {
+            let pattern = &patterns[i];
+            let Some(span) = words.get(w..w + pattern.len()) else {
+                return false;
+            };
+            span.iter()
+                .zip(pattern)
+                .all(|(&(a, b), p)| fold(&text[a..b], entries[i].match_case) == *p)
+                // A phrase's words may be split by spaces only.
+                && span.windows(2).all(|pair| text[pair[0].1..pair[1].0].chars().all(char::is_whitespace))
+        });
+        match hit {
+            Some(i) => {
+                let (start, end) = (words[w].0, words[w + patterns[i].len() - 1].1);
+                out.push_str(&text[copied..start]);
+                out.push_str(&entries[i].say);
+                copied = end;
+                used[i] += 1;
+                w += patterns[i].len();
+            }
+            None => w += 1,
+        }
+    }
+    out.push_str(&text[copied..]);
+    (out, used)
+}
+
+fn fold(word: &str, match_case: bool) -> String {
+    if match_case {
+        word.to_owned()
+    } else {
+        word.to_lowercase()
+    }
+}
+
+fn words_of(phrase: &str) -> Vec<&str> {
+    words(phrase).into_iter().map(|(a, b)| &phrase[a..b]).collect()
+}
+
+/// Byte spans of the words in `text`: runs of letters and digits, with an
+/// apostrophe inside a word ("don't", "O'Brien") kept as part of it, except a
+/// trailing possessive "'s", so "Zpeak's" matches "Zpeak".
+fn words(text: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut chars = text.char_indices().peekable();
+    while let Some((start, c)) = chars.next() {
+        if !c.is_alphanumeric() {
+            continue;
+        }
+        let mut end = start + c.len_utf8();
+        while let Some(&(i, c)) = chars.peek() {
+            if c.is_alphanumeric() {
+                end = i + c.len_utf8();
+                chars.next();
+            } else if (c == '\'' || c == '\u{2019}') && !possessive(&text[i + c.len_utf8()..]) {
+                let rest = &text[i + c.len_utf8()..];
+                if !rest.starts_with(char::is_alphanumeric) {
+                    break;
+                }
+                chars.next();
+            } else {
+                break;
+            }
+        }
+        spans.push((start, end));
+    }
+    spans
+}
+
+/// Whether `rest`, the text after an apostrophe, is just the possessive "s".
+fn possessive(rest: &str) -> bool {
+    let mut chars = rest.chars();
+    matches!(chars.next(), Some('s' | 'S')) && !chars.next().is_some_and(char::is_alphanumeric)
+}
 
 pub fn respell(text: &str, known: impl Fn(&str) -> bool) -> String {
     let mut out = String::with_capacity(text.len() + 16);
@@ -256,6 +356,59 @@ mod tests {
         assert_eq!(respell("in 2026", known), "in twenty twenty-six");
         assert_eq!(respell("in 2005", known), "in two thousand five");
         assert_eq!(respell("mp3", known), "mp three");
+    }
+
+    fn entry(word: &str, say: &str, match_case: bool) -> Pronunciation {
+        Pronunciation {
+            word: word.into(),
+            say: say.into(),
+            match_case,
+        }
+    }
+
+    #[test]
+    fn pronunciations_replace_whole_words_in_any_case() {
+        let entries = [entry("Zpeak", "speak", false)];
+        let (text, used) = apply("ZPEAK and zpeak, not Zpeaks or MyZpeak.", &entries);
+        assert_eq!(text, "speak and speak, not Zpeaks or MyZpeak.");
+        assert_eq!(used, [2]);
+    }
+
+    #[test]
+    fn pronunciations_can_match_case() {
+        let entries = [entry("US", "you ess", true)];
+        assert_eq!(apply("Tell us about the US.", &entries).0, "Tell us about the you ess.");
+    }
+
+    #[test]
+    fn longest_pronunciation_wins() {
+        let entries = [
+            entry("SQL", "sequel", false),
+            entry("SQL Server", "sequel server", false),
+        ];
+        let (text, used) = apply("SQL Server beats SQL.", &entries);
+        assert_eq!(text, "sequel server beats sequel.");
+        assert_eq!(used, [1, 1]);
+    }
+
+    #[test]
+    fn phrases_only_match_across_spaces() {
+        let entries = [entry("SQL Server", "sequel server", false)];
+        assert_eq!(apply("SQL, Server", &entries).0, "SQL, Server");
+        assert_eq!(apply("SQL\n  Server", &entries).0, "sequel server");
+    }
+
+    #[test]
+    fn pronunciations_handle_unicode_and_possessives() {
+        let entries = [entry("Øines", "Oy ness", false), entry("Brien", "Bryan", false)];
+        let (text, _) = apply("øines's notes, Øines' notes, O'Brien and Brien’s.", &entries);
+        assert_eq!(text, "Oy ness's notes, Oy ness' notes, O'Brien and Bryan’s.");
+    }
+
+    #[test]
+    fn pronunciations_leave_contractions_alone() {
+        let entries = [entry("don", "dawn", false)];
+        assert_eq!(apply("Don't wake Don.", &entries).0, "Don't wake dawn.");
     }
 
     #[test]
