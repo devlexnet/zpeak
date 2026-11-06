@@ -2,13 +2,17 @@
 
 use std::collections::HashMap;
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use tauri::{plugin::TauriPlugin, AppHandle, Manager, Wry};
+use tauri::{plugin::TauriPlugin, AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::settings::{Store, Target};
 use crate::{dictation, read_aloud};
+
+/// Set while Setup checks that each Hotkey reaches Zpeak.
+pub static TESTING: AtomicBool = AtomicBool::new(false);
 
 /// Which Target each registered shortcut id belongs to.
 #[derive(Default)]
@@ -25,6 +29,12 @@ pub fn plugin() -> TauriPlugin<Wry> {
                 return;
             }
             let target = app.state::<Bindings>().0.lock().unwrap().get(&shortcut.id()).copied();
+            if TESTING.load(Ordering::Relaxed) {
+                if let (Some(target), ShortcutState::Pressed) = (target, event.state()) {
+                    let _ = app.emit("setup-hotkey", target);
+                }
+                return;
+            }
             match (target, event.state()) {
                 (Some(Target::ReadAloud), ShortcutState::Pressed) => read_aloud::trigger(app),
                 (Some(Target::Dictation), ShortcutState::Pressed) => dictation::press(app),

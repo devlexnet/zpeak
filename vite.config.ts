@@ -12,6 +12,7 @@ export default defineConfig({
       input: {
         settings: resolve(__dirname, "index.html"),
         indicator: resolve(__dirname, "indicator.html"),
+        setup: resolve(__dirname, "setup.html"),
       },
     },
   },

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Set up Zpeak</title>
+    <link rel="stylesheet" href="/src/setup.css" />
+  </head>
+  <body>
+    <ol class="dots" id="dots" aria-label="Setup progress"></ol>
+
+    <main id="steps">
+      <section data-step="welcome">
+        <div class="mark" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+        <h1>Welcome to Zpeak</h1>
+        <p>Zpeak lives in your menu bar. It reads marked text aloud and types what you say, all on your Mac.</p>
+        <div class="keys-grid" id="welcome-keys"></div>
+        <div class="callout warn" id="move-app" hidden>
+          <strong>Move Zpeak to Applications first.</strong>
+          Drag Zpeak from the disk image or Downloads into your Applications folder, then open it from there. macOS ties permissions to where the app lives.
+        </div>
+      </section>
+
+      <section data-step="accessibility">
+        <h1>Allow Accessibility</h1>
+        <p>Zpeak needs this to read the text you mark in other apps and to type your dictation where your cursor is.</p>
+        <div class="status" id="ax-status"></div>
+        <button class="primary" id="ax-open">Open System Settings</button>
+        <details>
+          <summary>Zpeak is already switched on but this doesn't turn green?</summary>
+          <p>After an update macOS can keep showing the old Zpeak. Select Zpeak in the list, remove it with <kbd>−</kbd>, then add it again with <kbd>+</kbd> from your Applications folder.</p>
+        </details>
+      </section>
+
+      <section data-step="microphone">
+        <h1>Allow the microphone</h1>
+        <p>Zpeak listens only while you hold or tap the Dictation Hotkey. Audio never leaves your Mac.</p>
+        <div class="status" id="mic-status"></div>
+        <button class="primary" id="mic-allow">Allow microphone</button>
+        <div class="meter" id="mic-meter" hidden><div class="fill" id="mic-fill"></div></div>
+        <p class="muted" id="mic-hint" hidden>Say something; the bar should move.</p>
+      </section>
+
+      <section data-step="model">
+        <h1>Download the speech model</h1>
+        <p>Dictation runs fully on your Mac with this model. The download continues if you go on.</p>
+        <div class="progress"><div class="fill" id="model-fill"></div></div>
+        <p class="status-line" id="model-line"></p>
+        <button id="model-retry" hidden>Try again</button>
+        <p class="credit" id="model-credit"></p>
+      </section>
+
+      <section data-step="hotkeys">
+        <h1>Check your Hotkeys</h1>
+        <p>Press each one. Some apps quietly take key combinations; if one doesn't arrive, pick another.</p>
+        <div class="rows" id="hotkey-rows"></div>
+        <p class="note" id="hotkey-note" role="status"></p>
+      </section>
+
+      <section data-step="try">
+        <h1>Try it</h1>
+        <div class="try">
+          <h2>Read Aloud</h2>
+          <p class="muted">Mark text anywhere and press <kbd id="try-read-key"></kbd>.</p>
+          <button id="try-sample">Play a sample</button>
+        </div>
+        <div class="try">
+          <h2>Dictation</h2>
+          <p class="muted" id="try-dictate-help"></p>
+          <textarea id="try-box" rows="3" placeholder="Your words appear here"></textarea>
+        </div>
+      </section>
+
+      <section data-step="done">
+        <div class="mark" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+        <h1>You're all set</h1>
+        <p>Zpeak starts when you log in. Find Settings and this Setup again under the waveform icon in your menu bar.</p>
+      </section>
+    </main>
+
+    <footer>
+      <button id="back">Back</button>
+      <button class="primary" id="next">Continue</button>
+    </footer>
+    <script type="module" src="/src/setup.ts"></script>
+  </body>
+</html>

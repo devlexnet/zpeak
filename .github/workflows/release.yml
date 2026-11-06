@@ -1,0 +1,46 @@
+# Builds the macOS DMG and attaches it to a draft GitHub Release.
+# Triggered by pushing a tag like v0.1.0. Builds are unsigned (SPEC: Distribution).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Cache the bundled Voice
+        uses: actions/cache@v4
+        with:
+          path: src-tauri/models
+          key: models-${{ hashFiles('scripts/fetch-models.sh') }}
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: scripts/fetch-models.sh voice
+
+      - uses: tauri-apps/tauri-action@v0
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Zpeak ${{ github.ref_name }}
+          releaseDraft: true
+          args: --bundles dmg

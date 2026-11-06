@@ -35,14 +35,23 @@ pub fn trigger(app: &AppHandle) {
     let started = Instant::now();
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(err) = run(&app, started) {
+        if let Err(err) = run(&app, started, selection::capture()) {
             log::error!("Read Aloud: {err}");
         }
     });
 }
 
-fn run(app: &AppHandle, started: Instant) -> Result<(), String> {
-    let selection = selection::capture();
+/// Reads `text` as if it were the Selection; Setup uses it for its sample.
+pub fn say(app: &AppHandle, text: String) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(err) = run(&app, Instant::now(), Some(text)) {
+            log::error!("Read Aloud: {err}");
+        }
+    });
+}
+
+fn run(app: &AppHandle, started: Instant, selection: Option<String>) -> Result<(), String> {
     let state = app.state::<ReadAloud>();
     let (text, stop) = {
         let mut playing = state.playing.lock().unwrap();

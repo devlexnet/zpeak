@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Fetch the on-device models into src-tauri/models (gitignored).
-# Kokoro is the bundled Voice (ADR 0002); Parakeet is the Dictation model (ADR 0004).
+# Fetch on-device models into src-tauri/models (gitignored).
+#   voice   Kokoro, the bundled Voice (ADR 0002). Release builds need only this.
+#   speech  Parakeet, the Dictation model (ADR 0004). Users get it from Setup;
+#           developers fetch it here and link it where the app looks.
+# With no argument, fetches both.
 set -euo pipefail
 
 BASE=https://github.com/k2-fsa/sherpa-onnx/releases/download
 DEST="$(cd "$(dirname "$0")/.." && pwd)/src-tauri/models"
+PARAKEET=sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
 mkdir -p "$DEST"
 
 fetch() {
@@ -17,14 +21,24 @@ fetch() {
   curl -fL --progress-bar "$url" | tar -xj -C "$DEST"
 }
 
-fetch "$BASE/tts-models/kokoro-multi-lang-v1_0.tar.bz2" kokoro-multi-lang-v1_0
-fetch "$BASE/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2" sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
+voice() {
+  fetch "$BASE/tts-models/kokoro-multi-lang-v1_0.tar.bz2" kokoro-multi-lang-v1_0
+}
 
-# Release builds bundle only Kokoro; they find Parakeet where the in-app
-# download will put it. Link it there until that download exists.
-if [[ "$(uname)" == Darwin ]]; then
-  DATA="$HOME/Library/Application Support/net.devlex.zpeak/models"
-  mkdir -p "$DATA"
-  ln -sfn "$DEST/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8" "$DATA/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
-  echo "linked Parakeet into $DATA"
-fi
+speech() {
+  fetch "$BASE/asr-models/$PARAKEET.tar.bz2" "$PARAKEET"
+  # Release builds look where Setup installs it; link it there.
+  if [[ "$(uname)" == Darwin ]]; then
+    local data="$HOME/Library/Application Support/net.devlex.zpeak/models"
+    mkdir -p "$data"
+    ln -sfn "$DEST/$PARAKEET" "$data/$PARAKEET"
+    echo "linked Parakeet into $data (delete the link to test Setup's download)"
+  fi
+}
+
+case "${1:-all}" in
+  voice) voice ;;
+  speech) speech ;;
+  all) voice; speech ;;
+  *) echo "usage: $0 [voice|speech|all]" >&2; exit 1 ;;
+esac

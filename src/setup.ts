@@ -1,0 +1,255 @@
+// Setup: guided first-run steps. Each step reads live status from the core.
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { accelerator, LABELS, pretty, type Target } from "./keys";
+
+type Model =
+  | { state: "missing" | "installed" }
+  | { state: "downloading"; read: number; total: number }
+  | { state: "failed"; message: string };
+
+interface Status {
+  in_applications: boolean;
+  accessibility: boolean;
+  microphone: "granted" | "denied" | "undetermined";
+  model: Model;
+  model_name: string;
+  model_size: number;
+  hotkeys: [Target, string][];
+}
+
+/** How long a Hotkey check waits before suggesting another combination. */
+const HOTKEY_WAIT_MS = 6000;
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const sections = [...document.querySelectorAll<HTMLElement>("section[data-step]")];
+let step = 0;
+let status: Status;
+let poll: number | undefined;
+const heard = new Set<Target>();
+let hotkeyTimer: number | undefined;
+
+const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+
+function keyFor(target: Target) {
+  return pretty(status.hotkeys.find(([t]) => t === target)?.[1] ?? "");
+}
+
+function setStatus(el: HTMLElement, ok: boolean, text: string) {
+  el.dataset.ok = String(ok);
+  el.textContent = text;
+}
+
+// Which steps may be left with Continue.
+function canContinue(): boolean {
+  switch (sections[step].dataset.step) {
+    case "welcome":
+      return status.in_applications;
+    case "accessibility":
+      return status.accessibility;
+    default:
+      return true;
+  }
+}
+
+async function refresh() {
+  status = await invoke<Status>("setup_status");
+  render();
+}
+
+function render() {
+  const name = sections[step].dataset.step;
+  sections.forEach((s, i) => (s.hidden = i !== step));
+  [...$("dots").children].forEach((d, i) => {
+    (d as HTMLElement).dataset.state = i < step ? "done" : i === step ? "current" : "";
+  });
+  $("back").hidden = step === 0;
+  $<HTMLButtonElement>("next").textContent = name === "done" ? "Finish" : "Continue";
+  $<HTMLButtonElement>("next").disabled = !canContinue();
+
+  switch (name) {
+    case "welcome":
+      $("move-app").hidden = status.in_applications;
+      $("welcome-keys").replaceChildren(
+        ...status.hotkeys.flatMap(([t, k]) => [label(LABELS[t]), kbd(pretty(k))]),
+      );
+      break;
+    case "accessibility":
+      setStatus($("ax-status"), status.accessibility, status.accessibility ? "Accessibility is on" : "Waiting for permission…");
+      $("ax-open").hidden = status.accessibility;
+      break;
+    case "microphone": {
+      const mic = status.microphone;
+      setStatus($("mic-status"), mic === "granted", { granted: "Microphone is on", denied: "Microphone is blocked", undetermined: "Not asked yet" }[mic]);
+      $("mic-allow").textContent = mic === "denied" ? "Open Microphone settings" : "Allow microphone";
+      $("mic-allow").hidden = mic === "granted";
+      $("mic-meter").hidden = $("mic-hint").hidden = mic !== "granted";
+      break;
+    }
+    case "model":
+      renderModel(status.model);
+      $("model-credit").textContent = `${status.model_name} · CC-BY-4.0 · ${mb(status.model_size)}`;
+      break;
+    case "hotkeys":
+      renderHotkeys();
+      break;
+    case "try":
+      $("try-read-key").textContent = keyFor("read_aloud");
+      $("try-dictate-help").textContent =
+        status.model.state === "installed"
+          ? `Click the box, press ${keyFor("dictation")}, say a sentence, and press it again.`
+          : "Available as soon as the speech model has downloaded.";
+      break;
+  }
+}
+
+function renderModel(model: Model) {
+  const fill = $("model-fill");
+  const line = $("model-line");
+  $("model-retry").hidden = model.state !== "failed";
+  switch (model.state) {
+    case "installed":
+      fill.style.width = "100%";
+      setStatus(line, true, "Installed");
+      break;
+    case "downloading":
+      fill.style.width = `${(model.read / model.total) * 100}%`;
+      setStatus(line, false, `${mb(model.read)} of ${mb(model.total)}`);
+      break;
+    case "failed":
+      setStatus(line, false, model.message);
+      break;
+    default:
+      fill.style.width = "0";
+      setStatus(line, false, "Starting…");
+  }
+}
+
+function renderHotkeys() {
+  const rows = $("hotkey-rows");
+  rows.replaceChildren();
+  for (const [target, keys] of status.hotkeys) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const ok = heard.has(target);
+    const state = document.createElement("span");
+    state.className = "check";
+    state.dataset.ok = String(ok);
+    state.textContent = ok ? "✓" : "Press it now";
+    const change = document.createElement("button");
+    change.textContent = "Change";
+    change.addEventListener("click", () => rebind(target, change));
+    row.append(label(LABELS[target]), kbd(pretty(keys)), state, change);
+    rows.append(row);
+  }
+}
+
+function rebind(target: Target, button: HTMLButtonElement) {
+  button.textContent = "Press keys…";
+  const onKey = async (e: KeyboardEvent) => {
+    e.preventDefault();
+    window.removeEventListener("keydown", onKey, true);
+    const acc = e.key === "Escape" ? null : accelerator(e);
+    if (acc) {
+      try {
+        const warning = await invoke<string | null>("set_hotkey", { target, accelerator: acc });
+        $("hotkey-note").textContent = warning ?? "Now press the new combination.";
+        heard.delete(target);
+        armHotkeyTimer();
+      } catch (err) {
+        $("hotkey-note").textContent = String(err);
+      }
+    }
+    await refresh();
+  };
+  window.addEventListener("keydown", onKey, true);
+}
+
+function armHotkeyTimer() {
+  clearTimeout(hotkeyTimer);
+  hotkeyTimer = window.setTimeout(() => {
+    const missing = status.hotkeys.filter(([t]) => !heard.has(t)).map(([t]) => LABELS[t]);
+    if (missing.length) {
+      $("hotkey-note").textContent = `${missing.join(" and ")} didn't reach Zpeak. If you pressed it, another app probably uses it: choose Change.`;
+    }
+  }, HOTKEY_WAIT_MS);
+}
+
+// Steps start and stop what they need as they are entered and left.
+async function enter(name: string | undefined) {
+  clearInterval(poll);
+  await invoke("mic_test", { on: name === "microphone" && status.microphone === "granted" });
+  await invoke("hotkey_test", { on: name === "hotkeys" });
+  if (name === "accessibility" || name === "microphone") {
+    // macOS has no permission-change event, so watch for the grant.
+    poll = window.setInterval(async () => {
+      const before = status;
+      await refresh();
+      if (name === "microphone" && before.microphone !== "granted" && status.microphone === "granted") {
+        await invoke("mic_test", { on: true });
+      }
+    }, 1000);
+  }
+  if (name === "model") await invoke("download_model");
+  if (name === "hotkeys") {
+    $("hotkey-note").textContent = "";
+    armHotkeyTimer();
+  }
+  if (name === "try") $("try-box").focus();
+}
+
+async function go(to: number) {
+  step = Math.max(0, Math.min(sections.length - 1, to));
+  await refresh();
+  await enter(sections[step].dataset.step);
+}
+
+function label(text: string) {
+  const el = document.createElement("span");
+  el.textContent = text;
+  return el;
+}
+
+function kbd(text: string) {
+  const el = document.createElement("kbd");
+  el.textContent = text;
+  return el;
+}
+
+$("next").addEventListener("click", async () => {
+  if (sections[step].dataset.step === "done") return invoke("finish_setup");
+  // Download in the background even if the user skipped past the model step.
+  if (sections[step].dataset.step === "microphone") invoke("download_model");
+  go(step + 1);
+});
+$("back").addEventListener("click", () => go(step - 1));
+$("ax-open").addEventListener("click", () => invoke("request_accessibility"));
+$("mic-allow").addEventListener("click", async () => {
+  if (status.microphone === "denied") return invoke("open_microphone_settings");
+  await invoke("request_microphone");
+  await refresh();
+  await enter("microphone");
+});
+$("model-retry").addEventListener("click", () => invoke("download_model"));
+$("try-sample").addEventListener("click", () => invoke("speak_sample"));
+
+listen<Model>("model-download", ({ payload }) => {
+  if (!status) return;
+  status.model = payload;
+  if (sections[step].dataset.step === "model") renderModel(payload);
+  else render();
+});
+
+listen<number>("setup-level", ({ payload }) => {
+  const level = Math.min(1, Math.max(0, (20 * Math.log10(payload + 1e-6) + 55) / 45));
+  $("mic-fill").style.width = `${(level * 100).toFixed(1)}%`;
+});
+
+listen<Target>("setup-hotkey", ({ payload }) => {
+  heard.add(payload);
+  if (status.hotkeys.every(([t]) => heard.has(t))) $("hotkey-note").textContent = "Both Hotkeys work.";
+  renderHotkeys();
+});
+
+$("dots").replaceChildren(...sections.map(() => document.createElement("li")));
+go(0);

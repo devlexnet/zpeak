@@ -1,34 +1,15 @@
 // Settings window: Hotkeys, Vocabulary and Read Aloud speed.
 import { invoke } from "@tauri-apps/api/core";
+import { accelerator, LABELS, pretty, type Target } from "./keys";
 
-type Target = "read_aloud" | "dictation";
 interface Settings {
   hotkeys: [Target, string][];
   vocabulary: string[];
   speed: number;
 }
 
-const LABELS: Record<Target, string> = { read_aloud: "Read Aloud", dictation: "Dictation" };
-const MOD_SYMBOLS: Record<string, string> = { control: "⌃", alt: "⌥", shift: "⇧", super: "⌘" };
-const MOD_ORDER = ["control", "alt", "shift", "super"];
-
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let settings: Settings;
-
-/** "control+alt+KeyD" → "⌃⌥D" */
-function pretty(accelerator: string): string {
-  const parts = accelerator.split("+");
-  const key = parts.pop()!;
-  const mods = parts.map((m) => m.toLowerCase()).sort((a, b) => MOD_ORDER.indexOf(a) - MOD_ORDER.indexOf(b));
-  const label = key.replace(/^Key/, "").replace(/^Digit/, "").replace(/^Arrow/, "");
-  return mods.map((m) => MOD_SYMBOLS[m] ?? m).join("") + label;
-}
-
-function accelerator(e: KeyboardEvent): string | null {
-  if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return null;
-  const mods = [e.ctrlKey && "Control", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean);
-  return [...mods, e.code].join("+");
-}
 
 function note(text: string, kind: "error" | "warn" | "" = "") {
   const el = $("hotkey-note");

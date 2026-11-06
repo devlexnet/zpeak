@@ -1,0 +1,130 @@
+//! Installs a Downloaded model from its upstream archive.
+//!
+//! The archive is hashed, decompressed and unpacked in one stream, so
+//! unpacking overlaps the download. It lands in a `.partial` folder and is
+//! moved into place only after its SHA-256 matches, so a killed or tampered
+//! download never looks installed.
+
+use std::io::{self, Read};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use sha2::{Digest, Sha256};
+
+pub struct Archive {
+    pub name: &'static str,
+    pub url: &'static str,
+    pub sha256: &'static str,
+    pub size: u64,
+    /// The folder the archive unpacks to, as `models::locate` expects it.
+    pub dir: &'static str,
+    /// Disk space needed while unpacking.
+    pub needs: u64,
+}
+
+pub const PARAKEET: Archive = Archive {
+    name: "NVIDIA Parakeet TDT 0.6B v3",
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+    sha256: "5793d0fd397c5778d2cf2126994d58e9d56b1be7c04d13c7a15bb1b4eafb16bf",
+    size: 487_170_055,
+    dir: crate::recognizer::PARAKEET_DIR,
+    needs: 1_200_000_000,
+};
+
+/// Downloads and unpacks `archive` into `root/<archive.dir>`. `on_progress`
+/// gets bytes downloaded so far; `cancel` stops it and cleans up.
+pub fn install(
+    archive: &Archive,
+    root: &Path,
+    cancel: &AtomicBool,
+    mut on_progress: impl FnMut(u64),
+) -> Result<(), String> {
+    std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
+    let free = free_space(root)?;
+    if free < archive.needs {
+        return Err(format!(
+            "Not enough disk space: {} needed, {} free.",
+            gb(archive.needs),
+            gb(free)
+        ));
+    }
+    let partial = root.join(format!(".partial-{}", archive.dir));
+    let _ = std::fs::remove_dir_all(&partial);
+    let result = fetch(archive, &partial, cancel, &mut on_progress).and_then(|_| {
+        let target = root.join(archive.dir);
+        // An old symlink or failed copy in the way is replaced.
+        let _ = std::fs::remove_file(&target).or_else(|_| std::fs::remove_dir_all(&target));
+        std::fs::rename(partial.join(archive.dir), &target).map_err(|e| e.to_string())
+    });
+    let _ = std::fs::remove_dir_all(&partial);
+    result
+}
+
+fn fetch(
+    archive: &Archive,
+    partial: &Path,
+    cancel: &AtomicBool,
+    on_progress: &mut impl FnMut(u64),
+) -> Result<(), String> {
+    let response = ureq::get(archive.url)
+        .call()
+        .map_err(|e| format!("Download failed: {e}"))?;
+    let body = response.into_body().into_reader();
+    let reader = Tracked {
+        inner: body,
+        hash: Sha256::new(),
+        read: 0,
+        cancel,
+        on_progress,
+    };
+    let mut tar = tar::Archive::new(bzip2::read::BzDecoder::new(reader));
+    tar.unpack(partial).map_err(|e| {
+        if cancel.load(Ordering::Relaxed) {
+            "Cancelled".to_owned()
+        } else {
+            format!("Download failed: {e}")
+        }
+    })?;
+    // tar stops at its end marker; hash whatever padding follows too.
+    let mut reader = tar.into_inner().into_inner();
+    io::copy(&mut reader, &mut io::sink()).map_err(|e| e.to_string())?;
+    let digest = format!("{:x}", reader.hash.finalize_reset());
+    if digest != archive.sha256 {
+        return Err(format!("The download was corrupted (checksum {digest}). Try again."));
+    }
+    Ok(())
+}
+
+struct Tracked<'a, R, F> {
+    inner: R,
+    hash: Sha256,
+    read: u64,
+    cancel: &'a AtomicBool,
+    on_progress: &'a mut F,
+}
+
+impl<R: Read, F: FnMut(u64)> Read for Tracked<'_, R, F> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.cancel.load(Ordering::Relaxed) {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
+        }
+        let n = self.inner.read(buf)?;
+        self.hash.update(&buf[..n]);
+        self.read += n as u64;
+        (self.on_progress)(self.read);
+        Ok(n)
+    }
+}
+
+fn free_space(path: &Path) -> Result<u64, String> {
+    let c_path = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).map_err(|e| e.to_string())?;
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(c_path.as_ptr(), &mut stat) } != 0 {
+        return Err(io::Error::last_os_error().to_string());
+    }
+    Ok(stat.f_bavail as u64 * stat.f_frsize as u64)
+}
+
+fn gb(bytes: u64) -> String {
+    format!("{:.1} GB", bytes as f64 / 1e9)
+}

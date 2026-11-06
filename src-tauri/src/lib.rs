@@ -1,6 +1,7 @@
 mod cache;
 pub mod cleanup;
 mod dictation;
+pub mod download;
 mod hotkey;
 mod indicator;
 mod mic;
@@ -12,6 +13,7 @@ mod read_aloud;
 pub mod recognizer;
 mod selection;
 mod settings;
+mod setup;
 mod tray;
 pub mod voice;
 
@@ -38,15 +40,29 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_nspanel::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(hotkey::plugin())
         .manage(hotkey::Bindings::default())
         .manage(read_aloud::ReadAloud::default())
         .manage(dictation::Dictation::default())
+        .manage(setup::Setup::default())
         .invoke_handler(tauri::generate_handler![
             settings::get_settings,
             settings::set_vocabulary,
             settings::set_speed,
             hotkey::set_hotkey,
+            setup::setup_status,
+            setup::request_accessibility,
+            setup::open_microphone_settings,
+            setup::request_microphone,
+            setup::mic_test,
+            setup::download_model,
+            setup::hotkey_test,
+            setup::speak_sample,
+            setup::finish_setup,
         ])
         .setup(|app| {
             // Menu-bar only: no Dock icon, no app menu.
@@ -58,12 +74,18 @@ pub fn run() {
             indicator::create(app.handle())?;
             hotkey::register_all(app.handle());
 
-            // Reading other apps' Selection and pasting both need Accessibility.
-            let trusted = selection::trusted(true);
+            // Setup asks for Accessibility; prompting here would cover its window.
             log::info!(
                 "Accessibility permission: {}",
-                if trusted { "granted" } else { "not granted (asked)" }
+                if selection::trusted(false) {
+                    "granted"
+                } else {
+                    "not granted"
+                }
             );
+            if !app.state::<settings::Store>().get().set_up {
+                setup::open(app.handle())?;
+            }
 
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {

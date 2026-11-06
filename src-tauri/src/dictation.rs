@@ -15,7 +15,7 @@ use crate::cache::Cached;
 use crate::mic::{Mic, Recording};
 use crate::recognizer::{Recognizer, PARAKEET_DIR};
 use crate::settings::Store;
-use crate::{cleanup, hotkey, indicator, models, paste};
+use crate::{cleanup, hotkey, indicator, models, paste, setup};
 
 /// Held longer than this, the Hotkey works push-to-talk: release finishes.
 const HOLD: Duration = Duration::from_millis(350);
@@ -64,6 +64,7 @@ pub fn press(app: &AppHandle) {
     let dictation = app.state::<Dictation>();
     let mut state = dictation.state.lock().unwrap();
     match &*state {
+        State::Idle if models::locate(app, PARAKEET_DIR).is_none() => indicator::hint(app, &setup::model_hint(app)),
         State::Idle => *state = State::Recording(start(app, &dictation)),
         State::Recording(_) => finish(app, &mut state),
         State::Finishing => {}

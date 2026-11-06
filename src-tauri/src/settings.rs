@@ -23,6 +23,8 @@ pub struct Settings {
     pub speed: f32,
     /// Kokoro speaker id; 3 is af_heart.
     pub voice: i32,
+    /// Setup was finished once; until then it opens at launch.
+    pub set_up: bool,
 }
 
 impl Default for Settings {
@@ -35,6 +37,7 @@ impl Default for Settings {
             vocabulary: vec!["Zpeak".into()],
             speed: 1.0,
             voice: 3,
+            set_up: false,
         }
     }
 }

@@ -8,10 +8,11 @@ use tauri::{
 const SETTINGS_LABEL: &str = "settings";
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
+    let setup = MenuItem::with_id(app, "setup", "Set Up Zpeak…", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("Cmd+,"))?;
     let quit = MenuItem::with_id(app, "quit", "Quit Zpeak", true, Some("Cmd+Q"))?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&settings, &separator, &quit])?;
+    let menu = Menu::with_items(app, &[&setup, &settings, &separator, &quit])?;
 
     TrayIconBuilder::with_id("zpeak")
         .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
@@ -23,6 +24,11 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             "settings" => {
                 if let Err(err) = open_settings(app) {
                     log::error!("could not open Settings: {err}");
+                }
+            }
+            "setup" => {
+                if let Err(err) = crate::setup::open(app) {
+                    log::error!("could not open Setup: {err}");
                 }
             }
             "quit" => app.exit(0),
