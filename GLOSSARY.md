@@ -6,6 +6,10 @@ A desktop app living in the Tray that acts on text the user has marked in any ot
 
 ### Triggering
 
+**Setup**:
+The guided steps that get Zpeak ready on first launch: permissions, the speech model, and a check that each Hotkey works.
+_Avoid_: Wizard, onboarding, installer
+
 **Tray**:
 Zpeak's home: the menu bar icon on macOS, the system tray icon on Windows and Linux. Settings are reached from here.
 _Avoid_: Toolbar, taskbar

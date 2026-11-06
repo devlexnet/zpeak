@@ -13,7 +13,15 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 - **Result Panel**: one-shot (no follow-up chat), streams the answer, closes on Esc or click-away, has Read Aloud and Copy buttons.
 - **Model Provider**: one shared provider and model for all Actions. Cloud = any OpenAI-compatible endpoint or Anthropic, with the user's own key stored in the OS keychain. Local = an existing Ollama install in v1; an embedded on-demand model download comes later.
 - **Without a Model Provider**: Explain and Translate stay in the Picker; using them opens settings with "Add a Model Provider to use this".
-- **First run**: one onboarding screen that requests macOS Accessibility permission, shows the Hotkeys and optionally adds a Model Provider. Read Aloud works with no setup.
+- **Setup**: opens on first launch and can be reopened from the Tray. Its steps:
+  1. Welcome. If Zpeak is not running from /Applications, it asks the user to move it there first, because permissions and launch at login attach to the app's location.
+  2. Accessibility, granted in System Settings. Setup notices the grant itself, so there's no "I did it" button, and it explains how to re-add Zpeak when an update makes macOS forget it.
+  3. Microphone, with a live level meter.
+  4. Speech model download, in the background with progress.
+  5. Try it: Zpeak reads a sample aloud, the user dictates into a test box, and each Hotkey is checked to see that it really reaches Zpeak. A Hotkey that doesn't arrive can be rebound right there.
+  6. Done: launch at login is turned on.
+
+  Adding a Model Provider joins Setup once Model Providers exist. Read Aloud works without finishing Setup.
 - **Voices tab**: lists downloadable languages and Voices with a sample, a size, a license and a download button.
 - **Tray icon**: idle, speaking (click to stop) and working (waiting on the Model Provider). Launch at login is on by default.
 - **History**: none. Nothing about Selections or results is stored.
@@ -26,14 +34,14 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 - **Cleanup**: on-device rules always drop filler words and apply the Vocabulary. When a Model Provider is set, it also fixes false starts, repeats and punctuation, unless the user turns that off.
 - **Vocabulary**: a list in Settings, enforced in Cleanup. Cleanup fixes the casing ("github" → "GitHub"), joins split words ("z peak" → "Zpeak") and corrects one-letter slips in long words. A word recognised as a different real word ("Zpeak" heard as "steak") needs the Model Provider pass, because biasing recognition had no effect on Parakeet (ADR 0004).
 - **Languages**: English first; other languages come later as Downloaded speech models.
-- **Speech model**: on-device (see [ADR 0004](adr/0004-on-device-speech-recognition.md)). The first slice fetches it with a developer script; an in-app download on first use comes after. Microphone permission is requested on first Dictation, not at onboarding.
+- **Speech model**: on-device (see [ADR 0004](adr/0004-on-device-speech-recognition.md)). Setup downloads it (about 460 MB) from its upstream release and checks it against a pinned SHA-256. Microphone permission is requested during Setup.
 - **History**: none, as for the Actions. Audio is discarded after it is turned into text.
 - **Budget**: Hotkey release → text typed < 500 ms for 15 s of speech with on-device Cleanup only; < 1.5 s with a Cloud Model Provider.
 
 ## Distribution
 
-- MIT license, GitHub Releases, Tauri auto-updater.
-- macOS builds are unsigned at first; sign and notarize when Zpeak becomes a product.
+- MIT license. A DMG on GitHub Releases is the only install channel for now; the Tauri auto-updater comes later.
+- macOS builds are unsigned at first (decided 2026-11-06), so a first open needs System Settings → Privacy & Security → Open Anyway, and an update can make macOS forget the Accessibility grant. Sign and notarize when Zpeak becomes a product.
 
 ## Open items
 
@@ -42,8 +50,8 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 - [ ] Picker, Result Panel, Explain, Translate, Model Provider settings.
 - [ ] Voices tab with downloads from upstream hosts.
 - [ ] Dictation slice: Hotkey → Listening Indicator → speech model → Cleanup → typed at the Insertion Point, meeting its budget. Built and awaiting an end-to-end check.
-- [ ] Dictation: in-app download of the speech model on first use (the slice uses `scripts/fetch-models.sh`).
 - [ ] Dictation: Model Provider Cleanup pass (false starts, phrasing, Vocabulary in context), once Model Providers exist.
 - [ ] Dictation: guard the Vocabulary's one-letter fuzzy match with an English word list, so real words are never rewritten ("locker" → "Docker").
-- [ ] Tray icon states (speaking, working) and onboarding screen.
+- [ ] Setup (first-run steps above) and the release workflow for the DMG.
+- [ ] Tray icon states (speaking, working).
 - [ ] Windows default Hotkey scheme (Ctrl+Alt acts as AltGr on European layouts, e.g. Ctrl+Alt+E types €). Decide in the Windows phase.
