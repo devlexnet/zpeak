@@ -22,6 +22,15 @@ impl Recording {
         self.samples.lock().unwrap().len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The loudest sample so far; 0.0 means the device delivered silence.
+    pub fn peak(&self) -> f32 {
+        self.samples.lock().unwrap().iter().fold(0.0, |m, s| m.max(s.abs()))
+    }
+
     pub fn slice(&self, from: usize, to: usize) -> Vec<f32> {
         let s = self.samples.lock().unwrap();
         s[from.min(s.len())..to.min(s.len())].to_vec()
@@ -64,6 +73,12 @@ fn open(rec: &Recording, on_level: impl Fn(f32) + Send + 'static) -> Result<cpal
         return Err(format!("unsupported input format {}", config.sample_format()));
     }
     let config: cpal::StreamConfig = config.into();
+    log::info!(
+        "Microphone: {}, {} Hz, {} channel(s)",
+        device.description().map(|d| d.name().to_string()).unwrap_or_default(),
+        config.sample_rate,
+        config.channels
+    );
     let channels = config.channels as usize;
     rec.rate.store(config.sample_rate, Ordering::Relaxed);
     let buffer = rec.samples.clone();

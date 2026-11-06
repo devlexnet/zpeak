@@ -4,7 +4,7 @@ mod dictation;
 pub mod download;
 mod hotkey;
 mod indicator;
-mod mic;
+pub mod mic;
 mod models;
 mod paste;
 pub mod player;

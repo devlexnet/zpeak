@@ -1,6 +1,6 @@
 // Settings window: Hotkeys, Vocabulary and Read Aloud speed.
 import { invoke } from "@tauri-apps/api/core";
-import { accelerator, LABELS, pretty, type Target } from "./keys";
+import { LABELS, pretty, recordHotkey, type Target } from "./keys";
 
 interface Settings {
   hotkeys: [Target, string][];
@@ -35,30 +35,31 @@ function renderHotkeys() {
   }
 }
 
+let stopRecording: (() => void) | undefined;
+
 function record(target: Target, button: HTMLButtonElement) {
-  button.textContent = "Press keys…";
+  stopRecording?.();
   button.classList.add("recording");
-  note("Press the new combination, or Esc to keep the current one.");
-  const onKey = async (e: KeyboardEvent) => {
-    e.preventDefault();
-    if (e.key === "Escape") return done();
-    const acc = accelerator(e);
-    if (!acc) return;
-    try {
-      const warning = await invoke<string | null>("set_hotkey", { target, accelerator: acc });
-      settings = await invoke<Settings>("get_settings");
-      note(warning ?? "", warning ? "warn" : "");
-    } catch (err) {
-      note(String(err), "error");
-    }
-    done();
-  };
-  const done = () => {
-    window.removeEventListener("keydown", onKey, true);
-    button.classList.remove("recording");
-    renderHotkeys();
-  };
-  window.addEventListener("keydown", onKey, true);
+  note("Press the new combination, or Esc to keep the current one. If nothing shows up, another app already uses it.");
+  stopRecording = recordHotkey(
+    (keys) => (button.textContent = keys),
+    async (acc) => {
+      stopRecording = undefined;
+      if (acc) {
+        try {
+          const warning = await invoke<string | null>("set_hotkey", { target, accelerator: acc });
+          settings = await invoke<Settings>("get_settings");
+          note(warning ?? "", warning ? "warn" : "");
+        } catch (err) {
+          note(String(err), "error");
+        }
+      } else {
+        note("");
+      }
+      button.classList.remove("recording");
+      renderHotkeys();
+    },
+  );
 }
 
 function renderVocabulary() {

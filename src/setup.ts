@@ -1,7 +1,7 @@
 // Setup: guided first-run steps. Each step reads live status from the core.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { accelerator, LABELS, pretty, type Target } from "./keys";
+import { LABELS, pretty, recordHotkey, type Target } from "./keys";
 
 type Model =
   | { state: "missing" | "installed" }
@@ -28,6 +28,8 @@ let status: Status;
 let poll: number | undefined;
 const heard = new Set<Target>();
 let hotkeyTimer: number | undefined;
+/** Stops the Hotkey recorder, while one is running. */
+let stopRecording: (() => void) | undefined;
 
 const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
 
@@ -126,6 +128,7 @@ function renderModel(model: Model) {
 }
 
 function renderHotkeys() {
+  if (stopRecording) return;
   const rows = $("hotkey-rows");
   rows.replaceChildren();
   for (const [target, keys] of status.hotkeys) {
@@ -136,33 +139,39 @@ function renderHotkeys() {
     state.className = "check";
     state.dataset.ok = String(ok);
     state.textContent = ok ? "✓" : "Press it now";
+    const shown = kbd(pretty(keys));
     const change = document.createElement("button");
     change.textContent = "Change";
-    change.addEventListener("click", () => rebind(target, change));
-    row.append(label(LABELS[target]), kbd(pretty(keys)), state, change);
+    change.onclick = () => rebind(target, shown, change);
+    row.append(label(LABELS[target]), shown, state, change);
     rows.append(row);
   }
 }
 
-function rebind(target: Target, button: HTMLButtonElement) {
-  button.textContent = "Press keys…";
-  const onKey = async (e: KeyboardEvent) => {
-    e.preventDefault();
-    window.removeEventListener("keydown", onKey, true);
-    const acc = e.key === "Escape" ? null : accelerator(e);
+function rebind(target: Target, shown: HTMLElement, button: HTMLButtonElement) {
+  stopRecording?.();
+  clearTimeout(hotkeyTimer);
+  button.textContent = "Cancel";
+  button.onclick = () => finish(null);
+  $("hotkey-note").textContent = "Press the new combination. If nothing shows up, another app already uses it.";
+  const finish = async (acc: string | null) => {
+    stopRecording?.();
+    stopRecording = undefined;
     if (acc) {
       try {
         const warning = await invoke<string | null>("set_hotkey", { target, accelerator: acc });
-        $("hotkey-note").textContent = warning ?? "Now press the new combination.";
+        $("hotkey-note").textContent = warning ?? "Now press the new combination to check it.";
         heard.delete(target);
         armHotkeyTimer();
       } catch (err) {
         $("hotkey-note").textContent = String(err);
       }
+    } else {
+      $("hotkey-note").textContent = "";
     }
     await refresh();
   };
-  window.addEventListener("keydown", onKey, true);
+  stopRecording = recordHotkey((keys) => (shown.textContent = keys), finish);
 }
 
 function armHotkeyTimer() {
@@ -178,6 +187,8 @@ function armHotkeyTimer() {
 // Steps start and stop what they need as they are entered and left.
 async function enter(name: string | undefined) {
   clearInterval(poll);
+  stopRecording?.();
+  stopRecording = undefined;
   await invoke("mic_test", { on: name === "microphone" && status.microphone === "granted" });
   await invoke("hotkey_test", { on: name === "hotkeys" });
   if (name === "accessibility" || name === "microphone") {

@@ -183,6 +183,11 @@ fn transcribe_rest(
 ) -> Result<String, String> {
     let rate = recording.rate() as usize;
     stop_early.store(true, Ordering::Relaxed);
+    log::info!(
+        "Dictation: heard {:.1} s, peak level {:.4}",
+        recording.len() as f32 / rate.max(1) as f32,
+        recording.peak()
+    );
     if recording.len() < rate * MIN_SPEECH.as_millis() as usize / 1000 {
         indicator::hide(app);
         return Ok(String::new());

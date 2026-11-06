@@ -21,3 +21,38 @@ export function accelerator(e: KeyboardEvent): string | null {
   const mods = [e.ctrlKey && "Control", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean);
   return [...mods, e.code].join("+");
 }
+
+/** The modifiers held during `e`, as symbols, e.g. "⌃⌥". */
+function heldMods(e: KeyboardEvent): string {
+  return [e.ctrlKey && "⌃", e.altKey && "⌥", e.shiftKey && "⇧", e.metaKey && "⌘"].filter(Boolean).join("");
+}
+
+/**
+ * Records the next Hotkey from the keyboard. `show` gets the keys held so far,
+ * so the user sees what they press; bare modifiers keep it listening. `done`
+ * gets the accelerator, or null when Esc cancels. Returns a function that stops
+ * recording without calling `done`.
+ */
+export function recordHotkey(show: (keys: string) => void, done: (accelerator: string | null) => void): () => void {
+  const onKey = (e: KeyboardEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "keydown" && e.key === "Escape" && !heldMods(e)) return finish(null);
+    const acc = e.type === "keydown" ? accelerator(e) : null;
+    if (acc) return finish(acc);
+    show(heldMods(e) ? `${heldMods(e)}…` : "Press keys…");
+  };
+  const stop = () => {
+    window.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("keyup", onKey, true);
+  };
+  const finish = (acc: string | null) => {
+    stop();
+    if (acc) show(pretty(acc));
+    done(acc);
+  };
+  window.addEventListener("keydown", onKey, true);
+  window.addEventListener("keyup", onKey, true);
+  show("Press keys…");
+  return stop;
+}
