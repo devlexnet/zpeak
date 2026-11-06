@@ -11,7 +11,7 @@ The guided steps that get Zpeak ready on first launch: permissions, the speech m
 _Avoid_: Wizard, onboarding, installer
 
 **Tray**:
-Zpeak's home: the menu bar icon on macOS, the system tray icon on Windows and Linux. Settings are reached from here.
+Zpeak's home: the menu bar icon on macOS, the system tray icon on Windows and Linux. The Console, Settings and Help are opened from here.
 _Avoid_: Toolbar, taskbar
 
 **Selection**:
@@ -29,6 +29,10 @@ _Avoid_: Shortcut, keybinding, short key
 **Primary Action**:
 The Action Zpeak is chiefly for; Read Aloud out of the box.
 _Avoid_: Default option
+
+**Console**:
+Zpeak's one window, styled as broadcast equipment, opened from the Tray. It holds Read Aloud and Dictation controls on its main panel, and History, Pronunciations, Settings and Help as views of their own. It never opens by itself.
+_Avoid_: Main window, player, mini player, dashboard, app window
 
 ### Actions
 
@@ -82,6 +86,10 @@ _Avoid_: Speaker, TTS model
 A source of Voices: Bundled (shipped with Zpeak, English), Downloaded (fetched on demand from within Zpeak), or System (the operating system's own voices).
 _Avoid_: Engine, TTS backend
 
+**Pronunciation**:
+A word or phrase and how Read Aloud should say it, written as a sounds-like spelling ("Zpeak" said as "speak"). Pronunciations change only what is heard, never what is typed.
+_Avoid_: Dictionary, lexicon, Vocabulary
+
 **Language Voice**:
 The Voice the user has chosen for one language; Read Aloud picks the Language Voice matching the Selection's detected language.
 _Avoid_: Default voice
@@ -105,5 +113,9 @@ The step that turns raw dictated speech into the text the user meant: dropping f
 _Avoid_: Post-processing, formatting, polish
 
 **Vocabulary**:
-The user's own list of words and names that Dictation must spell exactly as written.
+The user's own list of words and names that Dictation must spell exactly as written. Vocabulary is about spelling for Dictation; Pronunciation is about sound for Read Aloud.
 _Avoid_: Glossary, dictionary, custom words
+
+**History**:
+The user's opt-in, searchable record of past Dictations: the typed text, when and where it was typed, and what Cleanup changed. It never holds audio, and Read Aloud is never recorded in it.
+_Avoid_: Log, transcript archive, recordings
