@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { LABELS, pretty, recordHotkey, type Target } from "./keys";
+import { microphonePicker } from "./microphones";
 
 type Model =
   | { state: "missing" | "installed" }
@@ -85,7 +86,7 @@ function render() {
       setStatus($("mic-status"), mic === "granted", { granted: "Microphone is on", denied: "Microphone is blocked", undetermined: "Not asked yet" }[mic]);
       $("mic-allow").textContent = mic === "denied" ? "Open Microphone settings" : "Allow microphone";
       $("mic-allow").hidden = mic === "granted";
-      $("mic-meter").hidden = $("mic-hint").hidden = mic !== "granted";
+      $("mic-meter").hidden = $("mic-hint").hidden = $("mic-pick").hidden = mic !== "granted";
       break;
     }
     case "model":
@@ -261,6 +262,9 @@ listen<Target>("setup-hotkey", ({ payload }) => {
   if (status.hotkeys.every(([t]) => heard.has(t))) $("hotkey-note").textContent = "Both Hotkeys work.";
   renderHotkeys();
 });
+
+// Switching microphone restarts the meter on the new one.
+microphonePicker($<HTMLSelectElement>("mic-select"), () => invoke("mic_test", { on: status.microphone === "granted" }));
 
 $("dots").replaceChildren(...sections.map(() => document.createElement("li")));
 go(0);

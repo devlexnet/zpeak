@@ -149,3 +149,13 @@ button {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+select {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  max-width: 60%;
+}

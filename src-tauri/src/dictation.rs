@@ -97,6 +97,7 @@ fn start(app: &AppHandle, dictation: &Dictation) -> Session {
     indicator::listen(app);
     let (level_app, error_app) = (app.clone(), app.clone());
     let mic = Mic::start(
+        app.state::<Store>().get().microphone,
         move |rms| indicator::level(&level_app, rms),
         move |err| {
             log::error!("Dictation: {err}");

@@ -29,6 +29,7 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 ## Dictation
 
 - **Hotkey**: ⌃⌥S by default, rebindable in the same Settings and under the same clash rules as the Action Hotkeys. Tap to start and tap again to finish; or hold while talking and release to finish. Esc cancels and types nothing.
+- **Microphone**: Automatic by default, or one the user picks in Settings or in Setup's microphone step. Automatic uses the system's default input, except that a closed laptop's built-in mic records only silence, so with the lid shut it takes a headset (USB or Bluetooth) instead. A chosen microphone that is unplugged falls back to Automatic.
 - **Listening Indicator**: a small pill at the bottom centre of the screen whose bars follow the voice level. It appears within 50 ms of the Hotkey and never takes focus, so the Insertion Point stays in the user's app.
 - **Typing the result**: Zpeak pastes the finished text at the Insertion Point and then puts the user's clipboard back as it was. This is the only time Zpeak touches the clipboard; Selection capture still never uses it.
 - **Cleanup**: on-device rules always drop filler words and apply the Vocabulary. When a Model Provider is set, it also fixes false starts, repeats and punctuation, unless the user turns that off.

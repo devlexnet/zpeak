@@ -302,3 +302,20 @@ footer {
 
 footer button { min-width: 90px; }
 footer #back[hidden] { visibility: hidden; display: block; }
+
+.mic-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+
+.mic-pick select {
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  max-width: 70%;
+}

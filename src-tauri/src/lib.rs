@@ -53,6 +53,8 @@ pub fn run() {
             settings::get_settings,
             settings::set_vocabulary,
             settings::set_speed,
+            settings::microphones,
+            settings::set_microphone,
             hotkey::set_hotkey,
             setup::setup_status,
             setup::request_accessibility,

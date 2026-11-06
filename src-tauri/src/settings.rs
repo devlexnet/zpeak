@@ -25,6 +25,8 @@ pub struct Settings {
     pub voice: i32,
     /// Setup was finished once; until then it opens at launch.
     pub set_up: bool,
+    /// The chosen microphone's name; None picks one automatically.
+    pub microphone: Option<String>,
 }
 
 impl Default for Settings {
@@ -38,6 +40,7 @@ impl Default for Settings {
             speed: 1.0,
             voice: 3,
             set_up: false,
+            microphone: None,
         }
     }
 }
@@ -105,4 +108,28 @@ pub fn set_vocabulary(store: tauri::State<'_, Store>, words: Vec<String>) {
 #[tauri::command]
 pub fn set_speed(store: tauri::State<'_, Store>, speed: f32) {
     store.update(|s| s.speed = speed.clamp(0.5, 2.0));
+}
+
+#[derive(Serialize)]
+pub struct Microphones {
+    /// The user's choice; None is automatic.
+    chosen: Option<String>,
+    /// The microphone that recording would use now.
+    current: Option<String>,
+    names: Vec<String>,
+}
+
+#[tauri::command]
+pub fn microphones(store: tauri::State<'_, Store>) -> Microphones {
+    let chosen = store.get().microphone;
+    Microphones {
+        current: crate::mic::current(chosen.as_deref()),
+        chosen,
+        names: crate::mic::names(),
+    }
+}
+
+#[tauri::command]
+pub fn set_microphone(store: tauri::State<'_, Store>, name: Option<String>) {
+    store.update(|s| s.microphone = name);
 }

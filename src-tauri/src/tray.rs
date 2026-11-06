@@ -47,7 +47,7 @@ fn open_settings(app: &AppHandle) -> tauri::Result<()> {
     }
     WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App("index.html".into()))
         .title("Zpeak Settings")
-        .inner_size(480.0, 520.0)
+        .inner_size(480.0, 600.0)
         .resizable(false)
         .center()
         .focused(true)

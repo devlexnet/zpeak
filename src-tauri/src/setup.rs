@@ -126,6 +126,7 @@ pub fn mic_test(app: AppHandle, on: bool) {
     if on {
         let level_app = app.clone();
         *test = Some(Mic::start(
+            app.state::<Store>().get().microphone,
             move |rms| {
                 let _ = level_app.emit_to(LABEL, "setup-level", rms);
             },

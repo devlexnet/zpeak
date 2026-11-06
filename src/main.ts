@@ -1,6 +1,7 @@
 // Settings window: Hotkeys, Vocabulary and Read Aloud speed.
 import { invoke } from "@tauri-apps/api/core";
 import { LABELS, pretty, recordHotkey, type Target } from "./keys";
+import { microphonePicker } from "./microphones";
 
 interface Settings {
   hotkeys: [Target, string][];
@@ -96,6 +97,8 @@ speed.addEventListener("input", () => {
   $("speed-value").textContent = `${Number(speed.value).toFixed(2)}×`;
 });
 speed.addEventListener("change", () => invoke("set_speed", { speed: Number(speed.value) }));
+
+microphonePicker($<HTMLSelectElement>("mic-select"));
 
 invoke<Settings>("get_settings").then((s) => {
   settings = s;
