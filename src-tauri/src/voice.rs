@@ -1,0 +1,137 @@
+//! Read Aloud synthesis with the bundled Kokoro Voice (ADR 0002).
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use sherpa_onnx::{GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig, OfflineTtsModelConfig};
+
+use crate::pronounce;
+
+// fp32, not int8: int8 is 5x slower on Apple Silicon and misses the 300 ms budget.
+pub const KOKORO_DIR: &str = "kokoro-multi-lang-v1_0";
+const LEXICON: &str = "lexicon-us-en.txt";
+const THREADS: i32 = 8;
+/// A long first sentence is cut here so the first audio comes sooner.
+const FIRST_CHUNK_WORDS: usize = 10;
+
+pub struct Voice {
+    tts: OfflineTts,
+    lexicon: HashSet<String>,
+}
+
+impl Voice {
+    /// Loads Kokoro from `models/<KOKORO_DIR>`.
+    pub fn load(models: &Path) -> Result<Self, String> {
+        let dir = models.join(KOKORO_DIR);
+        let file = |name: &str| Some(dir.join(name).to_string_lossy().into_owned());
+        let config = OfflineTtsConfig {
+            model: OfflineTtsModelConfig {
+                kokoro: OfflineTtsKokoroModelConfig {
+                    model: file("model.onnx"),
+                    voices: file("voices.bin"),
+                    tokens: file("tokens.txt"),
+                    lexicon: file(LEXICON),
+                    ..Default::default()
+                },
+                num_threads: THREADS,
+                ..Default::default()
+            },
+            // One sentence per callback, so audio starts after the first sentence.
+            max_num_sentences: 1,
+            ..Default::default()
+        };
+        let tts = OfflineTts::create(&config).ok_or_else(|| format!("could not load Kokoro from {}", dir.display()))?;
+        let lexicon = std::fs::read_to_string(dir.join(LEXICON))
+            .map_err(|e| e.to_string())?
+            .lines()
+            .filter_map(|l| l.split_whitespace().next().map(str::to_owned))
+            .collect();
+        Ok(Self { tts, lexicon })
+    }
+
+    pub fn sample_rate(&self) -> u32 {
+        self.tts.sample_rate() as u32
+    }
+
+    /// Synthesises `text`, handing each piece's samples to `on_audio` as soon as
+    /// it is ready. `on_audio` returns false to stop early.
+    pub fn speak<F>(&self, text: &str, speaker: i32, speed: f32, on_audio: F)
+    where
+        F: FnMut(&[f32]) -> bool + Clone + 'static,
+    {
+        let config = GenerationConfig {
+            sid: speaker,
+            speed,
+            ..Default::default()
+        };
+        for chunk in chunks(text) {
+            let spoken = pronounce::respell(&chunk, |w| self.lexicon.contains(w));
+            let mut on_audio = on_audio.clone();
+            let go_on = std::rc::Rc::new(std::cell::Cell::new(true));
+            let flag = go_on.clone();
+            self.tts.generate_with_config(
+                &spoken,
+                &config,
+                Some(move |samples: &[f32], _progress: f32| {
+                    flag.set(on_audio(samples));
+                    flag.get()
+                }),
+            );
+            if !go_on.get() {
+                break;
+            }
+        }
+    }
+}
+
+/// Splits off a short first chunk; Kokoro splits the rest by sentence itself.
+fn chunks(text: &str) -> Vec<String> {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let first_end = text.find(['.', '!', '?', '\n']).map_or(text.len(), |i| i + 1);
+    let first: Vec<&str> = text[..first_end].split(' ').collect();
+    if first.len() <= FIRST_CHUNK_WORDS {
+        return vec![text];
+    }
+    // Prefer a clause break; otherwise cut at the word limit.
+    let cut = first
+        .iter()
+        .enumerate()
+        .skip(2)
+        .take(FIRST_CHUNK_WORDS - 2)
+        .find(|(_, w)| w.ends_with([',', ';', ':']))
+        .map_or(FIRST_CHUNK_WORDS, |(i, _)| i + 1);
+    let head = first[..cut].join(" ");
+    let rest = text[head.len()..].trim().to_owned();
+    vec![head, rest]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::chunks;
+
+    #[test]
+    fn short_first_sentence_stays_whole() {
+        assert_eq!(chunks("Hello there. Second one."), vec!["Hello there. Second one."]);
+    }
+
+    #[test]
+    fn long_first_sentence_breaks_at_a_clause() {
+        let c = chunks("When the build finishes, we ship the release to every user on the list today. Then rest.");
+        assert_eq!(
+            c,
+            vec![
+                "When the build finishes,",
+                "we ship the release to every user on the list today. Then rest."
+            ]
+        );
+    }
+
+    #[test]
+    fn long_first_sentence_without_clause_breaks_at_word_limit() {
+        let c = chunks("one two three four five six seven eight nine ten eleven twelve.");
+        assert_eq!(
+            c,
+            vec!["one two three four five six seven eight nine ten", "eleven twelve."]
+        );
+    }
+}

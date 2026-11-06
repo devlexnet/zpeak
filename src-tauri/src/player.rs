@@ -1,0 +1,119 @@
+//! Plays streamed mono samples on the default output device.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+
+pub struct Player {
+    queue: Arc<Mutex<VecDeque<f32>>>,
+    fed: Arc<AtomicBool>,
+    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+}
+
+impl Player {
+    /// Opens the output device in the background, so synthesis can start at
+    /// once. `stop` silences playback when set; `on_first_audio` runs when the
+    /// device first plays real samples.
+    pub fn start(source_rate: u32, stop: Arc<AtomicBool>, on_first_audio: impl FnOnce() + Send + 'static) -> Self {
+        let queue = Arc::new(Mutex::new(VecDeque::<f32>::new()));
+        let fed = Arc::new(AtomicBool::new(false));
+        let (q, f) = (queue.clone(), fed.clone());
+        // cpal streams are not Send on every platform, so one thread owns it.
+        let thread = std::thread::spawn(move || {
+            if let Err(err) = play(source_rate, &q, &f, &stop, on_first_audio) {
+                log::error!("audio output: {err}");
+            }
+        });
+        Self {
+            queue,
+            fed,
+            thread: Mutex::new(Some(thread)),
+        }
+    }
+
+    pub fn push(&self, samples: &[f32]) {
+        self.queue.lock().unwrap().extend(samples);
+    }
+
+    /// Marks the end of input and blocks until playback finishes or is stopped.
+    pub fn finish(&self) {
+        self.fed.store(true, Ordering::Relaxed);
+        if let Some(t) = self.thread.lock().unwrap().take() {
+            let _ = t.join();
+        }
+    }
+}
+
+fn play(
+    source_rate: u32,
+    queue: &Arc<Mutex<VecDeque<f32>>>,
+    fed: &Arc<AtomicBool>,
+    stop: &Arc<AtomicBool>,
+    on_first_audio: impl FnOnce() + Send + 'static,
+) -> Result<(), String> {
+    let device = cpal::default_host()
+        .default_output_device()
+        .ok_or("no audio output device")?;
+    let config = device.default_output_config().map_err(|e| e.to_string())?;
+    if config.sample_format() != cpal::SampleFormat::F32 {
+        return Err(format!("unsupported output format {}", config.sample_format()));
+    }
+    let config: cpal::StreamConfig = config.into();
+    let channels = config.channels as usize;
+    // Linear interpolation; Kokoro's 24 kHz speech has nothing near the
+    // device's Nyquist limit, so this is clean enough.
+    let step = source_rate as f64 / config.sample_rate as f64;
+    let mut pos = 0.0f64;
+
+    let drained = Arc::new(AtomicBool::new(false));
+    let (q, f, s, d) = (queue.clone(), fed.clone(), stop.clone(), drained.clone());
+    let mut on_first_audio = Some(on_first_audio);
+    let stream = device
+        .build_output_stream(
+            config,
+            move |data: &mut [f32], _| {
+                let mut queue = q.lock().unwrap();
+                if s.load(Ordering::Relaxed) {
+                    queue.clear();
+                }
+                if !queue.is_empty() {
+                    if let Some(cb) = on_first_audio.take() {
+                        cb();
+                    }
+                }
+                for frame in data.chunks_mut(channels) {
+                    let i = pos as usize;
+                    let sample = match (queue.get(i), queue.get(i + 1)) {
+                        (Some(a), Some(b)) => a + (b - a) * (pos - i as f64) as f32,
+                        (Some(a), None) if f.load(Ordering::Relaxed) => *a,
+                        // Waiting on the next sentence: play silence, keep position.
+                        _ => {
+                            frame.fill(0.0);
+                            continue;
+                        }
+                    };
+                    frame.fill(sample);
+                    pos += step;
+                }
+                let consumed = (pos as usize).min(queue.len());
+                queue.drain(..consumed);
+                pos -= consumed as f64;
+                if queue.is_empty() && f.load(Ordering::Relaxed) {
+                    d.store(true, Ordering::Relaxed);
+                }
+            },
+            |err| log::error!("audio output: {err}"),
+            None,
+        )
+        .map_err(|e| e.to_string())?;
+    stream.play().map_err(|e| e.to_string())?;
+    while !drained.load(Ordering::Relaxed) && !stop.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // Let the device play out its last buffer before closing.
+    std::thread::sleep(Duration::from_millis(60));
+    Ok(())
+}

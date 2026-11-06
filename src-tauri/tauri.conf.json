@@ -11,7 +11,10 @@
   },
   "app": {
     "windows": [],
-    "security": { "csp": null }
+    "security": {
+      "csp": null
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,
@@ -23,6 +26,15 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "macOS": { "minimumSystemVersion": "13.0" }
+    "macOS": {
+      "minimumSystemVersion": "13.0"
+    },
+    "resources": {
+      "models/kokoro-multi-lang-v1_0/model.onnx": "models/kokoro-multi-lang-v1_0/model.onnx",
+      "models/kokoro-multi-lang-v1_0/voices.bin": "models/kokoro-multi-lang-v1_0/voices.bin",
+      "models/kokoro-multi-lang-v1_0/tokens.txt": "models/kokoro-multi-lang-v1_0/tokens.txt",
+      "models/kokoro-multi-lang-v1_0/lexicon-us-en.txt": "models/kokoro-multi-lang-v1_0/lexicon-us-en.txt",
+      "models/kokoro-multi-lang-v1_0/LICENSE": "models/kokoro-multi-lang-v1_0/LICENSE"
+    }
   }
 }

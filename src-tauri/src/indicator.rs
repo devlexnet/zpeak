@@ -1,0 +1,129 @@
+//! The Listening Indicator, also used for short hints such as "No text selected".
+//!
+//! A non-activating NSPanel created hidden at launch: showing it costs no
+//! window creation (50 ms budget) and never moves focus off the user's app,
+//! so the Insertion Point stays where it was.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl};
+use tauri_nspanel::{tauri_panel, CollectionBehavior, ManagerExt, PanelBuilder, PanelLevel, StyleMask};
+
+const LABEL: &str = "indicator";
+const WIDTH: f64 = 260.0;
+const HEIGHT: f64 = 56.0;
+/// Gap between the pill and the bottom of the screen.
+const BOTTOM: f64 = 96.0;
+const HINT_FOR: Duration = Duration::from_millis(1400);
+
+tauri_panel! {
+    panel!(IndicatorPanel {
+        config: {
+            can_become_key_window: false,
+            can_become_main_window: false,
+            is_floating_panel: true
+        }
+    })
+}
+
+/// Bumped on every show, so a hint's delayed hide never hides a newer state.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+enum Show<'a> {
+    Listening,
+    Working,
+    Hint { text: &'a str },
+}
+
+pub fn create(app: &AppHandle) -> tauri::Result<()> {
+    PanelBuilder::<_, IndicatorPanel>::new(app, LABEL)
+        .url(WebviewUrl::App("indicator.html".into()))
+        .size(LogicalSize::new(WIDTH, HEIGHT).into())
+        .level(PanelLevel::Status)
+        .add_style_mask(StyleMask::empty().nonactivating_panel())
+        .with_window(|w| w.decorations(false).visible(false).skip_taskbar(true).focused(false))
+        .collection_behavior(
+            CollectionBehavior::new()
+                .can_join_all_spaces()
+                .full_screen_auxiliary()
+                .stationary(),
+        )
+        .transparent(true)
+        .has_shadow(false)
+        .ignores_mouse_events(true)
+        .hides_on_deactivate(false)
+        .no_activate(true)
+        .build()?;
+    Ok(())
+}
+
+pub fn listen(app: &AppHandle) {
+    show(app, Show::Listening);
+}
+
+pub fn working(app: &AppHandle) {
+    let _ = app.emit_to(LABEL, "indicator", Show::Working);
+}
+
+pub fn hint(app: &AppHandle, text: &str) {
+    log::info!("Hint: {text}");
+    let generation = show(app, Show::Hint { text });
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(HINT_FOR);
+        if GENERATION.load(Ordering::Relaxed) == generation {
+            hide(&app);
+        }
+    });
+}
+
+pub fn level(app: &AppHandle, rms: f32) {
+    let _ = app.emit_to(LABEL, "indicator-level", rms);
+}
+
+pub fn hide(app: &AppHandle) {
+    GENERATION.fetch_add(1, Ordering::Relaxed);
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Ok(panel) = app2.get_webview_panel(LABEL) {
+            panel.hide();
+        }
+    });
+}
+
+fn show(app: &AppHandle, what: Show) -> u64 {
+    let generation = GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
+    let _ = app.emit_to(LABEL, "indicator", what);
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Ok(panel) = app2.get_webview_panel(LABEL) else {
+            return;
+        };
+        if let Some(window) = app2.get_webview_window(LABEL) {
+            place(&app2, &window);
+        }
+        panel.order_front_regardless();
+    });
+    generation
+}
+
+/// Bottom centre of the screen the mouse is on.
+fn place(app: &AppHandle, window: &tauri::WebviewWindow) {
+    let monitor = app
+        .cursor_position()
+        .ok()
+        .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else { return };
+    let scale = monitor.scale_factor();
+    let pos = monitor.position().to_logical::<f64>(scale);
+    let size = monitor.size().to_logical::<f64>(scale);
+    let _ = window.set_position(LogicalPosition::new(
+        pos.x + (size.width - WIDTH) / 2.0,
+        pos.y + size.height - HEIGHT - BOTTOM,
+    ));
+}

@@ -1,0 +1,101 @@
+//! Types Dictation's text at the Insertion Point by pasting it, then puts the
+//! user's clipboard back the way it was.
+
+use std::time::Duration;
+
+use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation};
+use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardTypeString, NSPasteboardWriting};
+use objc2_foundation::{NSArray, NSData, NSString};
+
+const KEY_V: u16 = 9;
+/// Long enough for the target app to read the pasteboard before we restore it.
+const RESTORE_AFTER: Duration = Duration::from_millis(400);
+
+#[link(name = "Carbon", kind = "framework")]
+unsafe extern "C" {
+    fn IsSecureEventInputEnabled() -> bool;
+}
+
+pub fn type_text(text: &str) -> Result<(), String> {
+    if unsafe { IsSecureEventInputEnabled() } {
+        return Err("a password field has secure input on".into());
+    }
+    let board = NSPasteboard::generalPasteboard();
+    let saved = Saved(save(&board));
+
+    board.clearContents();
+    let item = NSPasteboardItem::new();
+    item.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+    // Ask clipboard managers to ignore this short-lived entry.
+    item.setData_forType(&NSData::new(), &NSString::from_str("org.nspasteboard.TransientType"));
+    board.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(item)]));
+    let ours = board.changeCount();
+
+    press_paste()?;
+
+    std::thread::spawn(move || {
+        let saved = saved; // capture the Send wrapper, not its field
+        std::thread::sleep(RESTORE_AFTER);
+        let board = NSPasteboard::generalPasteboard();
+        // Something else wrote to the clipboard meanwhile: leave it alone.
+        if board.changeCount() == ours {
+            restore(&board, saved.0);
+        }
+    });
+    Ok(())
+}
+
+type Items = Vec<Vec<(Retained<NSString>, Retained<NSData>)>>;
+
+/// The clipboard's previous contents, restored from a background thread.
+struct Saved(Items);
+// SAFETY: the saved NSData and type strings are immutable copies that nothing
+// else references, so moving them to another thread is sound.
+unsafe impl Send for Saved {}
+
+fn save(board: &NSPasteboard) -> Items {
+    let Some(items) = board.pasteboardItems() else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .map(|item| {
+            item.types()
+                .iter()
+                .filter_map(|t| item.dataForType(&t).map(|d| (t.clone(), d)))
+                .collect()
+        })
+        .collect()
+}
+
+fn restore(board: &NSPasteboard, saved: Items) {
+    board.clearContents();
+    if saved.is_empty() {
+        return;
+    }
+    let items: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = saved
+        .into_iter()
+        .map(|entries| {
+            let item = NSPasteboardItem::new();
+            for (t, d) in entries {
+                item.setData_forType(&d, &t);
+            }
+            ProtocolObject::from_retained(item)
+        })
+        .collect();
+    board.writeObjects(&NSArray::from_retained_slice(&items));
+}
+
+fn press_paste() -> Result<(), String> {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState).map_err(|_| "no event source")?;
+    for down in [true, false] {
+        let event =
+            CGEvent::new_keyboard_event(source.clone(), KEY_V, down).map_err(|_| "could not create key event")?;
+        event.set_flags(CGEventFlags::CGEventFlagCommand);
+        event.post(CGEventTapLocation::HID);
+    }
+    Ok(())
+}

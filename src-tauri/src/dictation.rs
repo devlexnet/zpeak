@@ -1,0 +1,237 @@
+//! Dictation: Hotkey → microphone → Parakeet → Cleanup → typed at the Insertion Point.
+//!
+//! Tap the Hotkey to start and again to finish, or hold it while talking.
+//! Long dictations are decoded at pauses while the user is still talking, so
+//! finishing only waits for the last stretch.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use tauri::{AppHandle, Manager};
+
+use crate::cache::Cached;
+use crate::mic::{Mic, Recording};
+use crate::recognizer::{Recognizer, PARAKEET_DIR};
+use crate::settings::Store;
+use crate::{cleanup, hotkey, indicator, models, paste};
+
+/// Held longer than this, the Hotkey works push-to-talk: release finishes.
+const HOLD: Duration = Duration::from_millis(350);
+/// Shorter recordings are treated as an accidental press.
+const MIN_SPEECH: Duration = Duration::from_millis(300);
+/// Decode early only at a pause this long, after at least `MIN_SEGMENT` of audio.
+const PAUSE: Duration = Duration::from_millis(700);
+const MIN_SEGMENT: Duration = Duration::from_secs(6);
+
+pub struct Dictation {
+    state: Mutex<State>,
+    pub recognizer: Arc<Cached<Recognizer>>,
+}
+
+impl Default for Dictation {
+    fn default() -> Self {
+        Self {
+            state: Mutex::new(State::Idle),
+            recognizer: Arc::new(Cached::new("Parakeet")),
+        }
+    }
+}
+
+enum State {
+    Idle,
+    Recording(Session),
+    Finishing,
+}
+
+struct Session {
+    mic: Mic,
+    pressed_at: Instant,
+    early: Arc<Mutex<Early>>,
+    stop_early: Arc<AtomicBool>,
+    early_thread: JoinHandle<()>,
+}
+
+/// Text decoded at pauses so far, and where the undecoded audio starts.
+#[derive(Default)]
+struct Early {
+    text: Vec<String>,
+    cut: usize,
+}
+
+pub fn press(app: &AppHandle) {
+    let dictation = app.state::<Dictation>();
+    let mut state = dictation.state.lock().unwrap();
+    match &*state {
+        State::Idle => match start(app, &dictation) {
+            Ok(session) => *state = State::Recording(session),
+            Err(err) => {
+                log::error!("Dictation: {err}");
+                indicator::hint(app, "Microphone unavailable");
+            }
+        },
+        State::Recording(_) => finish(app, &mut state),
+        State::Finishing => {}
+    }
+}
+
+pub fn release(app: &AppHandle) {
+    let dictation = app.state::<Dictation>();
+    let mut state = dictation.state.lock().unwrap();
+    if matches!(&*state, State::Recording(s) if s.pressed_at.elapsed() > HOLD) {
+        finish(app, &mut state);
+    }
+}
+
+pub fn cancel(app: &AppHandle) {
+    let dictation = app.state::<Dictation>();
+    let mut state = dictation.state.lock().unwrap();
+    if let State::Recording(session) = std::mem::replace(&mut *state, State::Idle) {
+        session.stop_early.store(true, Ordering::Relaxed);
+        session.mic.stop();
+        hotkey::grab_escape(app, false);
+        indicator::hide(app);
+        log::info!("Dictation: cancelled");
+    }
+}
+
+fn start(app: &AppHandle, dictation: &Dictation) -> Result<Session, String> {
+    let level_app = app.clone();
+    let mic = Mic::start(move |rms| indicator::level(&level_app, rms))?;
+    indicator::listen(app);
+    hotkey::grab_escape(app, true);
+
+    // Load Parakeet while the user talks, hiding its load time.
+    let recognizer = dictation.recognizer.clone();
+    let root = models::locate(app, PARAKEET_DIR);
+    let early = Arc::new(Mutex::new(Early::default()));
+    let stop_early = Arc::new(AtomicBool::new(false));
+    let (rec, e, stop) = (mic.recording.clone(), early.clone(), stop_early.clone());
+    let early_thread = std::thread::spawn(move || {
+        let model = recognizer
+            .get_or_load(|| Recognizer::load(&root.ok_or("Parakeet model not found; run scripts/fetch-models.sh")?));
+        match model {
+            Ok(model) => decode_at_pauses(&model, &rec, &e, &stop),
+            Err(err) => log::error!("Dictation: {err}"),
+        }
+    });
+    log::info!("Dictation: listening");
+    Ok(Session {
+        mic,
+        pressed_at: Instant::now(),
+        early,
+        stop_early,
+        early_thread,
+    })
+}
+
+fn finish(app: &AppHandle, state: &mut State) {
+    let State::Recording(session) = std::mem::replace(state, State::Finishing) else {
+        return;
+    };
+    hotkey::grab_escape(app, false);
+    let finished_at = Instant::now();
+    let Session {
+        mic,
+        early,
+        stop_early,
+        early_thread,
+        ..
+    } = session;
+    let recording = mic.stop();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let result = transcribe_rest(&app, &recording, &early, &stop_early, early_thread);
+        let typed = result.and_then(|text| {
+            if text.is_empty() {
+                return Err("Didn't catch that".into());
+            }
+            let vocabulary = app.state::<Store>().get().vocabulary;
+            let cleaned = cleanup::clean(&text, &vocabulary);
+            indicator::hide(&app);
+            paste::type_text(&format!("{cleaned} ")).map(|_| cleaned)
+        });
+        match typed {
+            Ok(text) => log::info!(
+                "Dictation: typed {} chars {} ms after finishing",
+                text.chars().count(),
+                finished_at.elapsed().as_millis()
+            ),
+            Err(err) => {
+                log::warn!("Dictation: {err}");
+                indicator::hint(&app, &err);
+            }
+        }
+        *app.state::<Dictation>().state.lock().unwrap() = State::Idle;
+    });
+}
+
+fn transcribe_rest(
+    app: &AppHandle,
+    recording: &Recording,
+    early: &Mutex<Early>,
+    stop_early: &AtomicBool,
+    early_thread: JoinHandle<()>,
+) -> Result<String, String> {
+    let rate = recording.rate as usize;
+    stop_early.store(true, Ordering::Relaxed);
+    if recording.len() < rate * MIN_SPEECH.as_millis() as usize / 1000 {
+        indicator::hide(app);
+        return Ok(String::new());
+    }
+    indicator::working(app);
+    let _ = early_thread.join();
+    let model = app
+        .state::<Dictation>()
+        .recognizer
+        .get_or_load(|| Err("Parakeet failed to load".into()))?;
+    let mut early = early.lock().unwrap();
+    let rest = recording.slice(early.cut, recording.len());
+    let tail = model.transcribe(&rest, recording.rate);
+    early.text.push(tail);
+    Ok(early
+        .text
+        .iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(" "))
+}
+
+/// While recording, decodes everything up to a long pause once enough audio
+/// has built up.
+fn decode_at_pauses(model: &Recognizer, rec: &Recording, early: &Mutex<Early>, stop: &AtomicBool) {
+    let rate = rec.rate as usize;
+    let frame = rate / 50; // 20 ms
+    let pause_frames = PAUSE.as_millis() as usize / 20;
+    let min_segment = rate * MIN_SEGMENT.as_secs() as usize;
+    while !stop.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(150));
+        let cut = early.lock().unwrap().cut;
+        let audio = rec.slice(cut, rec.len());
+        if audio.len() < min_segment + pause_frames * frame {
+            continue;
+        }
+        let rms: Vec<f32> = audio
+            .chunks(frame)
+            .map(|f| (f.iter().map(|s| s * s).sum::<f32>() / f.len() as f32).sqrt())
+            .collect();
+        let peak = rms.iter().cloned().fold(0.0, f32::max);
+        let quiet = (peak * 0.1).max(0.004);
+        // Find the first long pause after the minimum segment length.
+        let start = min_segment / frame;
+        let mut run = 0;
+        let pause_end = (start..rms.len()).find(|&i| {
+            run = if rms[i] < quiet { run + 1 } else { 0 };
+            run >= pause_frames
+        });
+        if let Some(end) = pause_end {
+            let mid = (end + 1 - pause_frames / 2) * frame;
+            let text = model.transcribe(&audio[..mid], rec.rate);
+            let mut early = early.lock().unwrap();
+            early.text.push(text);
+            early.cut = cut + mid;
+        }
+    }
+}

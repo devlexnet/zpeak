@@ -1,0 +1,261 @@
+//! On-device Cleanup of dictated text: drops filler words and stutters and
+//! enforces the Vocabulary's spelling. Runs in microseconds, so it never
+//! costs Dictation latency.
+
+const FILLERS: &[&str] = &[
+    "um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "ahh", "eh", "hmm", "hm", "mm", "mhm",
+];
+
+/// A word plus the punctuation stuck to either side of it.
+#[derive(Clone, Debug)]
+struct Token {
+    lead: String,
+    word: String,
+    trail: String,
+}
+
+impl Token {
+    fn parse(raw: &str) -> Self {
+        let start = raw.find(|c: char| c.is_alphanumeric()).unwrap_or(raw.len());
+        let end = raw
+            .rfind(|c: char| c.is_alphanumeric())
+            .map_or(start, |i| i + raw[i..].chars().next().unwrap().len_utf8());
+        Self {
+            lead: raw[..start].into(),
+            word: raw[start..end].into(),
+            trail: raw[end..].into(),
+        }
+    }
+
+    /// Lowercase letters and digits only, so "Z-Peak" and "zpeak" compare equal.
+    fn key(&self) -> String {
+        self.word
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect::<String>()
+            .to_lowercase()
+    }
+
+    fn ends_sentence(&self) -> bool {
+        self.trail.contains(['.', '?', '!'])
+    }
+}
+
+pub fn clean(raw: &str, vocabulary: &[String]) -> String {
+    let mut tokens: Vec<Token> = raw.split_whitespace().map(Token::parse).collect();
+    tokens = drop_fillers(tokens);
+    tokens = drop_stutters(tokens);
+    tokens = apply_vocabulary(tokens, vocabulary);
+    render(&tokens)
+}
+
+fn drop_fillers(tokens: Vec<Token>) -> Vec<Token> {
+    let mut out: Vec<Token> = Vec::with_capacity(tokens.len());
+    for t in tokens {
+        if !FILLERS.contains(&t.key().as_str()) {
+            out.push(t);
+            continue;
+        }
+        let Some(prev) = out.last_mut() else { continue };
+        if t.ends_sentence() {
+            // Keep a sentence end the filler carried: "ship it, um." → "ship it."
+            prev.trail = t.trail.trim_start_matches(',').to_owned();
+        } else if t.trail == "," && prev.trail == "," {
+            // A filler set off by commas takes them with it: "should, uh, ship".
+            prev.trail.clear();
+        }
+    }
+    out
+}
+
+/// Drops immediate repeats: "the, the review" → "the review".
+fn drop_stutters(tokens: Vec<Token>) -> Vec<Token> {
+    let mut out: Vec<Token> = Vec::with_capacity(tokens.len());
+    for t in tokens {
+        if let Some(prev) = out.last_mut() {
+            if !t.word.is_empty() && prev.key() == t.key() && !prev.ends_sentence() {
+                prev.trail = t.trail;
+                continue;
+            }
+        }
+        out.push(t);
+    }
+    out
+}
+
+fn apply_vocabulary(mut tokens: Vec<Token>, vocabulary: &[String]) -> Vec<Token> {
+    for entry in vocabulary {
+        let entry = entry.trim();
+        let parts: Vec<&str> = entry.split_whitespace().collect();
+        if parts.is_empty() {
+            continue;
+        }
+        let squashed: String = entry
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect::<String>()
+            .to_lowercase();
+        let mut i = 0;
+        while i < tokens.len() {
+            // Try every run of up to three tokens that spells the entry once spaces
+            // and punctuation are removed: "z peak" or "Z-peak" → "Zpeak".
+            let mut matched = 0;
+            let mut joined = String::new();
+            for (n, t) in tokens[i..].iter().take(parts.len().max(3)).enumerate() {
+                joined.push_str(&t.key());
+                if joined == squashed || (n == 0 && close(&joined, &squashed)) {
+                    matched = n + 1;
+                    break;
+                }
+                if !squashed.starts_with(&joined) || t.ends_sentence() {
+                    break;
+                }
+            }
+            if matched > 0 {
+                let trail = tokens[i + matched - 1].trail.clone();
+                tokens[i].word = entry.to_owned();
+                tokens[i].trail = trail;
+                tokens.drain(i + 1..i + matched);
+            }
+            i += 1;
+        }
+    }
+    tokens
+}
+
+/// One typo away, for long words only, so short common words never get replaced.
+fn close(heard: &str, entry: &str) -> bool {
+    entry.chars().count() >= 6 && heard != entry && edit_distance(heard, entry) <= 1
+}
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let cur = row[j + 1];
+            row[j + 1] = (prev + usize::from(ca != *cb)).min(row[j] + 1).min(cur + 1);
+            prev = cur;
+        }
+    }
+    row[b.len()]
+}
+
+fn render(tokens: &[Token]) -> String {
+    let mut out = String::new();
+    let mut sentence_start = true;
+    for t in tokens {
+        let mut word = t.word.clone();
+        if sentence_start {
+            word = capitalise(&word);
+        }
+        let piece = format!("{}{}{}", t.lead, word, t.trail);
+        if piece.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(&piece);
+        if !t.word.is_empty() {
+            sentence_start = t.ends_sentence();
+        }
+    }
+    tidy(&out)
+}
+
+fn capitalise(word: &str) -> String {
+    let mut chars = word.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
+/// Removes punctuation left dangling by dropped words.
+fn tidy(text: &str) -> String {
+    let mut s = text.trim_start_matches([',', ' ', ';']).to_owned();
+    for (from, to) in [
+        (", ,", ","),
+        (",,", ","),
+        (", .", "."),
+        (",.", "."),
+        (", ?", "?"),
+        (", !", "!"),
+    ] {
+        while s.contains(from) {
+            s = s.replace(from, to);
+        }
+    }
+    s.trim().to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn clean_plain(raw: &str) -> String {
+        clean(raw, &[])
+    }
+
+    #[test]
+    fn drops_fillers_and_recapitalises() {
+        assert_eq!(
+            clean_plain("Um, so I think we should, uh, ship the release on Friday."),
+            "So I think we should ship the release on Friday."
+        );
+    }
+
+    #[test]
+    fn drops_stutters_left_by_fillers() {
+        assert_eq!(clean_plain("after the uh, um, the review."), "After the review.");
+    }
+
+    #[test]
+    fn keeps_sentence_end_carried_by_filler() {
+        assert_eq!(clean_plain("ship it, um. Then test."), "Ship it. Then test.");
+    }
+
+    #[test]
+    fn leaves_clean_text_alone() {
+        let text = "Hey team, quick update on the scaffold. The tray icon works.";
+        assert_eq!(clean_plain(text), text);
+    }
+
+    #[test]
+    fn does_not_merge_repeats_across_sentences() {
+        assert_eq!(clean_plain("It works. Works fine."), "It works. Works fine.");
+    }
+
+    #[test]
+    fn vocabulary_fixes_casing() {
+        assert_eq!(
+            clean("push it to github today", &["GitHub".into()]),
+            "Push it to GitHub today"
+        );
+    }
+
+    #[test]
+    fn vocabulary_joins_split_words() {
+        assert_eq!(clean("the z peak release.", &["Zpeak".into()]), "The Zpeak release.");
+        assert_eq!(clean("open Z-Peak, now", &["Zpeak".into()]), "Open Zpeak, now");
+    }
+
+    #[test]
+    fn vocabulary_fixes_near_misses_of_long_words_only() {
+        assert_eq!(
+            clean("deploy to kubernetis", &["Kubernetes".into()]),
+            "Deploy to Kubernetes"
+        );
+        assert_eq!(clean("I ate a steak", &["Zpeak".into()]), "I ate a steak");
+    }
+
+    #[test]
+    fn vocabulary_matches_multi_word_entries() {
+        assert_eq!(
+            clean("ask claude code to do it", &["Claude Code".into()]),
+            "Ask Claude Code to do it"
+        );
+    }
+}

@@ -1,0 +1,49 @@
+// Listening Indicator: bars follow the voice level from the Rust core.
+import { listen } from "@tauri-apps/api/event";
+
+type Show = { state: "listening" } | { state: "working" } | { state: "hint"; text: string };
+
+const BARS = 9;
+// Centre bars move most, like a voice envelope.
+const SHAPE = Array.from({ length: BARS }, (_, i) => 0.45 + 0.55 * Math.sin(((i + 0.5) / BARS) * Math.PI));
+
+const pill = document.getElementById("pill")!;
+const hint = document.getElementById("hint")!;
+const barsEl = pill.querySelector(".bars")!;
+const bars = SHAPE.map((_, i) => {
+  const bar = document.createElement("span");
+  bar.style.setProperty("--i", String(i));
+  barsEl.appendChild(bar);
+  return bar;
+});
+
+let target = 0;
+let level = 0;
+const heights = new Array(BARS).fill(0.18);
+
+listen<Show>("indicator", ({ payload }) => {
+  pill.dataset.state = payload.state;
+  hint.textContent = payload.state === "hint" ? payload.text : "";
+  if (payload.state !== "listening") target = 0;
+  for (const bar of bars) bar.style.transform = "";
+});
+
+listen<number>("indicator-level", ({ payload }) => {
+  // Speech RMS sits around 0.01–0.2; map it onto a perceptual 0–1 range.
+  target = Math.min(1, Math.max(0, (20 * Math.log10(payload + 1e-6) + 50) / 38));
+});
+
+function frame(t: number) {
+  if (pill.dataset.state === "listening") {
+    // Fast attack, slower release, so the bars feel alive without jitter.
+    level += (target - level) * (target > level ? 0.5 : 0.12);
+    bars.forEach((bar, i) => {
+      const wobble = 0.85 + 0.15 * Math.sin(t / 90 + i * 1.7);
+      const goal = 0.18 + 0.82 * level * SHAPE[i] * wobble;
+      heights[i] += (goal - heights[i]) * 0.35;
+      bar.style.transform = `scaleY(${heights[i].toFixed(3)})`;
+    });
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

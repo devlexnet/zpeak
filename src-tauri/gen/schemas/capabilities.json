@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Permissions for Zpeak's own windows.","local":true,"windows":["settings"],"permissions":["core:default"]}}
+{"default":{"identifier":"default","description":"Permissions for Zpeak's own windows.","local":true,"windows":["settings","indicator"],"permissions":["core:default"]}}
