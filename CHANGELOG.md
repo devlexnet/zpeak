@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - not yet released
+
+First public release, macOS (Apple Silicon) only, English only.
+
+### Added
+
+- **Read Aloud**: mark text in any app and press a Hotkey to hear it with a bundled Kokoro neural Voice; press again to stop. Works in Ghostty through its selection.
+- **Dictation**: tap or hold a Hotkey and talk; on-device Parakeet speech recognition types the text at the cursor, after Cleanup drops filler words and repeats and applies the Vocabulary.
+- **Console**: a window in the style of 1980s broadcast gear, with Read Aloud and Dictation controls, a live waveform and level meter, Voice and microphone choice, and volume.
+- **Pronunciations**: tell Read Aloud how to say a word or name.
+- **History** (opt-in): searchable past Dictations with what Cleanup changed, retention of 7 days to forever, export to a text file.
+- **Setup**: permissions, microphone check, speech model download, and a check that each Hotkey reaches Zpeak.
+- **Help** inside the Console: getting started, FAQ, troubleshooting, Voices and models, Pronunciations, privacy and data locations.
+- Hotkeys can be any key combination or an extra mouse button.
+
+[Unreleased]: https://github.com/devlexnet/zpeak/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/devlexnet/zpeak/releases/tag/v0.1.0

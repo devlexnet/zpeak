@@ -1,58 +1,104 @@
-# Zpeak
+<p align="center"><img src="site/images/icon.png" width="96" alt="" /></p>
 
-A menu-bar app that acts on the text you mark in any other app: reads it aloud with natural neural voices, explains it, or translates it. Everything is triggered by a global Hotkey.
+<h1 align="center">Zpeak</h1>
 
-> Early days. Working so far: **Read Aloud** (⌃⌥R speaks the Selection with the on-device Kokoro Voice) and **Dictation** (⌃⌥S: talk, then the cleaned-up text is typed where your cursor is). Hotkeys and the Vocabulary live in Settings… in the Tray menu.
+<p align="center">Mark text in any app and hear it read aloud. Talk, and your words are typed where your cursor is.<br/>Both run on your Mac, with natural neural voices and no account.</p>
 
-- Vocabulary: [GLOSSARY.md](GLOSSARY.md)
-- Product spec: [docs/SPEC.md](docs/SPEC.md)
-- Architecture decisions: [docs/adr/](docs/adr/)
+<p align="center">
+  <a href="https://github.com/devlexnet/zpeak/releases/latest">Download for macOS</a> ·
+  <a href="https://devlexnet.github.io/zpeak/">Website</a> ·
+  <a href="docs/architecture.md">How it works</a>
+</p>
+
+![The Zpeak Console reading text aloud](site/images/console-read.png)
+
+## What it does
+
+- **Read Aloud**: mark text in any app and press <kbd>⌃⌥R</kbd>. Zpeak reads it with a bundled neural Voice. Press again to stop.
+- **Dictation**: tap <kbd>⌃⌥S</kbd>, talk, and tap again (or hold it while you talk). Zpeak types what you said where your cursor is, without the "um"s.
+- **The Console**: a small window in the style of 1980s broadcast gear, opened from the menu bar. Read or dictate into its text box, pick a Voice and a microphone, and reach History, Pronunciations, Settings and Help.
+
+Every Hotkey can be changed, and a side mouse button works too. Zpeak lives in the menu bar; it has no Dock icon unless the Console is open.
+
+## Private by design
+
+- Speech is turned into text, and text into speech, **on your Mac**. Nothing you read or say is sent anywhere.
+- Audio is never saved. Dictation History is **off** unless you turn it on, and you choose how long it keeps entries.
+- The only download is the speech model, once, from its public upstream release, checked against a pinned SHA-256.
 
 ## Install
 
-1. Download `Zpeak_<version>_aarch64.dmg` from [Releases](https://github.com/devlexnet/zpeak/releases) (Apple Silicon).
-2. Open it and drag **Zpeak** into **Applications**. Open it from Applications, not from the disk image.
-3. Zpeak isn't signed by Apple yet, so macOS blocks the first open. Open **System Settings → Privacy & Security**, scroll down to "Zpeak was blocked", and click **Open Anyway**.
-4. Setup opens and walks you through Accessibility, the microphone, the speech model download (about 490 MB) and a Hotkey check.
+Zpeak needs macOS 13 or later on Apple Silicon.
 
-After an update, macOS may forget Zpeak's Accessibility permission. Setup (in the menu bar menu) explains how to re-add it.
+1. Download `Zpeak_<version>_aarch64.dmg` from [Releases](https://github.com/devlexnet/zpeak/releases/latest).
+2. Open it and drag **Zpeak** into **Applications**, then open it from Applications.
+3. Zpeak isn't signed by Apple yet, so macOS blocks the first open. Go to **System Settings → Privacy & Security**, find "Zpeak was blocked" and click **Open Anyway**.
+4. Setup walks you through Accessibility, the microphone, the speech model (a download of about 490 MB) and a check of each Hotkey.
 
-## Stack
+After an update, macOS may forget the Accessibility permission. Help → Troubleshooting in the Console explains how to add Zpeak again.
 
-Tauri 2: a Rust core (`src-tauri/`) owns hotkeys, Selection capture and speech; a thin Vite + TypeScript web UI (`src/`) renders the windows. macOS first, then Windows and Linux.
+## Vocabulary and Pronunciations
 
-## Develop
+Two lists, for the two directions speech goes:
 
-Requires Rust (stable), Node 20+ and pnpm. On macOS, Xcode command line tools.
+| | **Vocabulary** | **Pronunciations** |
+|---|---|---|
+| Used by | Dictation (you speak, Zpeak types) | Read Aloud (Zpeak reads, you hear) |
+| Changes | how a word is **spelled** | how a word **sounds** |
+| Example | you say "zee peak", it types **Zpeak** | it reads "Zpeak", you hear **speak** |
+| Where | Console → Settings | Console → Pronunciations |
+
+A name you both dictate and listen to, such as your own, usually belongs in both.
+
+<table>
+  <tr>
+    <td><img src="site/images/console-history.png" alt="History: past Dictations with what Cleanup changed" /></td>
+    <td><img src="site/images/console-pronunciations.png" alt="Pronunciations: words and how Read Aloud says them" /></td>
+  </tr>
+</table>
+
+## Status
+
+Zpeak is early. Working now: Read Aloud, Dictation, the Console, History, Pronunciations and Setup, on macOS, in English. Planned: British and other languages, **Explain** and **Translate** for the Selection, and Windows and Linux. The plan is in [docs/SPEC.md](docs/SPEC.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    hk["Hotkey"] --> ra["Read Aloud"] --> sel["Selection<br/>(Accessibility)"]
+    ra --> pr["Pronunciations"] --> k["Kokoro Voice"] --> spk["Speakers"]
+    hk --> d["Dictation"] --> mic["Microphone"]
+    d --> p["Parakeet"] --> c["Cleanup + Vocabulary"] --> t["Typed at the cursor"]
+```
+
+A Rust core (Tauri 2) owns the Hotkeys, Selection capture and both models, which run through sherpa-onnx and ONNX Runtime. Thin TypeScript pages draw the windows. More diagrams are in [docs/architecture.md](docs/architecture.md); decisions are recorded in [docs/adr/](docs/adr/), and the project's terms in [GLOSSARY.md](GLOSSARY.md).
+
+## Build from source
+
+You need Rust (stable), Node 20+, pnpm and the Xcode command line tools.
 
 ```sh
 pnpm install
-scripts/fetch-models.sh   # Kokoro Voice (~330 MB) and Parakeet speech model (~640 MB); `voice` or `speech` for one
-pnpm tauri dev     # run with hot reload; logs go to the terminal
-pnpm tauri build --bundles dmg   # DMG in src-tauri/target/release/bundle/dmg (needs `fetch-models.sh voice`)
+scripts/fetch-models.sh                 # Kokoro Voice (~330 MB) and Parakeet (~640 MB); pass `voice` or `speech` for one
+pnpm tauri dev                          # run with hot reload; logs go to the terminal
+pnpm tauri build --bundles dmg          # DMG in src-tauri/target/release/bundle/dmg
+cd src-tauri && cargo test --lib        # unit tests
 ```
 
-Zpeak has no Dock icon and no window at launch: look for the waveform icon in the menu bar. macOS asks for Accessibility (to read the Selection and to type) and, on first Dictation, the microphone. Under `pnpm tauri dev` these permissions belong to your terminal app.
+Under `pnpm tauri dev`, macOS gives the Accessibility and microphone permissions to your terminal app. Timing lines such as `Read Aloud: first audio 320 ms after Hotkey` appear in the log, and `cargo run --release --example bench -- <wav>` times the models headless. Icons are drawn by `scripts/make-icons.py`.
 
-- **Read Aloud**: mark text in any app and press ⌃⌥R. Press again to stop.
-- **Dictation**: tap ⌃⌥S, talk, tap again; or hold ⌃⌥S while talking. Esc cancels.
-
-Timing lines such as `Read Aloud: first audio 320 ms after Hotkey` and `Dictation: typed 84 chars 410 ms after finishing` appear in the terminal. `cargo run --release --example bench -- <wav>` times the models headless.
-
-If a Hotkey logs nothing (run with debug logging: every press logs `Hotkey Pressed`), another app or macOS owns it; rebind it in Settings or in Setup's Hotkey check. Launchers such as Raycast and macOS's Keyboard Shortcuts (System Settings → Keyboard → Keyboard Shortcuts) are the usual owners.
-
-Icons are drawn by `scripts/make-icons.py`; regenerate the bundle set with `pnpm tauri icon src-tauri/icons/app-icon.png`.
-
-
-## Testing Setup from scratch
+To run Setup from scratch:
 
 ```sh
 tccutil reset Accessibility net.devlex.zpeak
 tccutil reset Microphone net.devlex.zpeak
 rm "$HOME/Library/Application Support/net.devlex.zpeak/settings.json"
-rm "$HOME/Library/Application Support/net.devlex.zpeak/models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"  # dev link, so Setup downloads
 ```
 
-## License
+## Contributing
 
-[MIT](LICENSE)
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+## Credits and license
+
+Zpeak is [MIT licensed](LICENSE). It stands on [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) for its Voice, [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC-BY-4.0) for Dictation, [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and [Tauri](https://tauri.app). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

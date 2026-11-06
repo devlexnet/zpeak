@@ -1,0 +1,54 @@
+# Type checks, formatting, lints and unit tests on every pull request and push to main.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # The build checks that the bundled Voice exists.
+      - name: Cache the bundled Voice
+        uses: actions/cache@v4
+        with:
+          path: src-tauri/models
+          key: models-${{ hashFiles('scripts/fetch-models.sh') }}
+
+      - run: scripts/fetch-models.sh voice
+
+      - run: pnpm install --frozen-lockfile
+
+      # Also writes dist/, which the Rust build embeds.
+      - run: pnpm build
+
+      - name: rustfmt
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: tests
+        working-directory: src-tauri
+        run: cargo test --lib

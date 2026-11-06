@@ -1,0 +1,23 @@
+# Third-party notices
+
+Zpeak is MIT licensed. It bundles or downloads the following, each under its own licence.
+
+## Models
+
+| Model | Use | Licence | How it reaches you |
+|---|---|---|---|
+| [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, in the [sherpa-onnx conversion](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) | Read Aloud Voices, with its American English lexicon | Apache License 2.0 | Bundled; the licence ships beside it in `Contents/Resources/models/kokoro-multi-lang-v1_0/LICENSE` |
+| [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, in the [sherpa-onnx int8 conversion](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) | Dictation | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Downloaded during Setup from the sherpa-onnx release |
+
+## Runtimes
+
+| Project | Licence |
+|---|---|
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Apache License 2.0 |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime), linked by sherpa-onnx | MIT |
+| [Tauri](https://tauri.app) and its plugins | MIT or Apache License 2.0 |
+| [SQLite](https://sqlite.org), bundled through rusqlite | Public domain |
+
+## Rust and JavaScript dependencies
+
+The Rust crates Zpeak links are under permissive licences: mostly MIT and/or Apache 2.0, and also BSD-2/3-Clause, ISC, Zlib, Unicode-3.0, CC0, 0BSD, bzip2-1.0.6, CDLA-Permissive-2.0 and MPL-2.0 (the last only for unmodified crates used by Tauri). None is GPL. The full list with licence texts is generated for each release (see [docs/RELEASING.md](docs/RELEASING.md)). The web pages use `@tauri-apps/api` (MIT or Apache 2.0).

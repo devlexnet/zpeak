@@ -44,6 +44,10 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && document.querySelector(".view:not([hidden])")) show("panel");
 });
 listen<View>("console-view", ({ payload }) => show(payload));
+document.addEventListener("click", (e) => {
+  const goto = (e.target as HTMLElement).closest<HTMLElement>("[data-goto]")?.dataset.goto;
+  if (goto) show(goto as View);
+});
 
 // ── Modes and transport ──────────────────────────────────────────────────
 
@@ -153,7 +157,9 @@ function sizeWave() {
   wave.width = wave.clientWidth * ratio;
   wave.height = wave.clientHeight * ratio;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  bars = new Array(Math.ceil(wave.clientWidth / BAR)).fill(0);
+  // Keep the newest bars across a resize.
+  const n = Math.ceil(wave.clientWidth / BAR);
+  bars = [...new Array(Math.max(0, n - bars.length)).fill(0), ...bars.slice(-n)];
   drawWave();
 }
 

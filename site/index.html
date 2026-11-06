@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Zpeak: read aloud and dictate on your Mac</title>
+    <meta name="description" content="Mark text in any app and hear it read aloud. Talk, and your words are typed where your cursor is. On-device neural voices and speech recognition for macOS. Free and open source." />
+    <meta property="og:title" content="Zpeak" />
+    <meta property="og:description" content="Read aloud and dictation for macOS, on your Mac. Free and open source." />
+    <meta property="og:image" content="https://devlexnet.github.io/zpeak/images/console-read.png" />
+    <link rel="icon" href="images/icon.png" />
+    <style>
+      :root {
+        --chassis: #1c1b19;
+        --chassis-2: #252421;
+        --metal-hi: #a29d93;
+        --metal-lo: #77736b;
+        --ink: #23221f;
+        --cap: #d9d4c8;
+        --cap-lo: #a9a397;
+        --glass: #0b120c;
+        --phosphor: #b4dc8c;
+        --phosphor-dim: #7c9a63;
+        --phosphor-faint: #1d2a19;
+        --rec: #e2382c;
+        --label: #e8e3d8;
+        --muted: #b3ada1;
+        --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      html { background: var(--chassis); }
+      body {
+        margin: 0;
+        background: var(--chassis);
+        color: var(--label);
+        font: 16px/1.6 var(--mono);
+      }
+      a { color: var(--phosphor); }
+      a:focus-visible, .cap:focus-visible { outline: 2px solid var(--phosphor); outline-offset: 3px; }
+      img { max-width: 100%; height: auto; display: block; }
+      .wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+
+      /* Top bar, as on the Console. */
+      .bar { border-bottom: 1px solid #000; background: linear-gradient(#262522, #1b1a18); }
+      .bar .wrap { display: flex; align-items: center; height: 52px; gap: 20px; }
+      .bar .mark { display: flex; align-items: center; gap: 10px; color: var(--label); text-decoration: none; letter-spacing: 0.2em; font-weight: 600; }
+      .bar .mark img { width: 28px; height: 28px; }
+      .bar nav { margin-left: auto; display: flex; gap: 18px; font-size: 14px; }
+      .bar nav a { color: var(--muted); text-decoration: none; }
+      .bar nav a:hover { color: var(--phosphor); }
+
+      /* Hero: the rack, with the Console as the screen. */
+      .hero { padding-top: 64px; padding-bottom: 40px; }
+      .hero h1 {
+        margin: 0 0 18px;
+        font-size: clamp(30px, 5vw, 52px);
+        line-height: 1.1;
+        letter-spacing: -0.01em;
+        max-width: 18ch;
+      }
+      .hero p { margin: 0 0 28px; max-width: 58ch; color: var(--muted); font-size: 17px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin-bottom: 44px; }
+      .cap {
+        display: inline-block;
+        padding: 13px 22px;
+        border-radius: 6px;
+        background: linear-gradient(#e4dfd4, var(--cap-lo));
+        color: var(--ink);
+        text-decoration: none;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        box-shadow: 0 0 0 2px #0d0d0c, 0 5px 0 2px #0d0d0c, inset 0 1px 0 #fff8;
+        transition: transform 60ms, box-shadow 60ms;
+      }
+      .cap:active { transform: translateY(4px); box-shadow: 0 0 0 2px #0d0d0c, 0 1px 0 2px #0d0d0c; }
+      .actions small { color: var(--muted); font-size: 13px; }
+      .rack {
+        padding: 14px;
+        border-radius: 10px;
+        background:
+          repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, rgba(0,0,0,.03) 1px 2px, transparent 2px 3px),
+          linear-gradient(175deg, var(--metal-hi), var(--metal-lo));
+        box-shadow: 0 30px 60px -20px #000, inset 0 1px 0 rgba(255,255,255,.3);
+      }
+      .rack img { border-radius: 4px; box-shadow: 0 0 0 2px #000; }
+
+      /* Sections read like labelled panels on the deck. */
+      section { padding: 56px 0; border-top: 1px solid #2c2b28; }
+      h2 { margin: 0 0 24px; font-size: 22px; letter-spacing: 0.02em; }
+      .grid { display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
+      .grid > * { min-width: 0; }
+      .feature h3 { margin: 14px 0 6px; font-size: 17px; color: var(--phosphor); }
+      .feature p { margin: 0; color: var(--muted); }
+      .feature img { border-radius: 6px; box-shadow: 0 0 0 2px #000, 0 0 0 6px #2a2926; }
+      kbd { border: 1px solid #555049; border-bottom-width: 2px; border-radius: 4px; padding: 0 6px; font: inherit; font-size: 14px; color: var(--label); }
+
+      .screen {
+        border-radius: 8px;
+        padding: 26px 28px;
+        background:
+          repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px),
+          radial-gradient(ellipse at 50% 35%, #142016, var(--glass) 78%);
+        box-shadow: inset 0 0 0 2px #000, 0 0 0 6px #1b1a18;
+        color: var(--phosphor);
+        text-shadow: 0 0 6px rgba(180, 220, 140, .35);
+      }
+      .screen ul { margin: 0; padding-left: 20px; }
+      .screen li + li { margin-top: 8px; }
+
+      table { width: 100%; border-collapse: collapse; }
+      th, td { text-align: left; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--phosphor-faint); vertical-align: top; }
+      th { color: var(--label); font-weight: 600; }
+      td:first-child { color: var(--phosphor-dim); white-space: nowrap; }
+      .note { margin: 16px 0 0; color: var(--phosphor-dim); }
+      .scroll { overflow-x: auto; }
+
+      ol.steps { margin: 0; padding-left: 22px; max-width: 70ch; }
+      ol.steps li + li { margin-top: 10px; }
+      ol.steps li::marker { color: var(--phosphor); }
+
+      footer { border-top: 1px solid #2c2b28; padding: 30px 0 46px; color: var(--muted); font-size: 14px; }
+      footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+      @media (max-width: 560px) { .bar nav a:not(:last-child) { display: none; } .hero { padding-top: 40px; } }
+      @media (prefers-reduced-motion: reduce) { .cap { transition: none; } }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="wrap">
+        <a class="mark" href="./"><img src="images/icon.png" alt="" />ZPEAK</a>
+        <nav aria-label="Site">
+          <a href="#features">Features</a>
+          <a href="#privacy">Privacy</a>
+          <a href="#install">Install</a>
+          <a href="https://github.com/devlexnet/zpeak">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div class="wrap hero">
+        <h1>Hear any text. Type by talking.</h1>
+        <p>Mark text in any app, a browser, a PDF, your mail, and press <kbd>⌃⌥R</kbd> to hear it in a natural voice. Press <kbd>⌃⌥S</kbd> and talk, and Zpeak types what you said where your cursor is. Both run on your Mac.</p>
+        <div class="actions">
+          <a class="cap" href="https://github.com/devlexnet/zpeak/releases/latest">Download for Mac</a>
+          <small>Free and open source · macOS 13+ on Apple Silicon</small>
+        </div>
+        <div class="rack">
+          <img src="images/console-read.png" width="1680" height="940" alt="The Zpeak Console: a brushed-metal panel with a green screen reading text aloud, a waveform, and play, stop, record and pause keys." />
+        </div>
+      </div>
+
+      <section id="features">
+        <div class="wrap">
+          <h2>What it does</h2>
+          <div class="grid">
+            <div class="feature">
+              <img src="images/console-dictate.png" width="1680" height="940" loading="lazy" alt="Dictation recording on the Console" />
+              <h3>Dictation</h3>
+              <p>Tap <kbd>⌃⌥S</kbd> and talk, or hold it. Zpeak types your words at the cursor, drops the "um"s and spells your own words your way.</p>
+            </div>
+            <div class="feature">
+              <img src="images/console-pronunciations.png" width="1680" height="940" loading="lazy" alt="Pronunciations: words and how Read Aloud says them" />
+              <h3>Pronunciations</h3>
+              <p>Read Aloud says names your way: "Zpeak" as "speak", "SQL" as "sequel". Press ▶ to hear an entry before you save it.</p>
+            </div>
+            <div class="feature">
+              <img src="images/console-history.png" width="1680" height="940" loading="lazy" alt="History of past Dictations with what was corrected" />
+              <h3>History, if you want it</h3>
+              <p>Off by default. Turn it on to search past Dictations, see what was corrected, copy them, or export them.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="privacy">
+        <div class="wrap">
+          <h2>Nothing leaves your Mac</h2>
+          <div class="screen">
+            <ul>
+              <li>Speech recognition and the Voices run on your Mac. No account, no cloud, no key.</li>
+              <li>Audio is never saved. What you read aloud is never saved.</li>
+              <li>The one download is the speech model, once, from its public source, checked against a fixed fingerprint.</li>
+              <li>The code is open: <a href="https://github.com/devlexnet/zpeak">read it on GitHub</a>.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="words">
+        <div class="wrap">
+          <h2>Your words, spelled and said your way</h2>
+          <div class="scroll">
+            <table>
+              <tr><th></th><th>Vocabulary</th><th>Pronunciations</th></tr>
+              <tr><td>For</td><td>Dictation: you speak, Zpeak types</td><td>Read Aloud: Zpeak reads, you hear</td></tr>
+              <tr><td>Changes</td><td>how a word is spelled</td><td>how a word sounds</td></tr>
+              <tr><td>Example</td><td>you say "zee peak", it types "Zpeak"</td><td>it reads "Zpeak", you hear "speak"</td></tr>
+            </table>
+          </div>
+          <p class="note">A name you both dictate and listen to, such as your own, usually belongs in both.</p>
+        </div>
+      </section>
+
+      <section id="install">
+        <div class="wrap">
+          <h2>Install</h2>
+          <ol class="steps">
+            <li>Download the <code>.dmg</code> from <a href="https://github.com/devlexnet/zpeak/releases/latest">the latest release</a>.</li>
+            <li>Open it and drag Zpeak into Applications, then open it from there.</li>
+            <li>Zpeak isn't signed by Apple yet, so macOS blocks the first open: go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>.</li>
+            <li>Setup asks for Accessibility and the microphone, downloads the speech model (about 490 MB), and checks your keys. Then look for the Z in your menu bar.</li>
+          </ol>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span>Zpeak is MIT licensed.</span>
+        <span>Voices: Kokoro (Apache 2.0). Dictation: NVIDIA Parakeet (CC BY 4.0).</span>
+        <a href="https://github.com/devlexnet/zpeak/blob/main/SECURITY.md">Security</a>
+        <a href="https://github.com/devlexnet/zpeak/issues">Report a problem</a>
+      </div>
+    </footer>
+  </body>
+</html>

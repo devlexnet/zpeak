@@ -121,12 +121,12 @@
           <section class="view" id="view-pronunciations" hidden>
             <header class="view-head">
               <h2>Pronunciations</h2>
-              <span class="sub">How Read Aloud should say a word or name</span>
+              <span class="sub">How Read Aloud <b>says</b> a word. Spelling for Dictation is the <button class="link" data-goto="settings">Vocabulary</button>.</span>
               <button class="close" aria-label="Back to the panel">×</button>
             </header>
             <form class="say-form" id="say-form">
-              <input id="say-word" placeholder="Word or phrase, e.g. Zpeak" autocomplete="off" spellcheck="false" required />
-              <input id="say-as" placeholder="Say it as, e.g. speak" autocomplete="off" spellcheck="false" required />
+              <input id="say-word" placeholder="Word, e.g. Zpeak" autocomplete="off" spellcheck="false" required />
+              <input id="say-as" placeholder="Sounds like" autocomplete="off" spellcheck="false" required />
               <label class="check" title="Only match this exact capitalisation"><input type="checkbox" id="say-case" /> Match case</label>
               <button type="button" id="say-try" aria-label="Hear it">▶</button>
               <button type="submit" id="say-save">Add</button>
@@ -178,7 +178,7 @@
               </div>
 
               <h3>Vocabulary</h3>
-              <p class="muted">Words and names Dictation must spell exactly as written.</p>
+              <p class="muted">How Dictation <b>spells</b> a word when it types: "github" becomes "GitHub", "z peak" becomes "Zpeak". How Read Aloud says a word is under <button class="link" data-goto="pronunciations">Pronunciations</button>.</p>
               <form id="vocab-form" class="add">
                 <input id="vocab-input" placeholder="Add a word, e.g. GitHub" autocomplete="off" spellcheck="false" />
                 <button type="submit">Add</button>
@@ -239,7 +239,7 @@
                   <h4>A Hotkey moves windows instead</h4>
                   <p>Window managers such as Rectangle use many ⌃⌥ keys. Zpeak's defaults avoid Rectangle's, but if a Hotkey still clashes, set a new one in Settings. A side mouse button works too.</p>
                   <h4>"Open Setup to download the speech model"</h4>
-                  <p>Dictation needs its speech model, about 460 MB, downloaded once in Setup. Choose Set Up Zpeak… in the menu bar.</p>
+                  <p>Dictation needs its speech model, a download of about 490 MB, fetched once in Setup. Choose Set Up Zpeak… in the menu bar.</p>
                 </article>
                 <article data-page="voices" hidden>
                   <h3>Voices and models</h3>
@@ -255,7 +255,16 @@
                     <li>Capitals don't matter unless you tick Match case, for words like "US" and "us".</li>
                     <li>Phrases of several words work. When two entries overlap, the longer one wins.</li>
                   </ul>
-                  <p>Pronunciations change only what you hear. They never change Dictation or typed text. Vocabulary is the list for Dictation's spelling.</p>
+                  <p>Pronunciations change only what you hear. They never change Dictation or typed text.</p>
+                  <h4>Pronunciations or Vocabulary?</h4>
+                  <table class="compare">
+                    <tr><th></th><th>Vocabulary</th><th>Pronunciations</th></tr>
+                    <tr><td>Used by</td><td>Dictation</td><td>Read Aloud</td></tr>
+                    <tr><td>Changes</td><td>what is typed (spelling)</td><td>what you hear (sound)</td></tr>
+                    <tr><td>Example</td><td>you say "zee peak", it types "Zpeak"</td><td>it reads "Zpeak", you hear "speak"</td></tr>
+                    <tr><td>Where</td><td>Settings</td><td>Pronunciations</td></tr>
+                  </table>
+                  <p>A name you both dictate and listen to, like your own, often belongs in both.</p>
                 </article>
                 <article data-page="privacy" hidden>
                   <h3>Privacy and data</h3>
