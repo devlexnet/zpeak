@@ -4,17 +4,14 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 
 ## Behaviour
 
-- **Trigger**: Actions run only from a Hotkey. Selecting text alone never does anything.
+- **Trigger**: Modes and Skills run only from a Hotkey or the Console. Selecting text alone never does anything.
 - **No Selection**: show a small "no text selected" hint and do nothing. Never fall back to the clipboard.
 - **Selection in Zpeak's own windows**: read by the window itself rather than through Accessibility, so Setup's practice text works.
 - **Selection in terminals**: Ghostty and iTerm2 offer no Selection through Accessibility. In Ghostty, Zpeak reads Ghostty's own selection pasteboard (its copy-on-select, separate from the clipboard), which keeps the last selection even after it is cleared. Terminal apps that draw their own selection, such as herdr or tmux in mouse mode, need Shift+drag for a native Ghostty selection.
-- **Default Hotkeys (macOS)**: Read Aloud ⌃⌥R, Explain ⌃⌥X, Translate ⌃⌥L, Pick ⌃⌥P, Dictation ⌃⌥S. All four Actions are enabled on first launch. The letters avoid the ⌃⌥ shortcuts of Rectangle, a common window manager, whose recommended set takes D, E, T, F, G, U, I, J, K, C, N, B, the arrows, Enter and ⌫ (decided 2026-11-06, after ⌃⌥D moved windows on the first test Mac). ⌃⌥Space was dropped because launchers and macOS's input-source switching commonly take it, and on the first test Mac it never reached Zpeak.
-- **Picker**: opens at the mouse cursor. Choose with number keys 1–9, arrow keys + Enter, or a click; Esc cancels. Pressing Pick again closes it; pressing another Action's Hotkey runs that Action straight away.
-- **Rebinding**: refuse clashes between Zpeak's own Actions; warn but allow when the clash is with the OS or another app. The recorder shows the keys as they are held. A Hotkey can also be a mouse button beyond the main two (middle or side buttons), with or without modifier keys; Zpeak swallows a bound button so it no longer does its usual job, such as Back in a browser. Holding a mouse button works for Dictation's hold-to-talk like holding keys.
+- **Default Hotkeys (macOS)**: Read Aloud ⌃⌥R, Read Aloud translated ⌃⌥L, summarized ⌃⌥M, explained ⌃⌥X, Pick ⌃⌥P, Dictation ⌃⌥S (decided 2026-11-07, see Skills). The letters avoid the ⌃⌥ shortcuts of Rectangle, a common window manager, whose recommended set takes D, E, T, F, G, U, I, J, K, C, N, B, the arrows, Enter and ⌫ (decided 2026-11-06, after ⌃⌥D moved windows on the first test Mac). ⌃⌥Space was dropped because launchers and macOS's input-source switching commonly take it, and on the first test Mac it never reached Zpeak.
+- **Picker**: opens at the mouse cursor. Choose with number keys 1–9, arrow keys + Enter, or a click; Esc cancels. Pressing Pick again closes it; pressing another Read Aloud Hotkey runs that straight away.
+- **Rebinding**: refuse clashes between Zpeak's own Hotkeys; warn but allow when the clash is with the OS or another app. The recorder shows the keys as they are held. A Hotkey can also be a mouse button beyond the main two (middle or side buttons), with or without modifier keys; Zpeak swallows a bound button so it no longer does its usual job, such as Back in a browser. Holding a mouse button works for Dictation's hold-to-talk like holding keys.
 - **Read Aloud playback**: pressing the Hotkey again stops playback; a new Selection replaces what is playing; speed and volume (0–150 %, Zpeak's own, not the system's) are settings. The Console's Pause and Stop act on whatever is playing, including a read started by the Hotkey in another app; the Hotkey itself has no pause. No mini player: the Console is a window the user opens, never one that appears by itself.
-- **Result Panel**: one-shot (no follow-up chat), streams the answer, closes on Esc or click-away, has Read Aloud and Copy buttons.
-- **Model Provider**: one shared provider and model for all Actions. Cloud = any OpenAI-compatible endpoint or Anthropic, with the user's own key stored in the OS keychain. Local = an existing Ollama install in v1; an embedded on-demand model download comes later.
-- **Without a Model Provider**: Explain and Translate stay in the Picker; using them opens settings with "Add a Model Provider to use this".
 - **Setup**: opens on first launch and can be reopened from the Tray. Its steps:
   1. Welcome. If Zpeak is not running from /Applications, it asks the user to move it there first, because permissions and launch at login attach to the app's location.
   2. Accessibility, granted in System Settings. Setup notices the grant itself, so there's no "I did it" button, and it explains how to re-add Zpeak when an update makes macOS forget it.
@@ -23,9 +20,9 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
   5. Try it: Zpeak reads a sample aloud, the user dictates into a test box, and each Hotkey is checked to see that it really reaches Zpeak. A Hotkey that doesn't arrive can be rebound right there.
   6. Done: launch at login is turned on.
 
-  Adding a Model Provider joins Setup once Model Providers exist. Read Aloud works without finishing Setup.
+  Read Aloud works without finishing Setup. Skills download their models when first turned on, not in Setup.
 - **Voices tab**: lists downloadable languages and Voices with a sample, a size, a license and a download button.
-- **Tray icon**: idle, speaking (click to stop) and working (waiting on the Model Provider). Launch at login is on by default.
+- **Tray icon**: idle, speaking (click to stop) and working (a Skill is thinking). Launch at login is on by default.
 - **Tray menu**: Open Console… · Settings… · Help… · Set Up Zpeak… · Quit Zpeak. Settings… and Help… open the Console on that view.
 - **Nothing about Selections or results is stored**, with or without History; History records Dictation only.
 
@@ -61,9 +58,32 @@ Decided 2026-11-06. Zpeak's one window, after the user's reference image of 1980
 - Opened from the Tray (Help…) as a Console view. Pages: Getting started; FAQ; Troubleshooting (Accessibility lost after an update, a closed laptop's mic, terminals and Shift+drag, Rectangle clashes); Voices and models; Pronunciations; Privacy and data, listing every real path Zpeak writes (settings, models, History, log) with Reveal in Finder; About, with the version.
 - Bundled and written by hand from this spec. It describes only what Zpeak really does; a change to a feature updates its Help page in the same commit, and a test checks that every path Help names is the one the code uses.
 
+## Skills
+
+Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 has no Model Provider.
+
+- **Per Mode**: Read Aloud has Translate, Summarize and Explain; Dictation has Translate and Command. Each Skill is turned on or off in Settings. A Skill's model downloads the first time it is turned on, with its size shown first and a pinned SHA-256, like the speech model; nothing new is bundled.
+- **Read Aloud Skills** are chosen by Hotkey (translated ⌃⌥L, summarized ⌃⌥M, explained ⌃⌥X), by Pick, or by the Console's "Read: As written / Translated / Summary / Explained" switch. All three speak their result with the matching Language Voice and show it on the Console screen while it is open.
+  - **Translate**: detects the Selection's language on the Mac (`whatlang`), translates into the Target Language, or the Fallback Language when it is already in the Target Language.
+  - **Summarize**: about three sentences, or about a fifth of a long Selection.
+  - **Explain**: briefly what the Selection is or means, in the Target Language.
+- **Instructions**: a Dictation whose first word is the Wake Word is carried out instead of typed. "Zpeak", "Z peak" and "Zee peak" match; "speak" does not, so "Speak to Anna…" still types. The check runs on the raw transcript before Cleanup, works from the Console's Record key too, and the Wake Word can be changed in Settings. Without the Wake Word, Dictation types as always.
+- **Decision Model**: reads the Instruction and chooses the Skill, then the operation, then its target from a list (installed apps, Shortcuts, languages). At confidence 0.9 or above Zpeak acts; between 0.6 and 0.9 the Picker shows the top three; below 0.6 the Listening Indicator shows "Didn't understand: …" and nothing is typed or run. The thresholds are tuned after the spike ([ADR 0006](adr/0006-laya-decision-model.md)).
+- **Command** operations, all run straight away with no confirmation. Nothing deletes, sends or types.
+  - **Open**: an app, a file or folder (found with Spotlight), a website, or a web search in the default browser.
+  - **Run**: one of the user's Shortcuts, read with `shortcuts list` at launch and when Settings opens; Settings can hide some.
+  - **System**: volume up, down and mute, dark mode on and off, lock screen, sleep display. Do Not Disturb has no public API and goes through a Shortcut.
+  - **Apps**, each asking for macOS Automation once: Music and Spotify (play, pause, next), Safari and Chrome (new tab, open a URL), Finder (new window, show a file), Mail (new message, left open for the user). More apps are added one at a time.
+  - **Several matches** ("Zpeak open notes"): an exact app name wins, then the user's Shortcuts, then recently opened files; a close call shows the Picker.
+- **Dictation Translate**: once ("Zpeak translate to Spanish: see you on Friday" types "nos vemos el viernes"), or always, with the Console and Settings switch "Type in: Spanish". Only the translation is typed; History, when on, keeps both the spoken and the typed text.
+- **Feedback**: the Listening Indicator shows what it heard, then what it is doing ("Opening Safari…"). A miss says what to try ("No app or file called 'Figmo'. Try 'open Figma'."). No spoken replies.
+- **Privacy**: Instructions are never logged or kept in History; the log records only timings and which kind of operation ran.
+- **Models**: the Decision Model is Laya, run from Rust through ONNX Runtime and trained on Zpeak's own examples, if the spike confirms it ([ADR 0006](adr/0006-laya-decision-model.md)). Translate uses Mozilla's Firefox translation models (Bergamot), one small model per language pair. Summarize and Explain use a small local language model (Qwen2.5 1.5B Instruct, Apache 2.0, through llama.cpp, MIT). Each is checked for licence, quality and speed before it is adopted.
+- **Languages**: English with Spanish, French, Italian and Portuguese, the languages both Parakeet and Kokoro cover. Norwegian Dictation needs Whisper (MIT, about 1.5 GB) and comes next; Norwegian Read Aloud waits for a Voice with a licence Zpeak can ship (Piper relies on GPL espeak-ng).
+
 ## Dictation
 
-- **Hotkey**: ⌃⌥S by default, rebindable in the same Settings and under the same clash rules as the Action Hotkeys. Tap to start and tap again to finish; or hold while talking and release to finish. Esc cancels and types nothing.
+- **Hotkey**: ⌃⌥S by default, rebindable in the same Settings and under the same clash rules as the other Hotkeys. Tap to start and tap again to finish; or hold while talking and release to finish. Esc cancels and types nothing.
 - **Microphone**: Automatic by default, or one the user picks in Settings or in Setup's microphone step. Automatic uses the system's default input, except that a closed laptop's built-in mic records only silence, so with the lid shut it takes a headset (USB or Bluetooth) instead. A chosen microphone that is unplugged falls back to Automatic.
 - **Listening Indicator**: a small pill at the bottom centre of the screen whose bars follow the voice level. It appears within 50 ms of the Hotkey and never takes focus, so the Insertion Point stays in the user's app.
 - **Typing the result**: Zpeak pastes the finished text at the Insertion Point and then puts the user's clipboard back as it was. Besides the Copy button in History, which the user presses, this is the only time Zpeak touches the clipboard; Selection capture still never uses it.
@@ -84,7 +104,15 @@ Decided 2026-11-06. Zpeak's one window, after the user's reference image of 1980
 - [x] Scaffold the Tauri 2 project (Rust core + thin web UI) with a Tray icon and a global Hotkey.
 - [ ] First vertical slice: Read Aloud (Hotkey → Selection capture → bundled Kokoro Voice → audio) meeting the ADR 0003 budget. The user confirmed it works from the installed DMG (2026-11-06) in ordinary apps and Setup's practice text. Open: the budget (see the decision below; the installed app logged 653–1099 ms on cold presses) and a check of the latest build in Ghostty (its selection pasteboard; iTerm2 still offers nothing).
 - [ ] Decide: in terminals that draw their own selection (herdr, tmux mouse mode), read the general clipboard when it changed in the last few seconds, or keep "never the clipboard" and ask for Shift+drag. Recommended: keep the rule. Awaiting the user.
-- [ ] Picker, Result Panel, Explain, Translate, Model Provider settings.
+- [ ] Skills (see Skills above), one slice per branch, each awaiting the user's sign-off:
+  1. Laya spike: Rust and ONNX, trained on generated Instructions, accuracy and speed measured on the user's Mac; record in ADR 0006, then stop and report.
+  2. Command: Open and Run, the Wake Word, the Picker for close calls, Indicator feedback.
+  3. Command: System and Apps (Automation).
+  4. Translate in both Modes (Bergamot).
+  5. Summarize and Explain (small language model).
+  6. Console: the Read switch, "Type in", Skills in Settings, Help pages.
+- [ ] Later: Model Provider (Cloud key or Ollama) for users who want a bigger model, and the Result Panel for answers shown as text.
+- [ ] Later: Norwegian Dictation through Whisper; Norwegian Read Aloud once a Voice with a shippable licence exists; the user's own Commands ("standup" opens a link).
 - [ ] Voices tab with downloads from upstream hosts.
 - [x] Dictation slice: Hotkey → Listening Indicator → speech model → Cleanup → typed at the Insertion Point, meeting its budget. The user confirmed typing from the installed DMG (2026-11-06); typed 153–307 ms after finishing. The microphone choice (Automatic skips a closed laptop's built-in mic) came out of this check.
 - [ ] Dictation: Model Provider Cleanup pass (false starts, phrasing, Vocabulary in context), once Model Providers exist.
