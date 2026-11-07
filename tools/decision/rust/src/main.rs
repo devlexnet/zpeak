@@ -1,8 +1,11 @@
 //! Slice 1 spike (ADR 0006): runs the Decision Model over a labelled set of Instructions and
 //! reports accuracy at the confidence thresholds and per-decision timing.
 //!
-//! ORT_LIB_LOCATION=target/sherpa-onnx-prebuilt/sherpa-onnx-v2.0.1-osx-arm64-static-lib/lib \
-//!   cargo run --release --features decision-spike --example decide -- <onnx model dir> <schema.json> <set.jsonl>...
+//! It first speaks one sentence through Zpeak's Kokoro Voice, so both ONNX Runtime users run in one
+//! process, as they would in the app.
+//!
+//! ORT_LIB_LOCATION=<zpeak>/src-tauri/target/sherpa-onnx-prebuilt/sherpa-onnx-v2.0.1-osx-arm64-static-lib/lib \
+//!   cargo run --release -- <onnx model dir> <schema.json> <set.jsonl>...
 //! ORT_LIB_LOCATION links `ort` to the ONNX Runtime sherpa-onnx already ships, so there is one copy.
 //! With FLAT=1 it asks one question over every operation instead of group, then operation.
 use std::time::Instant;
@@ -33,6 +36,19 @@ fn ask(engine: &LayaEngine, text: &str, questions: &QuestionSet) -> (String, f64
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let models = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../src-tauri/models");
+    let voice = zpeak_lib::voice::Voice::load(&models).expect("load Kokoro");
+    let samples = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = samples.clone();
+    voice.speak("Zpeak open Safari.", 3, 1.0, move |s| {
+        count.fetch_add(s.len(), std::sync::atomic::Ordering::Relaxed);
+        true
+    });
+    println!(
+        "Kokoro made {} samples in the same process",
+        samples.load(std::sync::atomic::Ordering::Relaxed)
+    );
+
     let started = Instant::now();
     let options = laya::LayaOptions {
         model_directory: Some(args[0].clone().into()),
@@ -43,10 +59,16 @@ fn main() {
     println!("loaded in {} ms", started.elapsed().as_millis());
 
     let schema: Value = serde_json::from_str(&std::fs::read_to_string(&args[1]).unwrap()).unwrap();
-    let groups = choice("Which kind of instruction is this for the computer?", &schema["groups"]);
+    let groups = choice(
+        "Which kind of instruction is this for the computer?",
+        &schema["groups"],
+    );
     let operations = &schema["operations"];
     let flat = std::env::var("FLAT").is_ok();
-    let all = choice("What does the user want the computer to do?", &schema["flat"]);
+    let all = choice(
+        "What does the user want the computer to do?",
+        &schema["flat"],
+    );
 
     // The first call pays for ONNX Runtime's lazy setup; time it on its own.
     let warm = Instant::now();
@@ -69,7 +91,11 @@ fn main() {
             let (group, mut conf) = ask(&engine, text, &groups);
             let mut right = group == row["group"].as_str().unwrap();
             if let Some(ops) = operations.get(&group).filter(|_| right) {
-                let (op, c) = ask(&engine, text, &choice("Which operation does the user want?", ops));
+                let (op, c) = ask(
+                    &engine,
+                    text,
+                    &choice("Which operation does the user want?", ops),
+                );
                 right = op == row["operation"].as_str().unwrap();
                 conf = conf.min(c);
             }

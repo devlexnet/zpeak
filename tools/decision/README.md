@@ -14,6 +14,6 @@ python evaluate.py ./tuned-ml       # Python accuracy and timing
 python export_onnx.py ./tuned-ml --out onnx/ml   # laya-rust/tools/export_onnx.py from the Laya repo
 ```
 
-Then time it from Rust with `examples/decide.rs` (see its header). The test set uses phrasings that never appear in training, and `hand.jsonl` is written by hand, so the scores measure how well the model handles new wording.
+Then time it from Rust with the crate in `rust/` (see the header of `rust/src/main.rs`). It lives outside Zpeak's crate so ordinary builds never fetch laya-onnx. The test set uses phrasings that never appear in training, and `hand.jsonl` is written by hand, so the scores measure how well the model handles new wording.
 
 `gen.hint` adds what Zpeak knows at runtime: which names in the Instruction are installed apps or the user's Shortcuts.
