@@ -9,7 +9,11 @@ use tauri::{plugin::TauriPlugin, AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::settings::{Store, Target};
-use crate::{dictation, mouse, read_aloud};
+use crate::{dictation, instruction, mouse, read_aloud};
+
+/// Keys without modifiers that Zpeak takes only while it needs them: Esc while dictating,
+/// and Return, Esc and 1–3 while an Instruction asks first.
+const GRABBED: [Code; 5] = [Code::Escape, Code::Enter, Code::Digit1, Code::Digit2, Code::Digit3];
 
 /// Set while Setup checks that each Hotkey reaches Zpeak.
 pub static TESTING: AtomicBool = AtomicBool::new(false);
@@ -22,8 +26,8 @@ pub fn plugin() -> TauriPlugin<Wry> {
     tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, shortcut, event| {
             log::debug!("Hotkey {:?}: {}", event.state(), shortcut.into_string());
-            if shortcut.key == Code::Escape && shortcut.mods.is_empty() {
-                if event.state() == ShortcutState::Pressed {
+            if shortcut.mods.is_empty() && GRABBED.contains(&shortcut.key) {
+                if event.state() == ShortcutState::Pressed && !instruction::key(app, shortcut.key) {
                     dictation::cancel(app);
                 }
                 return;
@@ -128,17 +132,22 @@ fn same(a: &str, b: &str) -> bool {
 
 /// Escape cancels Dictation, but only while dictating so other apps keep it.
 pub fn grab_escape(app: &AppHandle, on: bool) {
+    grab_keys(app, &[Code::Escape], on);
+}
+
+/// Takes `keys` (without modifiers) from other apps, or gives them back.
+pub fn grab_keys(app: &AppHandle, keys: &[Code], on: bool) {
     // Off the Hotkey handler's thread: registering from inside it can deadlock.
     let app = app.clone();
+    let keys: Vec<Shortcut> = keys.iter().map(|k| Shortcut::new(None, *k)).collect();
     std::thread::spawn(move || {
-        let esc = Shortcut::new(None, Code::Escape);
         let result = if on {
-            app.global_shortcut().register(esc)
+            app.global_shortcut().register_multiple(keys)
         } else {
-            app.global_shortcut().unregister(esc)
+            app.global_shortcut().unregister_multiple(keys)
         };
         if let Err(err) = result {
-            log::warn!("Escape grab {on}: {err}");
+            log::warn!("Key grab {on}: {err}");
         }
     });
 }

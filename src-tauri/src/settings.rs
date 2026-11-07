@@ -34,6 +34,8 @@ pub struct Settings {
     pub set_up: bool,
     /// The chosen microphone's name; None picks one automatically.
     pub microphone: Option<String>,
+    /// A Dictation starting with this word is an Instruction.
+    pub wake_word: String,
 }
 
 impl Default for Settings {
@@ -52,6 +54,7 @@ impl Default for Settings {
             retention: Retention::default(),
             set_up: false,
             microphone: None,
+            wake_word: "Zpeak".into(),
         }
     }
 }

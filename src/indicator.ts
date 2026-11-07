@@ -1,7 +1,11 @@
 // Listening Indicator: bars follow the voice level from the Rust core.
 import { listen } from "@tauri-apps/api/event";
 
-type Show = { state: "listening" } | { state: "working" } | { state: "hint"; text: string };
+type Show =
+  | { state: "listening" }
+  | { state: "working" }
+  | { state: "hint"; text: string }
+  | { state: "ask"; options: string[] };
 
 const BARS = 9;
 // Centre bars move most, like a voice envelope.
@@ -9,6 +13,7 @@ const SHAPE = Array.from({ length: BARS }, (_, i) => 0.45 + 0.55 * Math.sin(((i 
 
 const pill = document.getElementById("pill")!;
 const hint = document.getElementById("hint")!;
+const ask = document.getElementById("ask")!;
 const barsEl = pill.querySelector(".bars")!;
 const bars = SHAPE.map((_, i) => {
   const bar = document.createElement("span");
@@ -24,9 +29,40 @@ const heights = new Array(BARS).fill(0.18);
 listen<Show>("indicator", ({ payload }) => {
   pill.dataset.state = payload.state;
   hint.textContent = payload.state === "hint" ? payload.text : "";
+  ask.replaceChildren(...(payload.state === "ask" ? question(payload.options) : []));
   if (payload.state !== "listening") target = 0;
   for (const bar of bars) bar.style.transform = "";
 });
+
+/// One choice reads "Open Safari?" with Return and Esc; several are numbered 1–3.
+function question(options: string[]): HTMLElement[] {
+  const keyed = (key: string, label: string) => {
+    const span = document.createElement("span");
+    const cap = document.createElement("kbd");
+    cap.textContent = key;
+    span.append(cap, label);
+    return span;
+  };
+  const row = (...parts: HTMLElement[]) => {
+    const li = document.createElement("li");
+    li.append(...parts);
+    return li;
+  };
+  if (options.length === 1) {
+    const title = document.createElement("li");
+    title.className = "title";
+    title.textContent = `${options[0]}?`;
+    const keys = document.createElement("li");
+    keys.className = "keys";
+    keys.append(keyed("return", "Do it"), keyed("esc", "Cancel"));
+    return [title, keys];
+  }
+  const rows = options.map((option, i) => row(keyed(String(i + 1), option)));
+  const cancel = document.createElement("li");
+  cancel.className = "keys";
+  cancel.append(keyed("esc", "Cancel"));
+  return [...rows, cancel];
+}
 
 listen<number>("indicator-level", ({ payload }) => {
   // Speech RMS sits around 0.01–0.2; map it onto a perceptual 0–1 range.

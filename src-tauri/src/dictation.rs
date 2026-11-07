@@ -1,4 +1,5 @@
-//! Dictation: Hotkey → microphone → Parakeet → Cleanup → typed at the Insertion Point.
+//! Dictation: Hotkey → microphone → Parakeet → Cleanup → typed at the Insertion Point, or an
+//! Instruction carried out when it starts with the Wake Word.
 //!
 //! Tap the Hotkey to start and again to finish, or hold it while talking.
 //! Long dictations are decoded at pauses while the user is still talking, so
@@ -16,7 +17,7 @@ use crate::console::{self, Status};
 use crate::mic::{Mic, Recording};
 use crate::recognizer::{Recognizer, PARAKEET_DIR};
 use crate::settings::Store;
-use crate::{cleanup, history, hotkey, indicator, models, paste, selection, setup};
+use crate::{cleanup, history, hotkey, indicator, instruction, models, paste, selection, setup};
 
 /// Held longer than this, the Hotkey works push-to-talk: release finishes.
 const HOLD: Duration = Duration::from_millis(350);
@@ -165,6 +166,14 @@ fn finish(app: &AppHandle, state: &mut State) {
     std::thread::spawn(move || {
         let speech_ms = (recording.len() as u64 * 1000 / u64::from(recording.rate().max(1))) as i64;
         let result = transcribe_rest(&app, &recording, &early, &stop_early, early_thread);
+        // The Wake Word is checked on the raw transcript, before Cleanup. Instructions are
+        // carried out, never typed or kept in History.
+        if let Some(instruction) = result.as_deref().ok().and_then(|text| instruction::wake(&app, text)) {
+            instruction::carry_out(&app, &instruction);
+            *app.state::<Dictation>().state.lock().unwrap() = State::Idle;
+            console::status(&app, Status::Ready);
+            return;
+        }
         let typed = result.and_then(|text| {
             if text.is_empty() {
                 return Err("Didn't catch that".into());

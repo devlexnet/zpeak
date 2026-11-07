@@ -30,6 +30,10 @@ sha2 = "0.10"
 libc = "0.2"
 rusqlite = { version = "0.37", features = ["bundled"] }
 tauri-plugin-autostart = "2"
+# The Decision Model (ADR 0006). Pinned to the commit the spike measured; it links the ONNX
+# Runtime vendored for sherpa-onnx (.cargo/config.toml). ort rc.13 targets that runtime's API 27.
+laya-onnx = { git = "https://github.com/NandhaKishorM/laya", rev = "4444f2f56acdd31a633d594e9f3227f853241d9e", default-features = false }
+ort = "=2.0.0-rc.13"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"

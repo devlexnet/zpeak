@@ -1,11 +1,14 @@
 mod cache;
 pub mod cleanup;
+mod command;
 mod console;
+pub mod decision;
 mod dictation;
 pub mod download;
 mod history;
 mod hotkey;
 mod indicator;
+mod instruction;
 pub mod mic;
 mod models;
 mod mouse;
@@ -53,6 +56,7 @@ pub fn run() {
         .plugin(hotkey::plugin())
         .manage(hotkey::Bindings::default())
         .manage(dictation::Dictation::default())
+        .manage(instruction::Instructions::default())
         .manage(setup::Setup::default())
         .manage(history::Db::default())
         .invoke_handler(tauri::generate_handler![
@@ -126,6 +130,9 @@ pub fn run() {
             }
 
             let handle = app.handle().clone();
+            std::thread::spawn(move || handle.state::<instruction::Instructions>().catalog.refresh_shortcuts());
+
+            let handle = app.handle().clone();
             std::thread::spawn(move || loop {
                 history::prune(&handle);
                 std::thread::sleep(PRUNE_EVERY);
@@ -141,6 +148,10 @@ pub fn run() {
                 handle
                     .state::<dictation::Dictation>()
                     .recognizer
+                    .unload_if_idle(UNLOAD_AFTER);
+                handle
+                    .state::<instruction::Instructions>()
+                    .model
                     .unload_if_idle(UNLOAD_AFTER);
             });
             Ok(())

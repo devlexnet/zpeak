@@ -4,6 +4,8 @@
   --bar: #f4f4f6;
   --bar-working: #8fc8ff;
   --hint: #f4f4f6;
+  --key-bg: rgba(255, 255, 255, 0.1);
+  --key-label: rgba(244, 244, 246, 0.7);
   font-family: -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
@@ -17,10 +19,13 @@ body {
   cursor: default;
 }
 
+/* The panel is taller than the pill so a question fits; the pill keeps its place at the bottom. */
 body {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
+  padding-bottom: 8px;
+  box-sizing: border-box;
 }
 
 .pill {
@@ -44,7 +49,8 @@ body {
 
 .pill[data-state="listening"],
 .pill[data-state="working"],
-.pill[data-state="hint"] {
+.pill[data-state="hint"],
+.pill[data-state="ask"] {
   opacity: 1;
   transform: none;
 }
@@ -86,3 +92,51 @@ body {
 
 .pill[data-state="hint"] .bars { display: none; }
 .pill[data-state="hint"] .hint { display: block; }
+
+.ask {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--hint);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Asking, the pill grows into a rounded panel; the same dark glass, no white box. */
+.pill[data-state="ask"] {
+  height: auto;
+  padding: 12px 16px;
+  border-radius: 16px;
+  max-width: 440px;
+}
+.pill[data-state="ask"] .bars { display: none; }
+.pill[data-state="ask"] .ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ask li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ask .title { font-size: 14px; font-weight: 600; }
+.ask .keys { gap: 14px; color: var(--key-label); font-weight: 400; }
+.ask .keys > * { flex: none; }
+
+.ask kbd {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--pill-border);
+  background: var(--key-bg);
+  font: 500 11px -apple-system, BlinkMacSystemFont, sans-serif;
+  text-align: center;
+  color: var(--hint);
+  margin-right: 6px;
+}
