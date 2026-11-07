@@ -1,0 +1,5 @@
+# One ONNX Runtime for the whole app: sherpa-onnx (Voice, speech) and ort (the Decision Model,
+# ADR 0006) both link the static libraries fetched by scripts/fetch-runtime.sh.
+[env]
+SHERPA_ONNX_LIB_DIR = { value = "vendor/sherpa-onnx-v2.0.1-osx-arm64-static-lib/lib", relative = true }
+ORT_LIB_LOCATION = { value = "vendor/sherpa-onnx-v2.0.1-osx-arm64-static-lib/lib", relative = true }

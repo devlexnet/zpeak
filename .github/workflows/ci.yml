@@ -35,6 +35,7 @@ jobs:
           key: models-${{ hashFiles('scripts/fetch-models.sh') }}
 
       - run: scripts/fetch-models.sh voice
+      - run: scripts/fetch-runtime.sh
 
       - run: pnpm install --frozen-lockfile
 

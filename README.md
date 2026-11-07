@@ -79,6 +79,7 @@ You need Rust (stable), Node 20+, pnpm and the Xcode command line tools.
 
 ```sh
 pnpm install
+scripts/fetch-runtime.sh                # sherpa-onnx and ONNX Runtime libraries (~20 MB)
 scripts/fetch-models.sh                 # Kokoro Voice (~330 MB) and Parakeet (~640 MB); pass `voice` or `speech` for one
 pnpm tauri dev                          # run with hot reload; logs go to the terminal
 pnpm tauri build --bundles dmg          # DMG in src-tauri/target/release/bundle/dmg
