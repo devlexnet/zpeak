@@ -1,6 +1,7 @@
 //! Instructions: a Dictation whose first word is the Wake Word is carried out instead of typed.
 //!
-//! The Decision Model picks the operation, rules find its target, and until the model passes
+//! The Decision Model picks the operation (Open, Run, System and Apps; Translate comes later),
+//! rules find its target, and until the model passes
 //! its held-out test (ADR 0006) every Command asks first: the Listening Indicator shows what
 //! will happen and waits for Return (or 1–3 when it offers a choice); Esc cancels.
 //! Instructions are never logged or kept in History; the log records timings and kinds only.
@@ -14,9 +15,10 @@ use tauri_plugin_global_shortcut::Code;
 
 use crate::cache::Cached;
 use crate::command::{self, Action, Catalog};
+use crate::control::{self, Control, Playback};
 use crate::decision::{self, DecisionModel, Guess, DECISION_DIR};
 use crate::settings::Store;
-use crate::{hotkey, indicator, models};
+use crate::{hotkey, indicator, models, selection};
 
 /// At or above this confidence the best guess is offered on its own.
 const ACT: f64 = 0.9;
@@ -203,9 +205,40 @@ fn resolve(operation: &str, instruction: &str, apps: &[command::App], shortcuts:
             .into_iter()
             .map(Action::RunShortcut)
             .collect(),
-        // System, media, browser, Finder, Mail and Translate come in later slices.
+        "volume_up" => control(Control::VolumeUp),
+        "volume_down" => control(Control::VolumeDown),
+        "mute" => control(Control::Mute),
+        "dark_mode_on" | "dark_mode_off" => control(Control::DarkMode(control::dark_wanted(instruction))),
+        "lock_screen" => control(Control::LockScreen),
+        "sleep_display" => control(Control::SleepDisplay),
+        "media_play" | "media_pause" | "media_next" => {
+            let playback = match operation {
+                "media_play" => Playback::Play,
+                "media_pause" => Playback::Pause,
+                _ => Playback::Next,
+            };
+            control::players(control::running)
+                .into_iter()
+                .map(|p| Action::Control(Control::Media(p, playback)))
+                .collect()
+        }
+        "new_tab" => {
+            let front = selection::frontmost().map(|(_, name, _)| name);
+            control(Control::NewTab(control::browser(front.as_deref(), control::running)))
+        }
+        "finder_new_window" => control(Control::FinderWindow),
+        "finder_show_file" => command::find_files(instruction)
+            .into_iter()
+            .map(|p| Action::Control(Control::ShowInFinder(p)))
+            .collect(),
+        "mail_new" => control(Control::NewMail),
+        // Translate comes in slice 4.
         _ => Vec::new(),
     }
+}
+
+fn control(c: Control) -> Vec<Action> {
+    vec![Action::Control(c)]
 }
 
 /// What to say when nothing matched, and what to try instead.
@@ -215,6 +248,7 @@ fn miss(top: &Guess, instruction: &str) -> String {
         "open_app" => format!("No app called “{words}”"),
         "open_file" => format!("No file or folder called “{words}”"),
         "run_shortcut" => format!("No Shortcut called “{words}”"),
+        "finder_show_file" => format!("No file or folder called “{words}”"),
         "open_website" | "web_search" => format!("Didn't understand: “{instruction}”"),
         _ => "Zpeak can't do that yet".into(),
     }
@@ -267,16 +301,18 @@ fn answer(app: &AppHandle, pick: Option<usize>) {
         log::info!("Instruction: cancelled");
         return;
     };
-    match action.run() {
+    // Off the Hotkey thread: an app's first Automation prompt waits for the user.
+    let app = app.clone();
+    std::thread::spawn(move || match action.run() {
         Ok(()) => {
             log::info!("Instruction: ran {}", action.kind());
-            indicator::private_hint(app, &action.doing());
+            indicator::private_hint(&app, &action.doing());
         }
         Err(err) => {
             log::warn!("Instruction: {} failed", action.kind());
-            indicator::private_hint(app, &err);
+            indicator::private_hint(&app, &err);
         }
-    }
+    });
 }
 
 #[cfg(test)]

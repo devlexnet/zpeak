@@ -8,6 +8,7 @@ use std::process::Command as Process;
 use std::sync::RwLock;
 use std::time::SystemTime;
 
+use crate::control::Control;
 use crate::decision::find_word;
 
 /// Where apps live. Folders inside them (such as Utilities) are searched one level down.
@@ -106,6 +107,8 @@ pub enum Action {
     OpenUrl(String),
     Search(String),
     RunShortcut(String),
+    /// System and app Commands (`control.rs`).
+    Control(Control),
 }
 
 impl Action {
@@ -120,6 +123,7 @@ impl Action {
             Action::OpenUrl(url) => format!("Open {}", url.trim_start_matches("https://")),
             Action::Search(query) => format!("Search the web for “{query}”"),
             Action::RunShortcut(name) => format!("Run the {name} Shortcut"),
+            Action::Control(c) => c.describe(),
         }
     }
 
@@ -131,6 +135,7 @@ impl Action {
             Action::OpenUrl(url) => format!("Opening {}…", url.trim_start_matches("https://")),
             Action::Search(query) => format!("Searching for “{query}”…"),
             Action::RunShortcut(name) => format!("Running {}…", name),
+            Action::Control(c) => c.doing(),
         }
     }
 
@@ -142,6 +147,7 @@ impl Action {
             Action::OpenUrl(_) => "open website",
             Action::Search(_) => "web search",
             Action::RunShortcut(_) => "run Shortcut",
+            Action::Control(c) => c.kind(),
         }
     }
 
@@ -159,6 +165,7 @@ impl Action {
                 p.arg("run").arg(name);
                 p
             }
+            Action::Control(c) => return c.run(),
         };
         // Shortcuts can take a while; only a failure to start is reported.
         process

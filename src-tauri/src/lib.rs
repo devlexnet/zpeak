@@ -2,6 +2,7 @@ mod cache;
 pub mod cleanup;
 pub mod command;
 mod console;
+pub mod control;
 pub mod decision;
 mod dictation;
 pub mod download;

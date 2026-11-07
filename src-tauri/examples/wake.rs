@@ -30,7 +30,10 @@ fn main() {
                 true
             });
             let heard = recognizer.transcribe(&samples.lock().unwrap(), voice.sample_rate());
-            println!("{speaker:>2} {said:<30} → {heard:<32} → {:?}", strip_wake(&heard, "Zpeak"));
+            println!(
+                "{speaker:>2} {said:<30} → {heard:<32} → {:?}",
+                strip_wake(&heard, "Zpeak")
+            );
         }
     }
 }

@@ -4,6 +4,8 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Zpeak listens only while you hold or tap the Dictation Hotkey, and turns what you say into text on your Mac.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Zpeak carries out your Instructions, such as pausing Music or opening a new Safari tab, only after you confirm them.</string>
   <key>LSUIElement</key>
   <true/>
 </dict>

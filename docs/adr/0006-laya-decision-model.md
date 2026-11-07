@@ -66,6 +66,8 @@ Round 4 is confident on almost everything and right less often. The cause is not
 
 Round 5 tested that: round 2's rows plus the generated set, without the template negatives. On the regression sets it is still worse than round 2 (right when confident 91.1% on test and 93.6% on hand, against 96.5% and 97.8%; 6 false actions in 50 on the real-app set, against 1), so the generated data itself hurts, and the held-out set was not read for it. Next, if the target is to be met: hand-checked labels rather than generated ones, and Instructions from real use once users opt in.
 
+Slice 3's end-to-end check used Instructions copied from the held-out set, and its one rule (dark mode's on or off comes from the words) was prompted by one of them; the model's held-out figures stand, but a future end-to-end check needs Instructions the rules have not seen.
+
 Round 2 is published as the `decision-model-v1` release of Zpeak's repository (`zpeak-decision-v1.tar.bz2`, 290 MB, Apache 2.0 with a NOTICE naming Laya and ModernBERT-base), pinned by SHA-256 in `download.rs`. Other hosts can come later.
 
 ## Considered Options

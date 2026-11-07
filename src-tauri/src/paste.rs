@@ -98,11 +98,15 @@ fn restore(board: &NSPasteboard, saved: Items) {
 }
 
 fn press_paste() -> Result<(), String> {
+    press(KEY_V, CGEventFlags::CGEventFlagCommand)
+}
+
+/// Presses and releases one key with modifiers, as if typed.
+pub fn press(key: u16, flags: CGEventFlags) -> Result<(), String> {
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState).map_err(|_| "no event source")?;
     for down in [true, false] {
-        let event =
-            CGEvent::new_keyboard_event(source.clone(), KEY_V, down).map_err(|_| "could not create key event")?;
-        event.set_flags(CGEventFlags::CGEventFlagCommand);
+        let event = CGEvent::new_keyboard_event(source.clone(), key, down).map_err(|_| "could not create key event")?;
+        event.set_flags(flags);
         event.post(CGEventTapLocation::HID);
     }
     Ok(())
