@@ -64,7 +64,9 @@ A held-out set (`tools/decision/holdout.jsonl`: 45 ordinary sentences, 35 Instru
 
 Round 4 is confident on almost everything and right less often. The cause is not isolated: its training set still held round 3's 220 template negatives, which alone had cut confident accuracy on the test set to 86.3%, and some generated labels are doubtful (for example "I need to see the project plan" labelled as showing a file in Finder). The held-out set has now been used once, to choose between rounds 2 and 4. Round 2 ships; its two false actions are "we should translate the menu for the tourists someday" and "please find attached the invoice for October". The target is not met, so Commands ask first. In the app, a decision with its rules and target lookup takes about 80–105 ms on the M4 Max (`examples/plan.rs`); a file search adds Spotlight's 0.7–2 s.
 
-Next, if the target is to be met: round 2's rows plus the generated set without the template negatives, chosen on the regression sets with the held-out set read only at the end; then hand-checked labels, and Instructions from real use once users opt in.
+Round 5 tested that: round 2's rows plus the generated set, without the template negatives. On the regression sets it is still worse than round 2 (right when confident 91.1% on test and 93.6% on hand, against 96.5% and 97.8%; 6 false actions in 50 on the real-app set, against 1), so the generated data itself hurts, and the held-out set was not read for it. Next, if the target is to be met: hand-checked labels rather than generated ones, and Instructions from real use once users opt in.
+
+Round 2 is published as the `decision-model-v1` release of Zpeak's repository (`zpeak-decision-v1.tar.bz2`, 290 MB, Apache 2.0 with a NOTICE naming Laya and ModernBERT-base), pinned by SHA-256 in `download.rs`. Other hosts can come later.
 
 ## Considered Options
 

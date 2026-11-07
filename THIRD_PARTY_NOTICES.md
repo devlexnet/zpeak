@@ -8,7 +8,7 @@ Zpeak is MIT licensed. It bundles or downloads the following, each under its own
 |---|---|---|---|
 | [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, in the [sherpa-onnx conversion](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) | Read Aloud Voices, with its American English lexicon | Apache License 2.0 | Bundled; the licence ships beside it in `Contents/Resources/models/kokoro-multi-lang-v1_0/LICENSE` |
 | [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, in the [sherpa-onnx int8 conversion](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) | Dictation | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Downloaded during Setup from the sherpa-onnx release |
-| The Decision Model: [Laya](https://huggingface.co/convaiinnovations/laya)'s decision head by Convai Innovations on [ModernBERT-base](https://huggingface.co/answerdotai/ModernBERT-base) by Answer.AI and LightOn, fine-tuned by Zpeak on Instructions written with [Qwen3.5](https://huggingface.co/Qwen) (Apache 2.0) | Commands | Apache License 2.0 | Downloaded when Command is turned on |
+| The Decision Model: [Laya](https://huggingface.co/convaiinnovations/laya)'s decision head by Convai Innovations on [ModernBERT-base](https://huggingface.co/answerdotai/ModernBERT-base) by Answer.AI and LightOn, fine-tuned by Zpeak on Instructions written with [Qwen3.5](https://huggingface.co/Qwen) (Apache 2.0) | Commands | Apache License 2.0 | Downloaded when Command is turned on, from this repository's `decision-model-v1` release; LICENSE and NOTICE ship inside it |
 
 ## Runtimes
 
