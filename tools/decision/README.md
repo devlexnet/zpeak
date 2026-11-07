@@ -16,4 +16,6 @@ python export_onnx.py ./tuned-ml --out onnx/ml   # laya-rust/tools/export_onnx.p
 
 Then time it from Rust with the crate in `rust/` (see the header of `rust/src/main.rs`). It lives outside Zpeak's crate so ordinary builds never fetch laya-onnx. The test set uses phrasings that never appear in training, and `hand.jsonl` is written by hand, so the scores measure how well the model handles new wording.
 
+`fresh.py <encoder> <dir>` builds a new Laya checkpoint on any encoder (ModernBERT-base in ADR 0006) for `laya-train --base <dir>`. `real.jsonl` and `fresh.jsonl` are hand-written test sets of ordinary sentences and Instructions; keep `fresh.jsonl` out of anything that shapes training.
+
 `gen.hint` adds what Zpeak knows at runtime: which names in the Instruction are installed apps or the user's Shortcuts.

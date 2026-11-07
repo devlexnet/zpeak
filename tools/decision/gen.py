@@ -31,6 +31,26 @@ SENTENCES = ["see you on Friday", "thanks for your help", "the meeting moved to 
              "where is the train station", "I'll be ten minutes late", "happy birthday",
              "can you send me the file", "the build is broken again"]
 
+# Apps whose names are everyday words, as found on real Macs. Training puts them in ordinary
+# sentences (with the runtime hint) so a name alone never means "open".
+WORD_APPS = ["Weather", "News", "Home", "Books", "Clock", "Photos", "Notes", "Music", "Mail", "Calendar",
+             "Phone", "Stocks", "Podcasts", "Preview", "Shortcuts", "Passwords", "Tips", "Journal", "Games",
+             "Console", "Dictionary", "Calculator", "Chess", "TV", "Terminal", "Paper", "Messages",
+             "Reminders", "Camera", "Keynote", "Pages", "Numbers", "Maps", "Contacts", "Freeform", "Stickies"]
+# Ordinary sentences around a word; none of these wordings appear in the test sets.
+NONE_TEMPLATES = ["the {x} was great yesterday", "I really like {x}", "my sister talks about {x} a lot",
+                  "{x} costs too much these days", "we argued about {x} at dinner", "is {x} any good",
+                  "there was something about {x} on the radio", "I'm tired of {x}", "{x} again, seriously",
+                  "she sent me {x} from her trip", "the {x} thing is confusing", "remember the {x} last summer"]
+SYSTEM_WORD_NONE = ["the volume knob on my amp is broken", "volume two of the book is out",
+                    "the dark side of the moon is my favourite album", "dark chocolate makes me happy",
+                    "the lock on the bike is rusty", "I locked myself out yesterday",
+                    "the display at the shop was beautiful", "she was on display all night",
+                    "mute swans are pretty", "the play was too long", "next time we go by train",
+                    "skip the small talk", "the tab came to forty euros", "mail me when you land",
+                    "the search took hours", "translation of the book is excellent",
+                    "the shortcut through the park is closed", "I opened up to my friend"]
+
 # (group, operation, train phrasings, test phrasings). {x} is the slot.
 OPS = [
     ("open", "open_app", APPS,
@@ -95,6 +115,7 @@ OPS = [
      ["translate to {l}: {s}", "translate {s} to {l}", "in {l}: {s}", "say {s} in {l}",
       "translate into {l} {s}"],
      ["how do you say {s} in {l}", "{s}, in {l} please", "{l} translation: {s}"]),
+    ("none", "none", [t.format(x=w) for t in NONE_TEMPLATES for w in WORD_APPS] + SYSTEM_WORD_NONE, ["{x}"], []),
     ("none", "none", ["what time is it", "how are you", "I think we should meet tomorrow",
                       "remind me what we discussed", "tell me a joke", "this is a test",
                       "the quick brown fox", "um never mind", "what's the capital of France",
@@ -136,7 +157,7 @@ OPERATIONS = {
 }
 
 
-KNOWN = sorted([(a, "an installed app") for a in APPS] + [(x, "one of the user's Shortcuts") for x in SHORTCUTS],
+KNOWN = sorted([(a, "an installed app") for a in APPS + [w for w in WORD_APPS if w not in APPS]] + [(x, "one of the user's Shortcuts") for x in SHORTCUTS],
                key=lambda k: -len(k[0]))
 
 
@@ -185,7 +206,7 @@ if __name__ == "__main__":
     # Cap each operation so app and translate slots don't swamp the rare system operations.
     capped, count = [], {}
     for r in pool:
-        if count.get(r["operation"], 0) < (80 if r["operation"] == "none" else 60):
+        if count.get(r["operation"], 0) < (220 if r["operation"] == "none" else 60):
             count[r["operation"]] = count.get(r["operation"], 0) + 1
             capped.append(r)
     cut = int(len(capped) * 0.85)

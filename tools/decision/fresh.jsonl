@@ -1,0 +1,55 @@
+{"text": "the maps in that game are huge", "group": "none", "operation": "none"}
+{"text": "my contacts at the agency left", "group": "none", "operation": "none"}
+{"text": "the photos on the wall need frames", "group": "none", "operation": "none"}
+{"text": "she writes in her journal every night", "group": "none", "operation": "none"}
+{"text": "the stocks in the warehouse are low", "group": "none", "operation": "none"}
+{"text": "the weather in Bergen is always rain", "group": "none", "operation": "none"}
+{"text": "his books sold well", "group": "none", "operation": "none"}
+{"text": "good news everyone", "group": "none", "operation": "none"}
+{"text": "home is where the heart is", "group": "none", "operation": "none"}
+{"text": "the clock struck twelve", "group": "none", "operation": "none"}
+{"text": "music makes me calm", "group": "none", "operation": "none"}
+{"text": "the mail carrier was late", "group": "none", "operation": "none"}
+{"text": "my phone bill is too high", "group": "none", "operation": "none"}
+{"text": "the podcasts I like are all about history", "group": "none", "operation": "none"}
+{"text": "his tips were really helpful", "group": "none", "operation": "none"}
+{"text": "board games are fun", "group": "none", "operation": "none"}
+{"text": "I wrote two pages last night", "group": "none", "operation": "none"}
+{"text": "the numbers on the report look wrong", "group": "none", "operation": "none"}
+{"text": "reminders are annoying", "group": "none", "operation": "none"}
+{"text": "the terminal was crowded", "group": "none", "operation": "none"}
+{"text": "turn left at the corner", "group": "none", "operation": "none"}
+{"text": "the next bus is in ten minutes", "group": "none", "operation": "none"}
+{"text": "it was a dark and stormy night", "group": "none", "operation": "none"}
+{"text": "keep the volume of work down", "group": "none", "operation": "none"}
+{"text": "play nice with your brother", "group": "none", "operation": "none"}
+{"text": "pause and think before you answer", "group": "none", "operation": "none"}
+{"text": "a new tab at the bar", "group": "none", "operation": "none"}
+{"text": "screen the candidates first", "group": "none", "operation": "none"}
+{"text": "search and rescue found them", "group": "none", "operation": "none"}
+{"text": "translate that feeling into words", "group": "none", "operation": "none"}
+{"text": "I opened the window an hour ago", "group": "none", "operation": "none"}
+{"text": "we need to go shopping", "group": "none", "operation": "none"}
+{"text": "my coffee went cold", "group": "none", "operation": "none"}
+{"text": "it's a long story", "group": "none", "operation": "none"}
+{"text": "what was I doing", "group": "none", "operation": "none"}
+{"text": "open the maps app", "group": "open", "operation": "open_app"}
+{"text": "open contacts", "group": "open", "operation": "open_app"}
+{"text": "show me the photos app", "group": "open", "operation": "open_app"}
+{"text": "launch news", "group": "open", "operation": "open_app"}
+{"text": "open the weather", "group": "open", "operation": "open_app"}
+{"text": "open Excel", "group": "open", "operation": "open_app"}
+{"text": "start PowerPoint", "group": "open", "operation": "open_app"}
+{"text": "open the clock", "group": "open", "operation": "open_app"}
+{"text": "open reminders", "group": "open", "operation": "open_app"}
+{"text": "turn the volume up", "group": "system", "operation": "volume_up"}
+{"text": "turn on dark mode please", "group": "system", "operation": "dark_mode_on"}
+{"text": "lock the screen now", "group": "system", "operation": "lock_screen"}
+{"text": "play the music", "group": "media", "operation": "media_play"}
+{"text": "skip to the next song", "group": "media", "operation": "media_next"}
+{"text": "open a new tab in Safari", "group": "browser", "operation": "new_tab"}
+{"text": "search for train times to Oslo", "group": "open", "operation": "web_search"}
+{"text": "go to the news website", "group": "open", "operation": "open_website"}
+{"text": "write an email to my landlord", "group": "mail", "operation": "mail_new"}
+{"text": "translate to French: where is the bakery", "group": "translate", "operation": "translate"}
+{"text": "open my documents folder", "group": "open", "operation": "open_file"}

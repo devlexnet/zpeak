@@ -65,10 +65,12 @@ fn main() {
     );
     let operations = &schema["operations"];
     let flat = std::env::var("FLAT").is_ok();
-    let all = choice(
-        "What does the user want the computer to do?",
-        &schema["flat"],
-    );
+    let all = flat.then(|| {
+        choice(
+            "What does the user want the computer to do?",
+            &schema["flat"],
+        )
+    });
 
     // The first call pays for ONNX Runtime's lazy setup; time it on its own.
     let warm = Instant::now();
@@ -83,7 +85,7 @@ fn main() {
             let text = row["text"].as_str().unwrap();
             let start = Instant::now();
             if flat {
-                let (op, conf) = ask(&engine, text, &all);
+                let (op, conf) = ask(&engine, text, all.as_ref().unwrap());
                 times.push(start.elapsed().as_secs_f64() * 1000.0);
                 results.push((conf, op == row["operation"].as_str().unwrap()));
                 continue;

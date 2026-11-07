@@ -1,6 +1,6 @@
-# Laya as the Decision Model, run from Rust
+# Laya on ModernBERT-base as the Decision Model, run from Rust
 
-Status: proposed (2026-11-07). The spike (SPEC → Open items → Skills, slice 1) is done; awaiting the user's decision.
+Status: proposed (2026-11-07). The spike (SPEC → Open items → Skills, slice 1) is done, including the ModernBERT-base follow-up; awaiting the user's decision.
 
 An Instruction ("Zpeak open Safari") has to become one operation and its target, on the user's Mac and fast enough to feel instant. Zpeak only needs a choice among known options here, not generated text, so we use a decision model rather than a language model: **Laya** by Convai Innovations (Apache 2.0), an encoder with heads that pick one option, give a score, or answer yes/no in a single forward pass. It runs through the official [`laya-onnx`](https://github.com/NandhaKishorM/laya/tree/main/laya-rust) crate (Apache 2.0, Rust, `ort` and `tokenizers`), linked to the ONNX Runtime 1.28.2 that sherpa-onnx already ships (`ORT_LIB_LOCATION`). The spike binary links Zpeak itself, speaks a sentence with Kokoro and then runs Laya in the same process: one runtime, no clash, and no Python.
 
@@ -30,12 +30,34 @@ Fine-tuned on 444 generated Instructions (`tools/decision/`), 6 epochs, 3–6 mi
 
 **Licence check still open.** mmBERT-base is MIT and Laya is Apache 2.0, but mmBERT uses the Gemma 2 tokenizer, released by Google under the Gemma Terms of Use. Whether those terms reach the tokenizer file must be settled before the multilingual checkpoint ships; if they do, the English checkpoint is the fallback despite its speed.
 
-Recommended, subject to the licence check: the multilingual checkpoint, fine-tuned, fp32, two questions. It is the most accurate, meets the 95 % bar, is the route to Norwegian later, and is under 100 ms on the M4 Max. Its costs are a 1.2 GB download, about 1 GB of memory while loaded, and about 125 ms on a smaller Mac. Before release: measure on a slower Mac, try CoreML, and try trimming the vocabulary to the five v1 languages to shrink the download.
+### Follow-up: a Laya model on ModernBERT-base
+
+The Gemma Terms of Use define "Gemma" as Google's models, weights and parameters and never name the tokenizer; whether a vocabulary reused by another model is a "work based on Gemma" is a grey area the terms do not settle. If they apply, they carry use restrictions that must be passed on to users, which is not the permissive licensing Zpeak requires. So we built a Laya model ourselves: the pretrained **ModernBERT-base** encoder (Apache 2.0, 149M, a 50k vocabulary that is not Gemma's) with Laya's decision head trained from scratch (`tools/decision/fresh.py`, then the same training, 12 epochs).
+
+Two more test sets, written by hand: `real.jsonl` (82 lines; 50 ordinary sentences that mention apps whose names are everyday words, such as News, Books or Paper, plus 32 Instructions), hinted with the apps actually installed on the test Mac; and `fresh.jsonl` (55 lines, 35 ordinary sentences), written before round 3 and never used to shape training. A **false action** is an ordinary sentence the model would act on without asking.
+
+| Model | Right when confident: test / hand | Real-app set: false actions | Fresh set: right when confident / false actions | p50 / p95, 8 threads | 4 threads | Download |
+|---|---|---|---|---|---|---|
+| Multilingual (mmBERT-base), round 2 | 95.8% / 97.7% | 13 / 50 | — | 74 / 93 ms | 126 / 137 ms | 1.2 GB |
+| **ModernBERT-base, round 2** | **96.5% / 97.8%** | **1 / 50** | **88.6% / 4 / 35** | **76 / 88 ms** | **131 / 142 ms** | **0.63 GB** |
+| ModernBERT-base, round 3 (220 negative examples added) | 86.3% / 92.9% | 0 / 50 (set shaped the negatives) | 90.4% / 4 / 35 | — | — | 0.63 GB |
+
+- ModernBERT-base matches the multilingual model's speed, is more accurate, is half the download (about 0.5 GB in memory), and carries no Gemma question.
+- Its last false actions are idioms built on command words: "a new tab at the bar", "translate that feeling into words", "screen the candidates first", "keep the volume of work down". More negative examples in round 3 did not remove them and cost 10 points on real Instructions, so this is a data problem for slice 2, not a tuning one.
+- The risk is bounded: a false action needs a sentence that starts with the Wake Word, and every v1 Command is reversible (opening something, a tab, volume, playback).
+- The GPU is not available: sherpa's ONNX Runtime is built without the CoreML provider, so using it means replacing that runtime for both sherpa and Laya. Later, if speed on smaller Macs demands it.
+
+## Decision (proposed)
+
+The Decision Model is **Laya's decision head on ModernBERT-base**, fine-tuned on Zpeak's own Instructions, run in fp32 through `laya-onnx` on sherpa's ONNX Runtime: about 75 ms per Instruction on the M4 Max and about 130 ms on four threads, a 0.63 GB download, about 0.5 GB while loaded. English only; Norwegian Instructions would need a multilingual encoder with a permissive tokenizer, revisited with Norwegian Dictation.
+
+Before slice 2 ships Commands: a larger and more varied training set (balanced positives and negatives, command-word idioms, real names from users' apps), a held-out set that is never used to shape training, and a target of no false actions above 0.9 on it. Until it meets that target, the threshold to act without asking rises above 0.9 or Commands ask first.
 
 ## Considered Options
 
 - **Strands Decider** (Apache 2.0): about 95 % right at confidence 0.9 or above without training, but 1.9B parameters, a 5 GB download, Python and MLX only, and LoRA training needs an NVIDIA GPU. It would mean shipping a Python server beside a Rust app.
-- **English Laya (ModernBERT-large)**: less accurate than the multilingual checkpoint on new wording and three times slower.
+- **English Laya (ModernBERT-large)**: less accurate on new wording and three times slower than the base-size models.
+- **Multilingual Laya (mmBERT-base)**: as fast and nearly as accurate, but twice the download, 13 false actions in 50 on common-word app names, and a tokenizer from Gemma 2 whose licence is unclear.
 - **A small instruct language model** (e.g. Qwen2.5 1.5B) choosing tools by generating JSON: handles any phrasing and can extract arguments, but decodes token by token (about 0.3–1 s), gives no calibrated confidence and can produce invalid output. Zpeak uses one for Summarize and Explain, not for decisions.
 - **Rules and fuzzy matching only**: instant and needs no model, but only understands fixed phrasings. Kept as the fallback.
 - **Model Provider** (Cloud or Ollama): breaks "nothing leaves your Mac" for Cloud and requires setup for Ollama. Left for later.
