@@ -433,7 +433,8 @@ fn spotlight(home: &Path, query: &str, terms: &[String]) -> Vec<PathBuf> {
         .collect();
     let best = found.iter().map(|(m, ..)| *m).max().unwrap_or(0);
     let mut paths: Vec<_> = found.into_iter().filter(|(m, ..)| *m == best && best > 0).collect();
-    paths.sort_by_key(|(_, changed, _)| std::cmp::Reverse(*changed));
+    // Shallower first, as deep folders are mostly inside projects; then most recently changed.
+    paths.sort_by_key(|(_, changed, p)| (p.components().count(), std::cmp::Reverse(*changed)));
     paths.into_iter().take(3).map(|(.., p)| p).collect()
 }
 
