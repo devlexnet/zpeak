@@ -87,6 +87,15 @@ pub fn strip_wake<'a>(transcript: &'a str, wake_word: &str) -> Option<&'a str> {
     None
 }
 
+/// What Zpeak will do about an Instruction.
+#[derive(Debug, PartialEq)]
+pub enum Plan {
+    /// Ask before doing one of these, best first.
+    Ask(Vec<Action>),
+    /// Nothing to do; say this instead.
+    Say(String),
+}
+
 /// Decides what `instruction` asks for and asks the user before doing it. Runs on Dictation's
 /// worker thread.
 pub fn carry_out(app: &AppHandle, instruction: &str) {
@@ -110,33 +119,47 @@ pub fn carry_out(app: &AppHandle, instruction: &str) {
             return;
         }
     };
-    let apps = instructions.catalog.apps();
-    let shortcuts = instructions.catalog.shortcuts();
-    let names: Vec<String> = apps.iter().map(|a| a.name.clone()).collect();
-    let decided = model.decide(&decision::hint(instruction, &names, &shortcuts));
+    let planned = plan(
+        &model,
+        &instructions.catalog.apps(),
+        &instructions.catalog.shortcuts(),
+        instruction,
+    );
     drop(model);
-    let decision = match decided {
-        Ok(d) => d,
-        Err(err) => {
-            log::error!("Instruction: {err}");
-            indicator::hint(app, "The Decision Model failed");
-            return;
-        }
-    };
-    let top = decision.guesses.first().cloned();
     log::info!(
-        "Instruction: {} at confidence {:.2}, decided {} ms after finishing",
-        top.as_ref().map_or("nothing", |g| g.operation.as_str()),
-        decision.confidence,
+        "Instruction: planned {} ms after finishing",
         started.elapsed().as_millis()
     );
     // Shortcuts may have changed since launch; the next Instruction sees the new list.
     let refresh = app.clone();
     std::thread::spawn(move || refresh.state::<Instructions>().catalog.refresh_shortcuts());
+    match planned {
+        Ok(Plan::Ask(actions)) => ask(app, actions),
+        Ok(Plan::Say(text)) => indicator::hint(app, &text),
+        Err(err) => {
+            log::error!("Instruction: {err}");
+            indicator::hint(app, "The Decision Model failed");
+        }
+    }
+}
 
+/// Decides and resolves an Instruction against what is on the Mac, without running anything.
+pub fn plan(
+    model: &DecisionModel,
+    apps: &[command::App],
+    shortcuts: &[String],
+    instruction: &str,
+) -> Result<Plan, String> {
+    let names: Vec<String> = apps.iter().map(|a| a.name.clone()).collect();
+    let decision = model.decide(&decision::hint(instruction, &names, shortcuts))?;
+    let top = decision.guesses.first().cloned();
+    log::info!(
+        "Instruction: {} at confidence {:.2}",
+        top.as_ref().map_or("nothing", |g| g.operation.as_str()),
+        decision.confidence
+    );
     let Some(top) = top.filter(|g| decision.confidence >= PICK && g.group != "none") else {
-        indicator::hint(app, &format!("Didn't understand: “{instruction}”"));
-        return;
+        return Ok(Plan::Say(format!("Didn't understand: “{instruction}”")));
     };
     let guesses: Vec<&Guess> = if decision.confidence >= ACT {
         vec![&decision.guesses[0]]
@@ -145,18 +168,18 @@ pub fn carry_out(app: &AppHandle, instruction: &str) {
     };
     let mut actions: Vec<Action> = Vec::new();
     for guess in guesses {
-        for action in resolve(&guess.operation, instruction, &apps, &shortcuts) {
+        for action in resolve(&guess.operation, instruction, apps, shortcuts) {
             if !actions.contains(&action) {
                 actions.push(action);
             }
         }
     }
     actions.truncate(3);
-    if actions.is_empty() {
-        indicator::hint(app, &miss(&top, instruction));
-        return;
-    }
-    ask(app, actions);
+    Ok(if actions.is_empty() {
+        Plan::Say(miss(&top, instruction))
+    } else {
+        Plan::Ask(actions)
+    })
 }
 
 /// The things `operation` could mean for this Instruction, best first.

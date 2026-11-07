@@ -1,6 +1,6 @@
 mod cache;
 pub mod cleanup;
-mod command;
+pub mod command;
 mod console;
 pub mod decision;
 mod dictation;
@@ -8,7 +8,7 @@ pub mod download;
 mod history;
 mod hotkey;
 mod indicator;
-mod instruction;
+pub mod instruction;
 pub mod mic;
 mod models;
 mod mouse;

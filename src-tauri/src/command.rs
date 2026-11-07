@@ -14,6 +14,16 @@ use crate::decision::find_word;
 const APP_DIRS: &[&str] = &["/Applications", "/System/Applications"];
 /// Finder lives apart from the other apps.
 const FINDER: &str = "/System/Library/CoreServices/Finder.app";
+/// Folders that hold build output and dependencies, never what someone asks to open.
+const BUILD_FOLDERS: &[&str] = &[
+    "node_modules",
+    "target",
+    "build",
+    "dist",
+    "__pycache__",
+    "DerivedData",
+    "vendor",
+];
 const SEARCH_URL: &str = "https://duckduckgo.com/?q=";
 /// Words that ask for something rather than name it, dropped from the front of a target.
 const ASKING: &[&str] = &[
@@ -103,7 +113,10 @@ impl Action {
     pub fn describe(&self) -> String {
         match self {
             Action::OpenApp(app) => format!("Open {}", app.name),
-            Action::OpenPath(path) => format!("Open {}", display_name(path)),
+            Action::OpenPath(path) => match path.parent().and_then(Path::file_name) {
+                Some(parent) => format!("Open {} in {}", display_name(path), parent.to_string_lossy()),
+                None => format!("Open {}", display_name(path)),
+            },
             Action::OpenUrl(url) => format!("Open {}", url.trim_start_matches("https://")),
             Action::Search(query) => format!("Search the web for “{query}”"),
             Action::RunShortcut(name) => format!("Run the {name} Shortcut"),
@@ -348,8 +361,8 @@ fn known_folder(words: &str) -> Option<PathBuf> {
     Some(home.join(name))
 }
 
-/// Files and folders in the user's home whose names hold every target word, most recently
-/// changed first.
+/// Files and folders in the user's home whose names hold the most target words, most
+/// recently changed first: "the budget spreadsheet" finds "Budget 2026.numbers".
 pub fn find_files(instruction: &str) -> Vec<PathBuf> {
     let words = target_words(instruction);
     if let Some(folder) = known_folder(&words) {
@@ -357,38 +370,71 @@ pub fn find_files(instruction: &str) -> Vec<PathBuf> {
     }
     let terms: Vec<String> = words
         .split_whitespace()
-        .filter(|w| w.chars().count() > 1)
-        .map(|w| w.replace(['"', '\\', '*'], ""))
+        .filter(|w| w.chars().count() > 2)
+        .map(|w| w.replace(['"', '\\', '*'], "").to_lowercase())
         .collect();
-    let Some(home) = std::env::var_os("HOME") else {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
         return Vec::new();
     };
     if terms.is_empty() {
         return Vec::new();
     }
-    let query = terms
+    let names = terms
         .iter()
         .map(|t| format!("kMDItemFSName == \"*{t}*\"cd"))
         .collect::<Vec<_>>()
-        .join(" && ");
+        .join(" || ");
+    let (opened, folders) = (
+        "kMDItemLastUsedDate == \"*\"",
+        "kMDItemContentType == \"public.folder\"",
+    );
+    let order = if find_word(instruction, "folder").is_some() {
+        [folders, opened]
+    } else {
+        [opened, folders]
+    };
+    for kind in order {
+        let found = spotlight(&home, &format!("({names}) && {kind}"), &terms);
+        if !found.is_empty() {
+            return found;
+        }
+    }
+    Vec::new()
+}
+
+fn spotlight(home: &Path, query: &str, terms: &[String]) -> Vec<PathBuf> {
     let Ok(out) = Process::new("/usr/bin/mdfind")
         .arg("-onlyin")
-        .arg(&home)
-        .arg(&query)
+        .arg(home)
+        .arg(query)
         .output()
     else {
         return Vec::new();
     };
-    let mut paths: Vec<(SystemTime, PathBuf)> = String::from_utf8_lossy(&out.stdout)
+    let found: Vec<(usize, SystemTime, PathBuf)> = String::from_utf8_lossy(&out.stdout)
         .lines()
+        .take(5000)
         .map(PathBuf::from)
-        // Skip what lives inside app bundles and libraries; people mean their own files.
-        .filter(|p| !p.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')))
-        .filter(|p| !p.starts_with(Path::new(&home).join("Library")))
-        .filter_map(|p| Some((std::fs::metadata(&p).and_then(|m| m.modified()).ok()?, p)))
+        // People mean their own files: nothing hidden, in Library, or inside an app or package.
+        .filter(|p| {
+            !p.starts_with(home.join("Library"))
+                && !p.components().any(|c| {
+                    let c = c.as_os_str().to_string_lossy();
+                    c.starts_with('.')
+                        || BUILD_FOLDERS.contains(&c.as_ref())
+                        || c.ends_with(".app") && !p.ends_with(&*c)
+                })
+        })
+        .filter_map(|p| {
+            let name = p.file_name()?.to_string_lossy().to_lowercase();
+            let matched = terms.iter().filter(|t| name.contains(t.as_str())).count();
+            Some((matched, std::fs::metadata(&p).and_then(|m| m.modified()).ok()?, p))
+        })
         .collect();
-    paths.sort_by_key(|(changed, _)| std::cmp::Reverse(*changed));
-    paths.into_iter().take(3).map(|(_, p)| p).collect()
+    let best = found.iter().map(|(m, ..)| *m).max().unwrap_or(0);
+    let mut paths: Vec<_> = found.into_iter().filter(|(m, ..)| *m == best && best > 0).collect();
+    paths.sort_by_key(|(_, changed, _)| std::cmp::Reverse(*changed));
+    paths.into_iter().take(3).map(|(.., p)| p).collect()
 }
 
 /// "youtube" → https://youtube.com, "github dot com" → https://github.com.
