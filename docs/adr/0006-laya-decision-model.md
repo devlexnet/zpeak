@@ -53,6 +53,19 @@ The Decision Model is **Laya's decision head on ModernBERT-base**, fine-tuned on
 
 Before slice 2 ships Commands: a larger and more varied training set (balanced positives and negatives, command-word idioms, real names from users' apps), a held-out set that is never used to shape training, and a target of no false actions above 0.9 on it. Until it meets that target, Commands ask first (decided 2026-11-07): the Listening Indicator shows what will happen and waits for Enter; Esc cancels.
 
+### Slice 2: more data did not help
+
+A held-out set (`tools/decision/holdout.jsonl`: 45 ordinary sentences, 35 Instructions) was written and frozen before any slice 2 data or result was seen. Round 4 added 2,000 varied Instructions and ordinary sentences written by Qwen3.5 27B (Apache 2.0) through Ollama, filtered by the same model for sentences that could really be requests.
+
+| ModernBERT-base | Held-out: right / right when confident | Held-out: false actions | Test / hand, right when confident |
+|---|---|---|---|
+| **Round 2 (shipped)** | **88.8% / 93.0%** | **2 / 45** | **96.5% / 97.8%** |
+| Round 4 (generated data) | 86.2% / 87.8% | 6 / 45 | 86.9% / 95.3% |
+
+Round 4 is confident on almost everything and right less often: the generated labels are noisier than the templates (for example "I need to see the project plan" labelled as showing a file in Finder). Round 2 ships; its two false actions are "we should translate the menu for the tourists someday" and "please find attached the invoice for October". The target is not met, so Commands ask first. In the app, a decision with its rules and target lookup takes about 80–105 ms on the M4 Max (`examples/plan.rs`); a file search adds Spotlight's 0.7–2 s.
+
+Next, if the target is to be met: hand-checked labels rather than more generated ones, and Instructions from real use once users opt in.
+
 ## Considered Options
 
 - **Strands Decider** (Apache 2.0): about 95 % right at confidence 0.9 or above without training, but 1.9B parameters, a 5 GB download, Python and MLX only, and LoRA training needs an NVIDIA GPU. It would mean shipping a Python server beside a Rust app.
