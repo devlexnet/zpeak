@@ -62,9 +62,9 @@ A held-out set (`tools/decision/holdout.jsonl`: 45 ordinary sentences, 35 Instru
 | **Round 2 (shipped)** | **88.8% / 93.0%** | **2 / 45** | **96.5% / 97.8%** |
 | Round 4 (generated data) | 86.2% / 87.8% | 6 / 45 | 86.9% / 95.3% |
 
-Round 4 is confident on almost everything and right less often: the generated labels are noisier than the templates (for example "I need to see the project plan" labelled as showing a file in Finder). Round 2 ships; its two false actions are "we should translate the menu for the tourists someday" and "please find attached the invoice for October". The target is not met, so Commands ask first. In the app, a decision with its rules and target lookup takes about 80–105 ms on the M4 Max (`examples/plan.rs`); a file search adds Spotlight's 0.7–2 s.
+Round 4 is confident on almost everything and right less often. The cause is not isolated: its training set still held round 3's 220 template negatives, which alone had cut confident accuracy on the test set to 86.3%, and some generated labels are doubtful (for example "I need to see the project plan" labelled as showing a file in Finder). The held-out set has now been used once, to choose between rounds 2 and 4. Round 2 ships; its two false actions are "we should translate the menu for the tourists someday" and "please find attached the invoice for October". The target is not met, so Commands ask first. In the app, a decision with its rules and target lookup takes about 80–105 ms on the M4 Max (`examples/plan.rs`); a file search adds Spotlight's 0.7–2 s.
 
-Next, if the target is to be met: hand-checked labels rather than more generated ones, and Instructions from real use once users opt in.
+Next, if the target is to be met: round 2's rows plus the generated set without the template negatives, chosen on the regression sets with the held-out set read only at the end; then hand-checked labels, and Instructions from real use once users opt in.
 
 ## Considered Options
 

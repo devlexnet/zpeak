@@ -101,7 +101,7 @@ pub enum Plan {
 pub fn carry_out(app: &AppHandle, instruction: &str) {
     let started = Instant::now();
     if instruction.is_empty() {
-        indicator::hint(app, "Say what to do after the Wake Word");
+        indicator::private_hint(app, "Say what to do after the Wake Word");
         return;
     }
     let instructions = app.state::<Instructions>();
@@ -115,7 +115,7 @@ pub fn carry_out(app: &AppHandle, instruction: &str) {
         Ok(model) => model,
         Err(err) => {
             log::error!("Instruction: {err}");
-            indicator::hint(app, "The Decision Model didn't load");
+            indicator::private_hint(app, "The Decision Model didn't load");
             return;
         }
     };
@@ -135,10 +135,11 @@ pub fn carry_out(app: &AppHandle, instruction: &str) {
     std::thread::spawn(move || refresh.state::<Instructions>().catalog.refresh_shortcuts());
     match planned {
         Ok(Plan::Ask(actions)) => ask(app, actions),
-        Ok(Plan::Say(text)) => indicator::hint(app, &text),
-        Err(err) => {
-            log::error!("Instruction: {err}");
-            indicator::hint(app, "The Decision Model failed");
+        Ok(Plan::Say(text)) => indicator::private_hint(app, &text),
+        // The error could quote the Instruction, so only that it failed is logged.
+        Err(_) => {
+            log::error!("Instruction: the Decision Model failed");
+            indicator::private_hint(app, "The Decision Model failed");
         }
     }
 }
@@ -269,11 +270,11 @@ fn answer(app: &AppHandle, pick: Option<usize>) {
     match action.run() {
         Ok(()) => {
             log::info!("Instruction: ran {}", action.kind());
-            indicator::hint(app, &action.doing());
+            indicator::private_hint(app, &action.doing());
         }
         Err(err) => {
             log::warn!("Instruction: {} failed", action.kind());
-            indicator::hint(app, &err);
+            indicator::private_hint(app, &err);
         }
     }
 }

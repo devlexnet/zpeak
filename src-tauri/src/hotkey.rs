@@ -141,13 +141,16 @@ pub fn grab_keys(app: &AppHandle, keys: &[Code], on: bool) {
     let app = app.clone();
     let keys: Vec<Shortcut> = keys.iter().map(|k| Shortcut::new(None, *k)).collect();
     std::thread::spawn(move || {
-        let result = if on {
-            app.global_shortcut().register_multiple(keys)
-        } else {
-            app.global_shortcut().unregister_multiple(keys)
-        };
-        if let Err(err) = result {
-            log::warn!("Key grab {on}: {err}");
+        // One at a time, so a key still held elsewhere doesn't stop the others.
+        for key in keys {
+            let result = if on {
+                app.global_shortcut().register(key)
+            } else {
+                app.global_shortcut().unregister(key)
+            };
+            if let Err(err) = result {
+                log::warn!("Key grab {on} {}: {err}", key.into_string());
+            }
         }
     });
 }

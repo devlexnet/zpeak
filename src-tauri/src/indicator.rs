@@ -86,6 +86,11 @@ pub fn working(app: &AppHandle) {
 
 pub fn hint(app: &AppHandle, text: &str) {
     log::info!("Hint: {text}");
+    private_hint(app, text);
+}
+
+/// A hint that may hold what the user said (an Instruction, a file name), so it is never logged.
+pub fn private_hint(app: &AppHandle, text: &str) {
     let generation = show(app, Show::Hint { text });
     let app = app.clone();
     std::thread::spawn(move || {
