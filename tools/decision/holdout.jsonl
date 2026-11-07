@@ -1,0 +1,80 @@
+{"text": "I think the meeting ran over again", "group": "none", "operation": "none"}
+{"text": "she plays the cello in an orchestra", "group": "none", "operation": "none"}
+{"text": "we opened a bottle of wine to celebrate", "group": "none", "operation": "none"}
+{"text": "the lock screen picture on my phone is my dog", "group": "none", "operation": "none"}
+{"text": "dark roast coffee is too bitter for me", "group": "none", "operation": "none"}
+{"text": "next week is going to be busy", "group": "none", "operation": "none"}
+{"text": "can't believe the score last night", "group": "none", "operation": "none"}
+{"text": "the browser wars were a long time ago", "group": "none", "operation": "none"}
+{"text": "my brother runs a small bakery", "group": "none", "operation": "none"}
+{"text": "the search for a new flat is exhausting", "group": "none", "operation": "none"}
+{"text": "I muted that group chat ages ago", "group": "none", "operation": "none"}
+{"text": "volume three of the series is the best", "group": "none", "operation": "none"}
+{"text": "we should translate the menu for the tourists someday", "group": "none", "operation": "none"}
+{"text": "the screen door keeps banging in the wind", "group": "none", "operation": "none"}
+{"text": "the display case at the museum was empty", "group": "none", "operation": "none"}
+{"text": "I'll mail the forms on Monday", "group": "none", "operation": "none"}
+{"text": "the finder of the wallet got a reward", "group": "none", "operation": "none"}
+{"text": "music lessons start in September", "group": "none", "operation": "none"}
+{"text": "the weather report said sun", "group": "none", "operation": "none"}
+{"text": "my calendar app keeps crashing, I should report it", "group": "none", "operation": "none"}
+{"text": "photos from the trip are on my brother's laptop", "group": "none", "operation": "none"}
+{"text": "the notes he left made no sense", "group": "none", "operation": "none"}
+{"text": "I bought a new lamp for the living room", "group": "none", "operation": "none"}
+{"text": "how do you spell necessary", "group": "none", "operation": "none"}
+{"text": "is it pronounced data or data", "group": "none", "operation": "none"}
+{"text": "my knee hurts when I run", "group": "none", "operation": "none"}
+{"text": "the train was cancelled again", "group": "none", "operation": "none"}
+{"text": "let me think about it", "group": "none", "operation": "none"}
+{"text": "so anyway, where was I", "group": "none", "operation": "none"}
+{"text": "okay that's all for now", "group": "none", "operation": "none"}
+{"text": "um, hold on a second", "group": "none", "operation": "none"}
+{"text": "no wait, forget it", "group": "none", "operation": "none"}
+{"text": "right, so the thing is", "group": "none", "operation": "none"}
+{"text": "I'm not sure what I wanted", "group": "none", "operation": "none"}
+{"text": "what time is it in Tokyo", "group": "none", "operation": "none"}
+{"text": "tell me a joke", "group": "none", "operation": "none"}
+{"text": "how tall is Mount Everest", "group": "none", "operation": "none"}
+{"text": "I love you", "group": "none", "operation": "none"}
+{"text": "good morning", "group": "none", "operation": "none"}
+{"text": "the presentation went really well, thanks for the help", "group": "none", "operation": "none"}
+{"text": "please find attached the invoice for October", "group": "none", "operation": "none"}
+{"text": "looking forward to hearing from you", "group": "none", "operation": "none"}
+{"text": "dear Maria, thank you for your letter", "group": "none", "operation": "none"}
+{"text": "see you at the station at six", "group": "none", "operation": "none"}
+{"text": "the kids are asleep finally", "group": "none", "operation": "none"}
+{"text": "bring up Slack", "group": "open", "operation": "open_app"}
+{"text": "can you get Finder going", "group": "open", "operation": "open_app"}
+{"text": "switch over to Notes", "group": "open", "operation": "open_app"}
+{"text": "I want to look at my photos", "group": "open", "operation": "open_app"}
+{"text": "open the budget spreadsheet", "group": "open", "operation": "open_file"}
+{"text": "pull up my resume", "group": "open", "operation": "open_file"}
+{"text": "show me the downloads folder", "group": "open", "operation": "open_file"}
+{"text": "take me to youtube", "group": "open", "operation": "open_website"}
+{"text": "open github dot com", "group": "open", "operation": "open_website"}
+{"text": "google how long to boil an egg", "group": "open", "operation": "web_search"}
+{"text": "look up the population of Iceland", "group": "open", "operation": "web_search"}
+{"text": "run my Morning Routine shortcut", "group": "run", "operation": "run_shortcut"}
+{"text": "do Focus Time", "group": "run", "operation": "run_shortcut"}
+{"text": "louder please", "group": "system", "operation": "volume_up"}
+{"text": "bring the sound down a bit", "group": "system", "operation": "volume_down"}
+{"text": "silence", "group": "system", "operation": "mute"}
+{"text": "switch to dark mode", "group": "system", "operation": "dark_mode_on"}
+{"text": "go back to light mode", "group": "system", "operation": "dark_mode_off"}
+{"text": "lock my computer", "group": "system", "operation": "lock_screen"}
+{"text": "put the display to sleep", "group": "system", "operation": "sleep_display"}
+{"text": "resume the song", "group": "media", "operation": "media_play"}
+{"text": "stop the music", "group": "media", "operation": "media_pause"}
+{"text": "next track", "group": "media", "operation": "media_next"}
+{"text": "give me a fresh tab", "group": "browser", "operation": "new_tab"}
+{"text": "new Finder window please", "group": "finder", "operation": "finder_new_window"}
+{"text": "where is the invoice file, show it in Finder", "group": "finder", "operation": "finder_show_file"}
+{"text": "email Jonas", "group": "mail", "operation": "mail_new"}
+{"text": "start a message to the landlord by email", "group": "mail", "operation": "mail_new"}
+{"text": "how do you say good night in Spanish", "group": "translate", "operation": "translate"}
+{"text": "put thank you very much into Italian", "group": "translate", "operation": "translate"}
+{"text": "open the news app", "group": "open", "operation": "open_app"}
+{"text": "launch Books", "group": "open", "operation": "open_app"}
+{"text": "open the calendar", "group": "open", "operation": "open_app"}
+{"text": "play some music", "group": "media", "operation": "media_play"}
+{"text": "start Music", "group": "open", "operation": "open_app"}
