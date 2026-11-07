@@ -1,6 +1,6 @@
 # Laya on ModernBERT-base as the Decision Model, run from Rust
 
-Status: proposed (2026-11-07). The spike (SPEC → Open items → Skills, slice 1) is done, including the ModernBERT-base follow-up; awaiting the user's decision.
+Status: accepted (2026-11-07), after the spike in SPEC → Open items → Skills, slice 1.
 
 An Instruction ("Zpeak open Safari") has to become one operation and its target, on the user's Mac and fast enough to feel instant. Zpeak only needs a choice among known options here, not generated text, so we use a decision model rather than a language model: **Laya** by Convai Innovations (Apache 2.0), an encoder with heads that pick one option, give a score, or answer yes/no in a single forward pass. It runs through the official [`laya-onnx`](https://github.com/NandhaKishorM/laya/tree/main/laya-rust) crate (Apache 2.0, Rust, `ort` and `tokenizers`), linked to the ONNX Runtime 1.28.2 that sherpa-onnx already ships (`ORT_LIB_LOCATION`). The spike binary links Zpeak itself, speaks a sentence with Kokoro and then runs Laya in the same process: one runtime, no clash, and no Python.
 
@@ -47,11 +47,11 @@ Two more test sets, written by hand: `real.jsonl` (82 lines; 50 ordinary sentenc
 - The risk is bounded: a false action needs a sentence that starts with the Wake Word, and every v1 Command is reversible (opening something, a tab, volume, playback).
 - The GPU is not available: sherpa's ONNX Runtime is built without the CoreML provider, so using it means replacing that runtime for both sherpa and Laya. Later, if speed on smaller Macs demands it.
 
-## Decision (proposed)
+## Decision
 
 The Decision Model is **Laya's decision head on ModernBERT-base**, fine-tuned on Zpeak's own Instructions, run in fp32 through `laya-onnx` on sherpa's ONNX Runtime: about 75 ms per Instruction on the M4 Max and about 130 ms on four threads, a 0.63 GB download, about 0.5 GB while loaded. English only; Norwegian Instructions would need a multilingual encoder with a permissive tokenizer, revisited with Norwegian Dictation.
 
-Before slice 2 ships Commands: a larger and more varied training set (balanced positives and negatives, command-word idioms, real names from users' apps), a held-out set that is never used to shape training, and a target of no false actions above 0.9 on it. Until it meets that target, the threshold to act without asking rises above 0.9 or Commands ask first.
+Before slice 2 ships Commands: a larger and more varied training set (balanced positives and negatives, command-word idioms, real names from users' apps), a held-out set that is never used to shape training, and a target of no false actions above 0.9 on it. Until it meets that target, Commands ask first (decided 2026-11-07): the Listening Indicator shows what will happen and waits for Enter; Esc cancels.
 
 ## Considered Options
 
