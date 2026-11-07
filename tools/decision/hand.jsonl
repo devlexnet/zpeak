@@ -1,0 +1,48 @@
+{"text": "open Slack", "group": "open", "operation": "open_app"}
+{"text": "uh open the calendar", "group": "open", "operation": "open_app"}
+{"text": "could you start Visual Studio Code for me", "group": "open", "operation": "open_app"}
+{"text": "Spotify", "group": "open", "operation": "open_app"}
+{"text": "open my notes app", "group": "open", "operation": "open_app"}
+{"text": "I'd like to write in Pages", "group": "open", "operation": "open_app"}
+{"text": "open the invoice from last week", "group": "open", "operation": "open_file"}
+{"text": "show me the slides for Monday", "group": "open", "operation": "open_file"}
+{"text": "open the downloads folder", "group": "open", "operation": "open_file"}
+{"text": "go to the github page for zpeak", "group": "open", "operation": "open_website"}
+{"text": "open youtube dot com", "group": "open", "operation": "open_website"}
+{"text": "take me to the news", "group": "open", "operation": "open_website"}
+{"text": "search for cheap flights to Bergen", "group": "open", "operation": "web_search"}
+{"text": "what's the weather in Oslo, look it up", "group": "open", "operation": "web_search"}
+{"text": "google how to make pancakes", "group": "open", "operation": "web_search"}
+{"text": "run my morning shortcut", "group": "run", "operation": "run_shortcut"}
+{"text": "run log water", "group": "run", "operation": "run_shortcut"}
+{"text": "start focus mode", "group": "run", "operation": "run_shortcut"}
+{"text": "turn the volume up a bit", "group": "system", "operation": "volume_up"}
+{"text": "louder please", "group": "system", "operation": "volume_up"}
+{"text": "turn it down a little", "group": "system", "operation": "volume_down"}
+{"text": "mute everything", "group": "system", "operation": "mute"}
+{"text": "switch on dark mode", "group": "system", "operation": "dark_mode_on"}
+{"text": "go back to light mode", "group": "system", "operation": "dark_mode_off"}
+{"text": "lock my computer", "group": "system", "operation": "lock_screen"}
+{"text": "turn the screen off", "group": "system", "operation": "sleep_display"}
+{"text": "play some music", "group": "media", "operation": "media_play"}
+{"text": "pause the music", "group": "media", "operation": "media_pause"}
+{"text": "stop playing", "group": "media", "operation": "media_pause"}
+{"text": "skip this song", "group": "media", "operation": "media_next"}
+{"text": "next track please", "group": "media", "operation": "media_next"}
+{"text": "open a new tab", "group": "browser", "operation": "new_tab"}
+{"text": "new chrome tab", "group": "browser", "operation": "new_tab"}
+{"text": "open a new finder window", "group": "finder", "operation": "finder_new_window"}
+{"text": "show the contract in finder", "group": "finder", "operation": "finder_show_file"}
+{"text": "write an email to Kari", "group": "mail", "operation": "mail_new"}
+{"text": "new mail", "group": "mail", "operation": "mail_new"}
+{"text": "translate to Spanish: see you on Friday", "group": "translate", "operation": "translate"}
+{"text": "translate good morning everyone into French", "group": "translate", "operation": "translate"}
+{"text": "how do I say thank you in Italian", "group": "translate", "operation": "translate"}
+{"text": "Portuguese: where is the hotel", "group": "translate", "operation": "translate"}
+{"text": "I don't know", "group": "none", "operation": "none"}
+{"text": "the meeting was really good today", "group": "none", "operation": "none"}
+{"text": "what is the meaning of life", "group": "none", "operation": "none"}
+{"text": "ok so the thing is", "group": "none", "operation": "none"}
+{"text": "open source software is great", "group": "none", "operation": "none"}
+{"text": "my music taste is weird", "group": "none", "operation": "none"}
+{"text": "how many apps do I have", "group": "none", "operation": "none"}

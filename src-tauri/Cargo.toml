@@ -31,6 +31,9 @@ libc = "0.2"
 rusqlite = { version = "0.37", features = ["bundled"] }
 tauri-plugin-autostart = "2"
 
+# The Decision Model spike (ADR 0006), opt-in so ordinary builds never pull a second ONNX Runtime.
+laya-onnx = { git = "https://github.com/NandhaKishorM/laya", default-features = false, optional = true }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 core-foundation = "0.10"
@@ -39,3 +42,10 @@ objc2 = "0.6"
 objc2-app-kit = "0.3"
 objc2-av-foundation = { version = "0.3", features = ["AVCaptureDevice", "AVMediaFormat", "block2"] }
 objc2-foundation = "0.3"
+
+[features]
+decision-spike = ["dep:laya-onnx"]
+
+[[example]]
+name = "decide"
+required-features = ["decision-spike"]

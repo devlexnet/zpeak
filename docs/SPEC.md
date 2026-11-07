@@ -105,7 +105,7 @@ Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 has no Mod
 - [ ] First vertical slice: Read Aloud (Hotkey → Selection capture → bundled Kokoro Voice → audio) meeting the ADR 0003 budget. The user confirmed it works from the installed DMG (2026-11-06) in ordinary apps and Setup's practice text. Open: the budget (see the decision below; the installed app logged 653–1099 ms on cold presses) and a check of the latest build in Ghostty (its selection pasteboard; iTerm2 still offers nothing).
 - [ ] Decide: in terminals that draw their own selection (herdr, tmux mouse mode), read the general clipboard when it changed in the last few seconds, or keep "never the clipboard" and ask for Shift+drag. Recommended: keep the rule. Awaiting the user.
 - [ ] Skills (see Skills above), one slice per branch, each awaiting the user's sign-off:
-  1. Laya spike: Rust and ONNX, trained on generated Instructions, accuracy and speed measured on the user's Mac; record in ADR 0006, then stop and report.
+  1. Laya spike: Rust and ONNX, trained on generated Instructions, accuracy and speed measured on the user's Mac; record in ADR 0006, then stop and report. Done 2026-11-07: the tuned multilingual checkpoint is right 95.8 % of the time when confident, at 78 ms per Instruction on the M4 Max, with a 1.2 GB download and 1 GB in memory (ADR 0006). Awaiting the user's decision.
   2. Command: Open and Run, the Wake Word, the Picker for close calls, Indicator feedback.
   3. Command: System and Apps (Automation).
   4. Translate in both Modes (Bergamot).
