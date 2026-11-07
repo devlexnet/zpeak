@@ -4,7 +4,7 @@
 //! It first speaks one sentence through Zpeak's Kokoro Voice, so both ONNX Runtime users run in one
 //! process, as they would in the app.
 //!
-//! ORT_LIB_LOCATION=<zpeak>/src-tauri/target/sherpa-onnx-prebuilt/sherpa-onnx-v2.0.1-osx-arm64-static-lib/lib \
+//! ORT_LIB_LOCATION=<zpeak>/src-tauri/vendor/sherpa-onnx-v2.0.1-osx-arm64-static-lib/lib \
 //!   cargo run --release -- <onnx model dir> <schema.json> <set.jsonl>...
 //! ORT_LIB_LOCATION links `ort` to the ONNX Runtime sherpa-onnx already ships, so there is one copy.
 //! With FLAT=1 it asks one question over every operation instead of group, then operation.
