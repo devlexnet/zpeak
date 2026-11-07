@@ -361,8 +361,10 @@ fn known_folder(words: &str) -> Option<PathBuf> {
     Some(home.join(name))
 }
 
-/// Files and folders in the user's home whose names hold the most target words, most
-/// recently changed first: "the budget spreadsheet" finds "Budget 2026.numbers".
+/// Files the user has opened, or failing that folders, in their home whose names hold the most
+/// target words, shallowest and then newest first: "the budget spreadsheet" finds
+/// "Budget 2026.numbers". Spotlight's last-used date keeps out the build output and caches
+/// that fill a home folder but that nobody means.
 pub fn find_files(instruction: &str) -> Vec<PathBuf> {
     let words = target_words(instruction);
     if let Some(folder) = known_folder(&words) {
