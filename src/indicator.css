@@ -140,3 +140,10 @@ body {
   color: var(--hint);
   margin-right: 6px;
 }
+
+/* Long questions and hints end in an ellipsis inside the panel instead of running off it. */
+.pill { max-width: calc(100vw - 20px); }
+.hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pill[data-state="ask"] .ask { min-width: 0; max-width: 100%; }
+.ask li > span { display: flex; align-items: center; min-width: 0; }
+.ask .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

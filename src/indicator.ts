@@ -40,7 +40,10 @@ function question(options: string[]): HTMLElement[] {
     const span = document.createElement("span");
     const cap = document.createElement("kbd");
     cap.textContent = key;
-    span.append(cap, label);
+    const text = document.createElement("span");
+    text.className = "label";
+    text.textContent = label;
+    span.append(cap, text);
     return span;
   };
   const row = (...parts: HTMLElement[]) => {
