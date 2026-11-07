@@ -113,6 +113,7 @@ pub fn run() {
                 }
             });
             tray::create(app.handle())?;
+            tray::check_hidden(app.handle());
             indicator::create(app.handle())?;
             hotkey::register_all(app.handle());
             mouse::start(app.handle().clone());
@@ -159,11 +160,18 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("failed to build Zpeak")
-        .run(|_app, event| {
+        .run(|app, event| match event {
             // Closing the Console must not quit: Zpeak lives in the Tray. Only Quit
             // (which calls `exit`, so `code` is set) ends the app.
-            if let RunEvent::ExitRequested { api, code: None, .. } = event {
-                api.prevent_exit();
+            RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+            // Opening Zpeak again while it runs shows the Console: the way in when the
+            // menu-bar icon is hidden (behind the notch on a crowded menu bar).
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => {
+                if let Err(err) = console::open(app, None) {
+                    log::error!("could not open the Console: {err}");
+                }
             }
+            _ => {}
         });
 }

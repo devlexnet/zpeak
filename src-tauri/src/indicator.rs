@@ -91,10 +91,15 @@ pub fn hint(app: &AppHandle, text: &str) {
 
 /// A hint that may hold what the user said (an Instruction, a file name), so it is never logged.
 pub fn private_hint(app: &AppHandle, text: &str) {
+    hint_for(app, text, HINT_FOR);
+}
+
+/// A hint that stays up for `long`, for messages too long to read in a glance.
+pub fn hint_for(app: &AppHandle, text: &str, long: Duration) {
     let generation = show(app, Show::Hint { text });
     let app = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(HINT_FOR);
+        std::thread::sleep(long);
         if GENERATION.load(Ordering::Relaxed) == generation {
             hide(&app);
         }

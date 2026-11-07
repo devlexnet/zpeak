@@ -214,6 +214,11 @@ pub fn finish_setup(app: AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.close();
     }
+    // Land in the Console, so a fresh install ends somewhere visible even when the menu-bar
+    // icon has no room.
+    if let Err(err) = crate::console::open(&app, None) {
+        log::error!("could not open the Console: {err}");
+    }
 }
 
 fn microphone() -> &'static str {

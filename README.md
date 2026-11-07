@@ -35,6 +35,8 @@ Zpeak needs macOS 13 or later on Apple Silicon.
 3. Zpeak isn't signed by Apple yet, so macOS blocks the first open. Go to **System Settings → Privacy & Security**, find "Zpeak was blocked" and click **Open Anyway**.
 4. Setup walks you through Accessibility, the microphone, the speech model (a download of about 490 MB) and a check of each Hotkey.
 
+Zpeak lives in the menu bar. On a MacBook with a crowded menu bar, macOS hides icons behind the notch, newest first; open Zpeak again from Applications or Spotlight and the Console appears.
+
 After an update, macOS may forget the Accessibility permission. Help → Troubleshooting in the Console explains how to add Zpeak again.
 
 ## Vocabulary and Pronunciations
