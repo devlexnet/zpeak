@@ -84,6 +84,7 @@ scripts/fetch-models.sh                 # Kokoro Voice (~330 MB) and Parakeet (~
 pnpm tauri dev                          # run with hot reload; logs go to the terminal
 pnpm tauri build --bundles dmg          # DMG in src-tauri/target/release/bundle/dmg
 cd src-tauri && cargo test --lib        # unit tests
+scripts/reset.sh                        # quit Zpeak, reset its permissions and settings; --uninstall, --data for more
 ```
 
 Under `pnpm tauri dev`, macOS gives the Accessibility and microphone permissions to your terminal app. Timing lines such as `Read Aloud: first audio 320 ms after Hotkey` appear in the log, and `cargo run --release --example bench -- <wav>` times the models headless. Icons are drawn by `scripts/make-icons.py`.
