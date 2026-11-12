@@ -67,7 +67,31 @@ pub fn quick(text: &str, length: Length) -> Result<Summary, Unsummarized> {
             Unsummarized::Short
         });
     }
-    let ranked = candidates(&sentences);
+    Ok(Summary {
+        text: pick(&sentences, keep),
+        kept: keep,
+        of: total,
+    })
+}
+
+/// Better Summarize's first step: the Selection as plain prose for the Language Model, cut to
+/// its `most` key sentences when longer, and how many sentences it had. Headings, code, HTML
+/// and boilerplate are already gone. Empty when it has no sentences.
+pub fn relevant(text: &str, most: usize) -> (String, usize) {
+    let (sentences, _) = sentences(text);
+    let total = sentences.len();
+    let text = if total <= most {
+        let all: Vec<&str> = sentences.iter().map(|s| s.text.as_str()).collect();
+        all.join(" ")
+    } else {
+        pick(&sentences, most)
+    };
+    (text, total)
+}
+
+/// The `keep` best sentences, in their original order.
+fn pick(sentences: &[Sentence], keep: usize) -> String {
+    let ranked = candidates(sentences);
     let words: Vec<HashSet<String>> = ranked.iter().map(|&i| content_words(&sentences[i].text)).collect();
     let rank = text_rank(&words);
     let scores: Vec<f64> = ranked
@@ -98,16 +122,11 @@ pub fn quick(text: &str, length: Length) -> Result<Summary, Unsummarized> {
     let keep = keep.min(ranked.len());
     let mut picked: Vec<usize> = order[..keep].iter().map(|&k| ranked[k]).collect();
     picked.sort_unstable();
-    let text = picked
+    picked
         .iter()
         .map(|&i| sentences[i].text.as_str())
         .collect::<Vec<_>>()
-        .join(" ");
-    Ok(Summary {
-        text,
-        kept: keep,
-        of: total,
-    })
+        .join(" ")
 }
 
 /// Which sentences are ranked: all of them, or for a long text the first, each section's
