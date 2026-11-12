@@ -10,6 +10,7 @@ mod history;
 mod hotkey;
 mod indicator;
 pub mod instruction;
+pub mod language_model;
 pub mod mic;
 mod models;
 mod mouse;

@@ -1,6 +1,6 @@
 # llama.cpp, not mistral.rs, for the Language Model
 
-Status: proposed (2026-11-12), after the spike in SPEC → Open items → Skills, slice 5b. Awaiting the user.
+Status: accepted (2026-11-12) by the user, with Qwen3-4B-Instruct-2507, after the spike in SPEC → Open items → Skills, slice 5b.
 
 The Language Model writes Better summaries, Explains and does Cleanup's model pass (SPEC → Skills). On 2026-11-12 the spec chose Qwen3 4B run in-process through mistral.rs, so that no second native toolchain would sit beside ONNX Runtime, and asked for it to be measured against llama.cpp and a newer Qwen of the same size before adoption. This is that measurement, on the M4 Max (36 GB).
 
@@ -33,13 +33,19 @@ Times are with the model loaded and warmed by one short request, as the app woul
 
 **llama.cpp in practice.** Its Metal kernels ship as source inside the library and compile when it loads; Homebrew's build loaded in under a second on a Mac without the Metal Toolchain. It reads both models' GGUF files. In-process use goes through [`llama-cpp-2`](https://github.com/utilityai/llama-cpp-rs) (MIT or Apache 2.0, 0.1.161 from 2026-11-03), which builds llama.cpp with CMake, not yet installed on the test Mac. That it links beside ONNX Runtime and `laya-onnx`, and what it adds to the app, is not checked yet.
 
-## Decision (proposed)
+## Decision
 
 Run the Language Model with **llama.cpp**, not mistral.rs. It is faster on every measure, used far less memory as set up here, loads in under a second without a toolchain download, and reads the newer Qwen models too.
 
 - **Model: Qwen3-4B-Instruct-2507, Q4_K_M** (Apache 2.0, 2.5 GB), with the second prompt. It is the faster of the two at the same quality, and it has no thinking mode to switch off. Qwen3.5-4B stays the first alternative if the user prefers its summaries.
-- **How**: in-process through `llama-cpp-2`, loaded and unloaded like the speech models (`cache.rs`), if it links beside ONNX Runtime. Otherwise, llama.cpp's own `llama-server` release binary as a Tauri sidecar on a loopback port, stopped after ten idle minutes.
-- **Before slice 5b is built**: install CMake, link `llama-cpp-2` into Zpeak, and measure what it adds to the app. Time it on a smaller Mac before fixing the trimming limit (60 or 30 sentences) and Better's budget. Also write a small held-out set of Selections to check summaries for claims the text does not make, with the Rust tidy step dropping line breaks, preambles and anything past the third sentence.
+- **How**: in process through `llama-cpp-2` (`language_model.rs`), loaded and unloaded like the speech models (`cache.rs`). Building Zpeak needs CMake; installing it needs nothing extra, as llama.cpp is compiled into the app.
+- **Before slice 5b ships**: time it on a smaller Mac before fixing the trimming limit (60 or 30 sentences) and Better's budget, and measure the app's size once Better Summarize calls it. Also write a small held-out set of Selections to check summaries for claims the text does not make, with the Rust tidy step dropping line breaks, preambles and anything past the third sentence.
+
+### Link check
+
+`llama-cpp-2` 0.1.161 (`default-features = false`, `metal`) builds inside Zpeak's own crate with no dependency clash, in about 80 s with CMake 4.4. `examples/llm.rs` loads the Decision Model, then the Language Model, summarizes three texts and asks the Decision Model again, all in one process: both stay right ("open Safari" → open website 0.99, "turn the volume up" → volume up 0.99), the summaries are word for word those of `llama-server`, and the first sentence comes 490–850 ms after the request for the documents and 2.1 s for the Aurora article. The process peaks at a 1.5 GB footprint with both models loaded.
+
+Its Metal kernels ship inside the library and compile the first time a Mac loads them: 3 s, then 0.01 s from macOS's cache, so a load takes 4.3 s once and 0.24–0.28 s after. The app binary grew by 5 MB, but nothing in the app calls the Language Model yet, so the linker may have left parts of llama.cpp out; measure again in slice 5b. llama.cpp's Metal start-up lines still reach stderr, which the app's log does not keep.
 
 ## Considered Options
 

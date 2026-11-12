@@ -77,7 +77,7 @@ A Rust core (Tauri 2) owns the Hotkeys, Selection capture and both models, which
 
 ## Build from source
 
-You need Rust (stable), Node 20+, pnpm and the Xcode command line tools.
+You need Rust (stable), Node 20+, pnpm, CMake (`brew install cmake`, for llama.cpp) and the Xcode command line tools. People who install the DMG need none of these.
 
 ```sh
 pnpm install
