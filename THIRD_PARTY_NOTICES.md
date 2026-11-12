@@ -9,6 +9,7 @@ Zpeak is MIT licensed. It bundles or downloads the following, each under its own
 | [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, in the [sherpa-onnx conversion](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) | Read Aloud Voices, with its American English lexicon | Apache License 2.0 | Bundled; the licence ships beside it in `Contents/Resources/models/kokoro-multi-lang-v1_0/LICENSE` |
 | [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, in the [sherpa-onnx int8 conversion](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) | Dictation | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Downloaded during Setup from the sherpa-onnx release |
 | The Decision Model: [Laya](https://huggingface.co/convaiinnovations/laya)'s decision head by Convai Innovations on [ModernBERT-base](https://huggingface.co/answerdotai/ModernBERT-base) by Answer.AI and LightOn, fine-tuned by Zpeak on Instructions written with [Qwen3.5](https://huggingface.co/Qwen) (Apache 2.0) | Commands | Apache License 2.0 | Downloaded when Command is turned on, from this repository's `decision-model-v1` release; LICENSE and NOTICE ship inside it |
+| The Language Model: [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) by the Qwen team, Alibaba Cloud, in [Unsloth's Q4_K_M GGUF conversion](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) | Better Summarize | Apache License 2.0 | Downloaded when the Language Model is turned on, from Hugging Face at a pinned revision, checked against a pinned SHA-256 |
 
 ## Runtimes
 
@@ -20,6 +21,8 @@ Zpeak is MIT licensed. It bundles or downloads the following, each under its own
 | [ort](https://github.com/pykeio/ort) and [tokenizers](https://github.com/huggingface/tokenizers), used by laya-onnx | MIT or Apache License 2.0 / Apache License 2.0 |
 | [Tauri](https://tauri.app) and its plugins | MIT or Apache License 2.0 |
 | [SQLite](https://sqlite.org), bundled through rusqlite | Public domain |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) and [ggml](https://github.com/ggml-org/ggml), compiled in, which run the Language Model | MIT |
+| [llama-cpp-2](https://github.com/utilityai/llama-cpp-rs), their Rust binding | MIT or Apache License 2.0 |
 
 ## Rust and JavaScript dependencies
 

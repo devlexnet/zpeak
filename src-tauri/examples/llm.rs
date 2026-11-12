@@ -1,13 +1,18 @@
-//! Better Summarize headless, with the Decision Model loaded in the same process: checks that
-//! llama.cpp and ONNX Runtime live side by side (ADR 0007) and times the first sentence.
-//! Run: cargo run --release --example llm -- ~/zpeak-spike-models/Qwen3-4B-Instruct-2507-Q4_K_M.gguf text.md ...
+//! Better Summarize headless through the app's own code path (`LanguageModel::summarize`), with
+//! the Decision Model loaded in the same process: checks that llama.cpp and ONNX Runtime live
+//! side by side (ADR 0007), times each sentence as Read Aloud would get it, and checks that the
+//! stop flag ends a summary while the prompt is still being read.
+//! Run: cargo run --release --example llm -- [model.gguf] text.md ... [longer]
+//! The model defaults to the installed one in the app's folder.
 
-use std::path::Path;
-use std::time::Instant;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use zpeak_lib::decision::{DecisionModel, DECISION_DIR};
-use zpeak_lib::language_model::{LanguageModel, SUMMARIZE};
-use zpeak_lib::summarize::relevant;
+use zpeak_lib::language_model::{Failure, LanguageModel, LANGUAGE_DIR, MODEL_FILE};
+use zpeak_lib::summarize::Length;
 
 fn peak_mb() -> f64 {
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
@@ -16,8 +21,20 @@ fn peak_mb() -> f64 {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let (model_file, texts) = args.split_first().expect("usage: llm <model.gguf> <text>...");
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let length = if args.iter().any(|a| a == "longer") {
+        Length::Longer
+    } else {
+        Length::Short
+    };
+    args.retain(|a| a != "longer");
+    let model_file = match args.first().filter(|a| a.ends_with(".gguf")) {
+        Some(_) => PathBuf::from(args.remove(0)),
+        None => PathBuf::from(std::env::var("HOME").unwrap())
+            .join("Library/Application Support/net.devlex.zpeak/models")
+            .join(LANGUAGE_DIR)
+            .join(MODEL_FILE),
+    };
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("models").join(DECISION_DIR);
     let decision = DecisionModel::load(&dir).expect("load the Decision Model");
@@ -25,38 +42,55 @@ fn main() {
     println!("Decision Model: {} {:.2}", d.guesses[0].operation, d.confidence);
 
     let started = Instant::now();
-    let model = LanguageModel::load(Path::new(model_file)).expect("load the Language Model");
+    let model = Arc::new(LanguageModel::load(&model_file).expect("load the Language Model"));
     println!("Language Model loaded in {:.2} s", started.elapsed().as_secs_f64());
+    let go = AtomicBool::new(false);
     model
-        .generate("Answer in one word.", "Hi", 2, |_| true)
+        .generate("Answer in one word.", "Hi", 2, &go, |_| true)
         .expect("warm up");
 
-    for path in texts {
+    for path in &args {
         let raw = std::fs::read_to_string(path).expect("read the text");
-        let (prose, total) = relevant(&raw, 60);
         let asked = Instant::now();
-        let mut first = None;
-        let mut so_far = String::new();
-        let answer = model
-            .generate(SUMMARIZE, &prose, 220, |piece| {
-                so_far.push_str(piece);
-                if first.is_none()
-                    && so_far.trim_end().ends_with(['.', '!', '?'])
-                    && so_far.split_whitespace().count() > 3
-                {
-                    first = Some(asked.elapsed());
-                }
-                true
+        let mut times = Vec::new();
+        let mut sentences = Vec::new();
+        let n = model
+            .summarize(&raw, length, &go, |s| {
+                times.push(format!("{:.0}", asked.elapsed().as_secs_f64() * 1000.0));
+                sentences.push(s);
             })
             .expect("summarize");
         println!(
-            "\n== {path}\n{total} sentences; first sentence {:.0} ms, done {:.2} s, peak {:.0} MB\n{}",
-            first.unwrap_or_default().as_secs_f64() * 1000.0,
-            asked.elapsed().as_secs_f64(),
-            peak_mb(),
-            answer.trim()
+            "\n== {path}\n{n} sentences at {} ms, peak {:.0} MB",
+            times.join(", "),
+            peak_mb()
+        );
+        for s in sentences {
+            println!("  {s}");
+        }
+    }
+
+    // Pressing the Hotkey again while a long prompt is read stops it within a batch.
+    if let Some(long) = args
+        .iter()
+        .max_by_key(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))
+    {
+        let raw = std::fs::read_to_string(long).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let s = stop.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            s.store(true, Ordering::Relaxed);
+        });
+        let asked = Instant::now();
+        let result = model.summarize(&raw, length, &stop, |_| {});
+        println!(
+            "\nstop after 150 ms: {:?} after {} ms",
+            result.err().unwrap_or(Failure::Other("not stopped".into())),
+            asked.elapsed().as_millis()
         );
     }
+
     let d = decision.decide("turn the volume up").expect("decide again");
     println!("\nDecision Model after: {} {:.2}", d.guesses[0].operation, d.confidence);
 }

@@ -150,6 +150,10 @@ pub fn run() {
                     .voice
                     .unload_if_idle(UNLOAD_AFTER);
                 handle
+                    .state::<read_aloud::ReadAloud>()
+                    .language
+                    .unload_if_idle(UNLOAD_AFTER);
+                handle
                     .state::<dictation::Dictation>()
                     .recognizer
                     .unload_if_idle(UNLOAD_AFTER);

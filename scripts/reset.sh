@@ -4,7 +4,7 @@
 #   scripts/reset.sh              quit Zpeak, reset its permissions (Accessibility, Microphone,
 #                                 Automation) and delete its settings, so Setup runs again
 #   scripts/reset.sh --uninstall  also delete /Applications/Zpeak.app, its login item and its logs
-#   scripts/reset.sh --data       also delete downloaded models (~1.1 GB) and Dictation History
+#   scripts/reset.sh --data       also delete downloaded models (~1.1 GB, ~3.6 GB with the Language Model) and Dictation History
 #
 # --uninstall and --data can be combined. Models and History are kept unless --data is given,
 # since the models take a while to download again.

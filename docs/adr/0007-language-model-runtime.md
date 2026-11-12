@@ -39,13 +39,13 @@ Run the Language Model with **llama.cpp**, not mistral.rs. It is faster on every
 
 - **Model: Qwen3-4B-Instruct-2507, Q4_K_M** (Apache 2.0, 2.5 GB), with the second prompt. It is the faster of the two at the same quality, and it has no thinking mode to switch off. Qwen3.5-4B stays the first alternative if the user prefers its summaries.
 - **How**: in process through `llama-cpp-2` (`language_model.rs`), loaded and unloaded like the speech models (`cache.rs`). Building Zpeak needs CMake; installing it needs nothing extra, as llama.cpp is compiled into the app.
-- **Before slice 5b ships**: time it on a smaller Mac before fixing the trimming limit (60 or 30 sentences) and Better's budget, and measure the app's size once Better Summarize calls it. Also write a small held-out set of Selections to check summaries for claims the text does not make, with the Rust tidy step dropping line breaks, preambles and anything past the third sentence.
+- **Before slice 5b ships**: time it on a smaller Mac before fixing the trimming limit (60 or 30 sentences) and Better's budget, and write a small held-out set of Selections to check summaries for claims the text does not make. The Rust tidy step (built) drops line breaks, Markdown, preambles and anything past the third sentence.
 
 ### Link check
 
 `llama-cpp-2` 0.1.161 (`default-features = false`, `metal`) builds inside Zpeak's own crate with no dependency clash, in about 80 s with CMake 4.4. `examples/llm.rs` loads the Decision Model, then the Language Model, summarizes three texts and asks the Decision Model again, all in one process: both stay right ("open Safari" → open website 0.99, "turn the volume up" → volume up 0.99), the summaries are word for word those of `llama-server`, and the first sentence comes 490–850 ms after the request for the documents and 2.1 s for the Aurora article. The process peaks at a 1.5 GB footprint with both models loaded.
 
-Its Metal kernels ship inside the library and compile the first time a Mac loads them: 3 s, then 0.01 s from macOS's cache, so a load takes 4.3 s once and 0.24–0.28 s after. The app binary grew by 5 MB, but nothing in the app calls the Language Model yet, so the linker may have left parts of llama.cpp out; measure again in slice 5b. llama.cpp's Metal start-up lines still reach stderr, which the app's log does not keep.
+Its Metal kernels ship inside the library and compile the first time a Mac loads them: 3 s, then 0.01 s from macOS's cache, so a load takes 4.3 s once and 0.24–0.28 s after. With Better Summarize calling it, llama.cpp adds 9 MB to the app binary (46 to 55 MB). llama.cpp's Metal start-up lines still reach stderr, which the app's log does not keep.
 
 ## Considered Options
 

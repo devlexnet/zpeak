@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::cache::Cached;
 use crate::console::{self, Status};
+use crate::language_model::{Failure, LanguageModel, LANGUAGE_DIR, MODEL_FILE};
 use crate::player::{Output, Player};
 use crate::settings::Store;
 use crate::voice::{Voice, KOKORO_DIR};
@@ -28,6 +29,8 @@ pub enum Skill {
 pub struct ReadAloud {
     playing: Mutex<Option<Playing>>,
     pub voice: Cached<Voice>,
+    /// Better Summarize's Language Model, when it is installed.
+    pub language: Arc<Cached<LanguageModel>>,
     output: Output,
 }
 
@@ -54,6 +57,7 @@ impl ReadAloud {
         Self {
             playing: Mutex::new(None),
             voice: Cached::new("Kokoro Voice"),
+            language: Arc::new(Cached::new("Language Model")),
             output,
         }
     }
@@ -192,12 +196,14 @@ fn run(
         started.elapsed().as_millis()
     );
 
-    let spoken = match skill {
-        Skill::AsWritten => text,
-        Skill::Summary => summary(app, text),
-    };
     console::status(app, Status::Speaking);
-    let result = speak(app, &spoken, voice, &stop, started);
+    let result = match skill {
+        Skill::AsWritten => speak(app, std::iter::once(text), voice, &stop, started, false),
+        Skill::Summary => match summary(app, text, &stop) {
+            Spoken::All(text) | Spoken::Quick(text) => speak(app, std::iter::once(text), voice, &stop, started, false),
+            Spoken::Better(sentences) => speak(app, sentences.into_iter(), voice, &stop, started, true),
+        },
+    };
     let mut playing = state.playing.lock().unwrap();
     // Ended by itself or stopped by the Hotkey; a newer Selection keeps playing.
     if playing.as_ref().is_none_or(|p| Arc::ptr_eq(&p.stop, &stop)) {
@@ -208,21 +214,23 @@ fn run(
     result
 }
 
-/// Quick Summarize's key sentences, or the whole Selection when it is already short.
-/// Only counts are logged, never the text.
-fn summary(app: &AppHandle, text: String) -> String {
+enum Spoken {
+    /// The Selection as written, as it is already short or has no sentences.
+    All(String),
+    /// Quick Summarize's key sentences.
+    Quick(String),
+    /// Better Summarize's sentences, arriving as the Language Model writes them.
+    Better(std::sync::mpsc::Receiver<String>),
+}
+
+/// What Summarize speaks: the whole Selection when it is already short; else Better's sentences
+/// when the Language Model is installed, falling back to Quick's if it fails before its first
+/// sentence. Only counts and timings are logged, never the text.
+fn summary(app: &AppHandle, text: String, stop: &Arc<AtomicBool>) -> Spoken {
     let started = Instant::now();
     let length = app.state::<Store>().get().summary_length;
-    match summarize::quick(&text, length) {
-        Ok(s) => {
-            log::info!(
-                "Summarize: kept {} of {} sentences in {} ms",
-                s.kept,
-                s.of,
-                started.elapsed().as_millis()
-            );
-            s.text
-        }
+    let quick = match summarize::quick(&text, length) {
+        Ok(s) => s,
         Err(why) => {
             log::info!("Summarize: read as written ({why:?})");
             indicator::hint(
@@ -232,48 +240,134 @@ fn summary(app: &AppHandle, text: String) -> String {
                     summarize::Unsummarized::NoProse => "No sentences to summarize, so reading it all",
                 },
             );
-            text
+            return Spoken::All(text);
         }
+    };
+    let Some(root) = models::locate(app, LANGUAGE_DIR) else {
+        log::info!(
+            "Summarize: Quick kept {} of {} sentences in {} ms",
+            quick.kept,
+            quick.of,
+            started.elapsed().as_millis()
+        );
+        return Spoken::Quick(quick.text);
+    };
+
+    // The model writes on its own thread and each sentence is spoken as it arrives, so the
+    // second is written while the first is heard. The first sentence decides between Better
+    // and Quick; once one is spoken, a later failure just ends the summary there.
+    indicator::working(app);
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let (first_tx, first_rx) = std::sync::mpsc::channel::<bool>();
+    let cache = app.state::<ReadAloud>().language.clone();
+    let writing = stop.clone();
+    std::thread::spawn(move || {
+        let model = match cache.get_or_load(|| LanguageModel::load(&root.join(LANGUAGE_DIR).join(MODEL_FILE))) {
+            Ok(model) => model,
+            Err(err) => {
+                log::error!("Summarize: {err}");
+                let _ = first_tx.send(false);
+                return;
+            }
+        };
+        let mut count = 0;
+        let result = model.summarize(&text, length, &writing, |sentence| {
+            if count == 0 {
+                log::info!(
+                    "Summarize: Better's first sentence {} ms after the Hotkey",
+                    started.elapsed().as_millis()
+                );
+                let _ = first_tx.send(true);
+            }
+            count += 1;
+            let _ = tx.send(sentence);
+        });
+        match result {
+            Ok(n) => log::info!(
+                "Summarize: Better spoke {n} sentences, written in {} ms",
+                started.elapsed().as_millis()
+            ),
+            Err(Failure::Stopped) => log::info!("Summarize: stopped while writing"),
+            Err(err) => log::error!("Summarize: Language Model failed after {count} sentences: {err}"),
+        }
+        if count == 0 {
+            let _ = first_tx.send(false);
+        }
+    });
+    // The Voice loads while the model writes, so a cold Voice adds nothing to the wait.
+    if let Err(err) = load_voice(app) {
+        log::error!("Read Aloud: {err}");
+    }
+    if first_rx.recv().unwrap_or(false) {
+        Spoken::Better(rx)
+    } else if stop.load(Ordering::Relaxed) {
+        indicator::hide(app);
+        Spoken::All(String::new())
+    } else {
+        indicator::hide(app);
+        log::info!(
+            "Summarize: falling back to Quick, {} of {} sentences",
+            quick.kept,
+            quick.of
+        );
+        Spoken::Quick(quick.text)
     }
 }
 
+fn load_voice(app: &AppHandle) -> Result<Arc<Voice>, String> {
+    app.state::<ReadAloud>().voice.get_or_load(|| {
+        let root = models::locate(app, KOKORO_DIR).ok_or("Kokoro model not found; run scripts/fetch-models.sh")?;
+        Voice::load(&root)
+    })
+}
+
+/// Speaks `parts` one after another through one Player, so they run on without a gap; a part
+/// may still be on its way while the one before is heard. `working` hides the Listening
+/// Indicator's working state when the first audio starts.
 fn speak(
     app: &AppHandle,
-    text: &str,
+    parts: impl Iterator<Item = String>,
     voice_name: Option<String>,
     stop: &Arc<AtomicBool>,
     started: Instant,
+    working: bool,
 ) -> Result<(), String> {
-    let voice = app.state::<ReadAloud>().voice.get_or_load(|| {
-        let root = models::locate(app, KOKORO_DIR).ok_or("Kokoro model not found; run scripts/fetch-models.sh")?;
-        Voice::load(&root)
-    })?;
+    let voice = load_voice(app)?;
     let settings = app.state::<Store>().get();
-    let (text, used) = pronounce::apply(text, &settings.pronunciations);
-    if used.iter().any(|&n| n > 0) {
-        let now = history::now_ms();
-        history::with(app, |h| {
-            for (entry, n) in settings.pronunciations.iter().zip(used).filter(|(_, n)| *n > 0) {
-                h.note_use(&entry.word, n, now);
-            }
-        });
-    }
     let speaker = voices::id(app, voice_name.as_deref().unwrap_or(&settings.voice));
     let output = app.state::<ReadAloud>().output.clone();
+    let hide = app.clone();
     let player = Arc::new(Player::start(voice.sample_rate(), stop.clone(), output, move || {
         log::info!(
             "Read Aloud: first audio {} ms after Hotkey",
             started.elapsed().as_millis()
         );
-    }));
-    let (p, s) = (player.clone(), stop.clone());
-    voice.speak(&text, speaker, settings.speed, move |samples| {
-        if s.load(Ordering::Relaxed) {
-            return false;
+        if working {
+            indicator::hide(&hide);
         }
-        p.push(samples);
-        true
-    });
+    }));
+    for part in parts {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        let (text, used) = pronounce::apply(&part, &settings.pronunciations);
+        if used.iter().any(|&n| n > 0) {
+            let now = history::now_ms();
+            history::with(app, |h| {
+                for (entry, n) in settings.pronunciations.iter().zip(used).filter(|(_, n)| *n > 0) {
+                    h.note_use(&entry.word, n, now);
+                }
+            });
+        }
+        let (p, s) = (player.clone(), stop.clone());
+        voice.speak(&text, speaker, settings.speed, move |samples| {
+            if s.load(Ordering::Relaxed) {
+                return false;
+            }
+            p.push(samples);
+            true
+        });
+    }
     player.finish();
     Ok(())
 }

@@ -32,6 +32,58 @@ impl Length {
     }
 }
 
+impl Length {
+    /// How many sentences Better Summarize asks the Language Model for, and speaks at most.
+    pub fn better_sentences(self) -> usize {
+        match self {
+            Length::Short => 3,
+            Length::Longer => 6,
+        }
+    }
+}
+
+/// Splits text that streams in piece by piece into whole sentences. A sentence counts as
+/// finished only once the next one has started, so "3." then "5" or "e." then "g." stay whole.
+#[derive(Default)]
+pub struct SentenceStream {
+    pending: String,
+}
+
+impl SentenceStream {
+    /// Adds a piece; returns the sentences it finished.
+    pub fn push(&mut self, piece: &str) -> Vec<String> {
+        self.pending.push_str(&piece.replace('\n', " "));
+        let mut parts = split(&self.pending);
+        let last = parts.pop().unwrap_or_default();
+        if !parts.is_empty() {
+            // Keep the unfinished sentence as written, trailing space included.
+            let start = self.pending.rfind(last.as_str()).unwrap_or(0);
+            self.pending.drain(..start);
+        }
+        parts
+    }
+
+    /// The last sentence, once the text has ended.
+    pub fn finish(self) -> Option<String> {
+        let rest = self.pending.trim();
+        (!rest.is_empty()).then(|| rest.to_owned())
+    }
+}
+
+/// A Language Model sentence ready to speak: Markdown marks, line breaks and stray quotes
+/// removed. None for a preamble ("Here is a summary:") or a sentence with no words.
+pub fn tidy(sentence: &str) -> Option<String> {
+    let plain = plain(sentence);
+    let plain = plain.trim_start_matches(|c: char| c == '-' || c == '•' || c.is_whitespace());
+    let plain = plain.trim_matches(|c: char| c == '"' || c == '\u{201c}' || c == '\u{201d}' || c.is_whitespace());
+    let lower = plain.to_lowercase();
+    let preamble = plain.ends_with(':')
+        || ["here is", "here's", "here are", "sure", "summary:", "in summary:"]
+            .iter()
+            .any(|p| lower.starts_with(p));
+    (!preamble && plain.chars().any(char::is_alphanumeric)).then(|| plain.to_owned())
+}
+
 /// A summary and how much of the Selection it kept.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
@@ -649,6 +701,52 @@ mod tests {
             .map(|p| ARTICLE.find(p.trim_end_matches('.')).unwrap())
             .collect();
         assert!(positions.windows(2).all(|w| w[0] < w[1]), "{}", s.text);
+    }
+
+    fn streamed(pieces: &[&str]) -> Vec<String> {
+        let mut stream = SentenceStream::default();
+        let mut out: Vec<String> = pieces.iter().flat_map(|p| stream.push(p)).collect();
+        out.extend(stream.finish());
+        out
+    }
+
+    #[test]
+    fn streamed_sentences_end_only_when_the_next_begins() {
+        assert_eq!(
+            streamed(&[
+                "It costs 3",
+                ".",
+                "5 dollars, e",
+                ".g",
+                ". for tea",
+                ".  \n",
+                "Then ",
+                "it rains",
+                "."
+            ]),
+            ["It costs 3.5 dollars, e.g. for tea.", "Then it rains."]
+        );
+        // Each sentence is handed on as soon as the next one starts.
+        let mut stream = SentenceStream::default();
+        assert!(stream.push("Bees make honey.").is_empty());
+        assert_eq!(stream.push(" They"), ["Bees make honey."]);
+        assert_eq!(stream.finish().as_deref(), Some("They"));
+    }
+
+    #[test]
+    fn tidies_model_sentences_for_speech() {
+        assert_eq!(tidy("Here is a summary:"), None);
+        assert_eq!(tidy("Sure, here it is."), None);
+        assert_eq!(
+            tidy("**Auroras** are lights in the `sky`.  "),
+            Some("Auroras are lights in the sky.".into())
+        );
+        assert_eq!(
+            tidy("- \"Bees pollinate crops.\""),
+            Some("Bees pollinate crops.".into())
+        );
+        assert_eq!(tidy(" ... "), None);
+        assert_eq!(tidy("Zoë’s café opens at 9."), Some("Zoë’s café opens at 9.".into()));
     }
 
     #[test]

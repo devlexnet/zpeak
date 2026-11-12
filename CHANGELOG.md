@@ -6,7 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
-- **Summarize**: mark text and press ⌃⌥M to hear its key sentences instead of all of it. Runs on the Mac with nothing to download.
+- **Summarize**: mark text and press ⌃⌥M to hear its key sentences instead of all of it. Runs on the Mac with nothing to download. With the Language Model installed (2.5 GB), it speaks a written summary instead, starting about half a second after the Hotkey for a page.
 
 ## [0.1.0] - not yet released
 
