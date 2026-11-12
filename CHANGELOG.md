@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Summarize**: mark text and press ⌃⌥M to hear its key sentences instead of all of it. Runs on the Mac with nothing to download.
+
 ## [0.1.0] - not yet released
 
 First public release, macOS (Apple Silicon) only, English only.

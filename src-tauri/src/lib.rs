@@ -21,6 +21,7 @@ pub mod recognizer;
 mod selection;
 mod settings;
 mod setup;
+pub mod summarize;
 mod tray;
 pub mod voice;
 mod voices;

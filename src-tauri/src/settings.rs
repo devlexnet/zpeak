@@ -12,6 +12,8 @@ use tauri::{AppHandle, Manager};
 pub enum Target {
     ReadAloud,
     Dictation,
+    /// Read Aloud's Summarize Skill.
+    Summarize,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -36,6 +38,7 @@ pub struct Settings {
     pub microphone: Option<String>,
     /// A Dictation starting with this word is an Instruction.
     pub wake_word: String,
+    pub summary_length: crate::summarize::Length,
 }
 
 impl Default for Settings {
@@ -44,6 +47,7 @@ impl Default for Settings {
             hotkeys: vec![
                 (Target::ReadAloud, "Control+Alt+KeyR".into()),
                 (Target::Dictation, "Control+Alt+KeyS".into()),
+                (Target::Summarize, "Control+Alt+KeyM".into()),
             ],
             vocabulary: vec!["Zpeak".into()],
             speed: 1.0,
@@ -55,6 +59,7 @@ impl Default for Settings {
             set_up: false,
             microphone: None,
             wake_word: "Zpeak".into(),
+            summary_length: Default::default(),
         }
     }
 }
@@ -109,6 +114,17 @@ impl Settings {
     pub fn hotkey(&self, target: Target) -> Option<&str> {
         self.hotkeys.iter().find(|(t, _)| *t == target).map(|(_, k)| k.as_str())
     }
+
+    /// Settings saved before a Hotkey existed get its default keys, unless the user has
+    /// already given those keys to another Hotkey.
+    fn add_new_hotkeys(&mut self) {
+        for (target, keys) in Settings::default().hotkeys {
+            let taken = self.hotkeys.iter().any(|(_, k)| k.eq_ignore_ascii_case(&keys));
+            if self.hotkey(target).is_none() && !taken {
+                self.hotkeys.push((target, keys));
+            }
+        }
+    }
 }
 
 pub struct Store {
@@ -126,6 +142,10 @@ impl Store {
                 serde_json::from_str(&s)
                     .map_err(|e| log::warn!("ignoring unreadable settings: {e}"))
                     .ok()
+            })
+            .map(|mut s: Settings| {
+                s.add_new_hotkeys();
+                s
             })
             .unwrap_or_default();
         Self {
@@ -253,6 +273,21 @@ mod tests {
         assert_eq!(s.volume, 1.0);
         assert!(!s.history);
         assert_eq!(s.retention, Retention::Month);
+    }
+
+    #[test]
+    fn older_settings_get_the_summarize_hotkey_unless_its_keys_are_taken() {
+        let mut s: Settings = serde_json::from_str(V0_1).unwrap();
+        s.add_new_hotkeys();
+        assert_eq!(s.hotkey(Target::Summarize), Some("Control+Alt+KeyM"));
+        assert_eq!(s.hotkey(Target::ReadAloud), Some("Mouse5"));
+
+        let mut s: Settings =
+            serde_json::from_str(r#"{"hotkeys": [["read_aloud", "control+alt+KeyM"], ["dictation", "Mouse4"]]}"#)
+                .unwrap();
+        s.add_new_hotkeys();
+        assert_eq!(s.hotkey(Target::Summarize), None);
+        assert_eq!(s.hotkeys.len(), 2);
     }
 
     #[test]

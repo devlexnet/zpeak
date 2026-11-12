@@ -11,10 +11,19 @@ use crate::console::{self, Status};
 use crate::player::{Output, Player};
 use crate::settings::Store;
 use crate::voice::{Voice, KOKORO_DIR};
-use crate::{history, indicator, models, pronounce, selection, voices};
+use crate::{history, indicator, models, pronounce, selection, summarize, voices};
 
 /// How often the Console's meter hears the output level.
 const LEVEL_EVERY: Duration = Duration::from_millis(33);
+
+/// What Read Aloud does with the Selection.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Skill {
+    #[default]
+    AsWritten,
+    Summary,
+}
 
 pub struct ReadAloud {
     playing: Mutex<Option<Playing>>,
@@ -23,6 +32,7 @@ pub struct ReadAloud {
 }
 
 struct Playing {
+    /// The Selection as captured, not what is spoken, so pressing again stops.
     text: String,
     stop: Arc<AtomicBool>,
 }
@@ -53,7 +63,7 @@ pub fn set_volume(app: &AppHandle, volume: f32) {
     app.state::<ReadAloud>().output.set_volume(volume);
 }
 
-pub fn trigger(app: &AppHandle) {
+pub fn trigger(app: &AppHandle, skill: Skill) {
     let started = Instant::now();
     // Accessibility can't reliably read Zpeak's own web views, so a Zpeak
     // window (Setup's practice text) sends its Selection back through `read_text`.
@@ -63,13 +73,13 @@ pub fn trigger(app: &AppHandle) {
             .into_values()
             .find(|w| w.is_focused().unwrap_or(false))
         {
-            let _ = window.emit_to(window.label(), "read-selection", ());
+            let _ = window.emit_to(window.label(), "read-selection", skill);
         }
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(err) = run(&app, started, selection::capture(), None) {
+        if let Err(err) = run(&app, started, selection::capture(), skill, None) {
             log::error!("Read Aloud: {err}");
         }
     });
@@ -77,11 +87,12 @@ pub fn trigger(app: &AppHandle) {
 
 /// The Selection in one of Zpeak's own windows, sent back for `read-selection`.
 #[tauri::command]
-pub fn read_text(app: AppHandle, text: String) {
+pub fn read_text(app: AppHandle, text: String, skill: Option<Skill>) {
     let text = text.trim().to_owned();
     let app2 = app.clone();
     std::thread::spawn(move || {
-        if let Err(err) = run(&app2, Instant::now(), (!text.is_empty()).then_some(text), None) {
+        let selection = (!text.is_empty()).then_some(text);
+        if let Err(err) = run(&app2, Instant::now(), selection, skill.unwrap_or_default(), None) {
             log::error!("Read Aloud: {err}");
         }
     });
@@ -99,7 +110,7 @@ pub fn play(app: AppHandle, text: String) {
     if state.playing.lock().unwrap().is_some() {
         return;
     }
-    read_text(app, text);
+    read_text(app, text, None);
 }
 
 /// The Console's Pause; acts on whatever is playing.
@@ -128,7 +139,7 @@ pub fn stop(app: AppHandle) {
 #[tauri::command]
 pub fn preview(app: AppHandle, text: String, voice: Option<String>) {
     std::thread::spawn(move || {
-        if let Err(err) = run(&app, Instant::now(), Some(text), voice) {
+        if let Err(err) = run(&app, Instant::now(), Some(text), Skill::AsWritten, voice) {
             log::error!("Read Aloud: {err}");
         }
     });
@@ -138,14 +149,20 @@ pub fn preview(app: AppHandle, text: String, voice: Option<String>) {
 pub fn say(app: &AppHandle, text: String) {
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(err) = run(&app, Instant::now(), Some(text), None) {
+        if let Err(err) = run(&app, Instant::now(), Some(text), Skill::AsWritten, None) {
             log::error!("Read Aloud: {err}");
         }
     });
 }
 
 /// `voice` overrides the chosen Voice, for previews.
-fn run(app: &AppHandle, started: Instant, selection: Option<String>, voice: Option<String>) -> Result<(), String> {
+fn run(
+    app: &AppHandle,
+    started: Instant,
+    selection: Option<String>,
+    skill: Skill,
+    voice: Option<String>,
+) -> Result<(), String> {
     let state = app.state::<ReadAloud>();
     let (text, stop) = {
         let mut playing = state.playing.lock().unwrap();
@@ -175,8 +192,12 @@ fn run(app: &AppHandle, started: Instant, selection: Option<String>, voice: Opti
         started.elapsed().as_millis()
     );
 
+    let spoken = match skill {
+        Skill::AsWritten => text,
+        Skill::Summary => summary(app, text),
+    };
     console::status(app, Status::Speaking);
-    let result = speak(app, &text, voice, &stop, started);
+    let result = speak(app, &spoken, voice, &stop, started);
     let mut playing = state.playing.lock().unwrap();
     // Ended by itself or stopped by the Hotkey; a newer Selection keeps playing.
     if playing.as_ref().is_none_or(|p| Arc::ptr_eq(&p.stop, &stop)) {
@@ -185,6 +206,29 @@ fn run(app: &AppHandle, started: Instant, selection: Option<String>, voice: Opti
         console::status(app, Status::Ready);
     }
     result
+}
+
+/// Quick Summarize's key sentences, or the whole Selection when it is already short.
+/// Only counts are logged, never the text.
+fn summary(app: &AppHandle, text: String) -> String {
+    let started = Instant::now();
+    let length = app.state::<Store>().get().summary_length;
+    match summarize::quick(&text, length) {
+        Some(s) => {
+            log::info!(
+                "Summarize: kept {} of {} sentences in {} ms",
+                s.kept,
+                s.of,
+                started.elapsed().as_millis()
+            );
+            s.text
+        }
+        None => {
+            log::info!("Summarize: short enough to read as written");
+            indicator::hint(app, "Short enough to read in full");
+            text
+        }
+    }
 }
 
 fn speak(
