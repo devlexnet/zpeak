@@ -25,8 +25,9 @@ pub const MODEL_FILE: &str = "Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
 
 /// Room for the prompt and the answer.
 const CONTEXT: u32 = 4096;
-/// Prompt tokens decoded per batch; the stop flag is checked between batches.
-const BATCH: usize = 512;
+/// Prompt tokens decoded per batch; the stop flag is checked between batches, so pressing again
+/// stops a long prompt within about 0.2 s (512 took up to 0.75 s, at no gain in speed).
+const BATCH: usize = 256;
 /// Sentences of the Selection sent to the model, then fewer if that is too long.
 const SENTENCES: [usize; 2] = [60, 30];
 /// The most tokens a summary may take; three short sentences use about 60.
