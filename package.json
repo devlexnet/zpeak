@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "app:install": "scripts/install.sh",
+    "app:reset": "scripts/reset.sh",
+    "app:uninstall": "scripts/reset.sh --uninstall",
+    "app:purge": "scripts/reset.sh --uninstall --data"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4"
