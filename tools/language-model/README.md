@@ -8,11 +8,13 @@ hf download unsloth/Qwen3-4B-Instruct-2507-GGUF Qwen3-4B-Instruct-2507-Q4_K_M.gg
 hf download unsloth/Qwen3.5-4B-GGUF Qwen3.5-4B-Q4_K_M.gguf --local-dir .
 
 # The trimmed prose each runtime is given: Quick Summarize's sentences, at most 60.
-cd src-tauri && cargo run --release --example summarize -- ../docs/architecture.md relevant > trimmed/architecture.txt
+# From tools/language-model:
+mkdir -p trimmed && for f in ../../docs/architecture.md ../../CONTRIBUTING.md; do
+  cargo run -q --release --manifest-path ../../src-tauri/Cargo.toml --example summarize -- "$f" relevant > "trimmed/$(basename "$f").txt"
+done
 
-# mistral.rs, in process (first prompt only)
-cd tools/language-model/rust
-MISTRALRS_METAL_PRECOMPILE=0 cargo run --release -- ~/zpeak-spike-models Qwen3-4B-Instruct-2507-Q4_K_M.gguf ../../../docs/architecture.md
+# mistral.rs, in process (first prompt only; it trims the files itself)
+(cd rust && MISTRALRS_METAL_PRECOMPILE=0 cargo run --release -- ~/zpeak-spike-models Qwen3-4B-Instruct-2507-Q4_K_M.gguf ../../../docs/architecture.md)
 
 # llama.cpp, through llama-server (brew install llama.cpp); PROMPT=v1 for the first prompt
 llama-server -m ~/zpeak-spike-models/Qwen3-4B-Instruct-2507-Q4_K_M.gguf --port 8091 -ngl 99 -c 8192 --jinja &

@@ -12,14 +12,14 @@ Both runtimes got the same input: six Selections run through `summarize::relevan
 |---|---|---|---|
 | Download | 2.50 GB | 2.50 GB | 2.74 GB |
 | Load (warm disk) | 3.3 s; 35.5 s the first time, compiling Metal kernels | 0.9 s | about 1 s |
-| Peak memory footprint | 6.4 GB (8.6 GB on the first run) | 2.1 GB | 1.9 GB |
+| Peak memory footprint | 6.4 GB on a short Selection, 8.6 GB with the long ones (its default context and buffers) | 2.1 GB (8k context) | 1.9 GB (8k context) |
 | First sentence, Zpeak documents | 650–1,080 ms | 505–986 ms | 556–1,041 ms |
 | First sentence, Wikipedia | 2.7–3.4 s | 2.1–2.5 s | 2.3–2.5 s |
 | Generation | 80–81 tok/s (67–68 on long input) | 102–103 tok/s (92–94) | 82–86 tok/s (79–83) |
 | Prompt reading | about 1,000 tok/s | 1,130–1,245 tok/s | 910–1,140 tok/s |
-| Added to the app | 64 MB binary | not measured (see below) | same as llama.cpp |
+| Size | 64 MB spike binary (tokio and the spike included) | not measured (see below) | same as llama.cpp |
 
-Times are with the model loaded and warmed by one short request, as the app would keep it between presses. Long Selections are bound by reading the prompt (about 2,500 tokens), so the trimming limit sets their wait: 30 sentences instead of 60 would roughly halve it.
+Times are with the model loaded and warmed by one short request, as the app would keep it between presses. Every number is from the M4 Max; a base 8 or 16 GB Mac will read prompts several times slower, which matters most for long Selections. Long Selections are bound by reading the prompt (about 2,500 tokens), so the trimming limit sets their wait: 30 sentences instead of 60 would roughly halve it.
 
 **Summaries.** With the first prompt, Qwen3 wrote concrete but long sentences (about 30 words), and Qwen3.5 shorter, vaguer ones that often opened "This text explains…". A second prompt (three sentences under 20 words each, never "the text", only what the text says; `llama.py`'s `SYSTEM`) made both short and speakable, at 34–58 tokens, so the whole summary is done in 0.6–1.1 s for the documents and 2.4–2.9 s for the articles. Across the six texts each model still made about one loose claim (Qwen3: "Parakeet … keeps filler words"; Qwen3.5: "Users can choose cloud models for higher accuracy", which ADR 0004 rejects). Qwen3 also broke lines between sentences, which the Rust tidy step has to remove. Neither is clearly better at summarizing. Qwen3 is about 20% faster to generate and slightly more specific.
 
@@ -29,17 +29,17 @@ Times are with the model loaded and warmed by one short request, as the app woul
 - It cannot be built into Zpeak as it stands: mistral.rs needs `serde-saphyr` 0.0.16, which wants `regex` below 1.13, and `laya-onnx` (the Decision Model) needs `regex` 1.13.1 or later. A fork of one of them would be needed.
 - Its build compiles Metal kernels with Xcode's Metal Toolchain, a separate download that CI would need too. `MISTRALRS_METAL_PRECOMPILE=0` compiles them at runtime instead. That works on 0.8.1, but makes the user's first load take 35 s. On v0.9.5 the runtime compile fails outright: two kernels define the same Metal function constant.
 - It reads Qwen3.5 only as a full-size vision model, not as a GGUF file, in 0.8.1.
-- It holds three times the memory of llama.cpp for the same file.
+- It held three times the memory of llama.cpp for the same file. The two were not set up alike (llama.cpp capped at an 8k context, mistral.rs at its defaults), and mistral.rs was not tuned further, as the points above already rule it out.
 
 **llama.cpp in practice.** Its Metal kernels ship as source inside the library and compile when it loads; Homebrew's build loaded in under a second on a Mac without the Metal Toolchain. It reads both models' GGUF files. In-process use goes through [`llama-cpp-2`](https://github.com/utilityai/llama-cpp-rs) (MIT or Apache 2.0, 0.1.161 from 2026-11-03), which builds llama.cpp with CMake, not yet installed on the test Mac. That it links beside ONNX Runtime and `laya-onnx`, and what it adds to the app, is not checked yet.
 
 ## Decision (proposed)
 
-Run the Language Model with **llama.cpp**, not mistral.rs. It is faster on every measure, holds a third of the memory, loads in under a second without a toolchain download, and reads the newer Qwen models too.
+Run the Language Model with **llama.cpp**, not mistral.rs. It is faster on every measure, used far less memory as set up here, loads in under a second without a toolchain download, and reads the newer Qwen models too.
 
 - **Model: Qwen3-4B-Instruct-2507, Q4_K_M** (Apache 2.0, 2.5 GB), with the second prompt. It is the faster of the two at the same quality, and it has no thinking mode to switch off. Qwen3.5-4B stays the first alternative if the user prefers its summaries.
 - **How**: in-process through `llama-cpp-2`, loaded and unloaded like the speech models (`cache.rs`), if it links beside ONNX Runtime. Otherwise, llama.cpp's own `llama-server` release binary as a Tauri sidecar on a loopback port, stopped after ten idle minutes.
-- **Before slice 5b is built**: install CMake, link `llama-cpp-2` into Zpeak, and measure what it adds to the app. Also write a small held-out set of Selections to check summaries for claims the text does not make, with the Rust tidy step dropping line breaks, preambles and anything past the third sentence.
+- **Before slice 5b is built**: install CMake, link `llama-cpp-2` into Zpeak, and measure what it adds to the app. Time it on a smaller Mac before fixing the trimming limit (60 or 30 sentences) and Better's budget. Also write a small held-out set of Selections to check summaries for claims the text does not make, with the Rust tidy step dropping line breaks, preambles and anything past the third sentence.
 
 ## Considered Options
 
