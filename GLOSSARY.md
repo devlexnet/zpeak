@@ -80,6 +80,10 @@ _Avoid_: Secondary language
 The model on the user's machine that reads an Instruction and chooses what to do with it: the Skill, the operation and its target.
 _Avoid_: Router, classifier, AI, LLM
 
+**Language Model**:
+The one small model Zpeak runs itself, downloaded when the user turns it on, that writes Better summaries, Explains and does Cleanup's model pass.
+_Avoid_: LLM, AI, Quality mode
+
 **Model Provider**:
 An optional outside source of answers for Skills, for users who want a bigger model than the ones Zpeak runs itself: Cloud (a remote service using the user's own key) or an existing local server such as Ollama.
 _Avoid_: AI backend, LLM, engine
