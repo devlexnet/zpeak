@@ -214,7 +214,7 @@ fn summary(app: &AppHandle, text: String) -> String {
     let started = Instant::now();
     let length = app.state::<Store>().get().summary_length;
     match summarize::quick(&text, length) {
-        Some(s) => {
+        Ok(s) => {
             log::info!(
                 "Summarize: kept {} of {} sentences in {} ms",
                 s.kept,
@@ -223,9 +223,15 @@ fn summary(app: &AppHandle, text: String) -> String {
             );
             s.text
         }
-        None => {
-            log::info!("Summarize: short enough to read as written");
-            indicator::hint(app, "Short enough to read in full");
+        Err(why) => {
+            log::info!("Summarize: read as written ({why:?})");
+            indicator::hint(
+                app,
+                match why {
+                    summarize::Unsummarized::Short => "Short enough to read in full",
+                    summarize::Unsummarized::NoProse => "No sentences to summarize, so reading it all",
+                },
+            );
             text
         }
     }

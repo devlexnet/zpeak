@@ -22,10 +22,10 @@ fn main() {
     };
     let started = std::time::Instant::now();
     match quick(&text, length) {
-        Some(s) => {
+        Ok(s) => {
             eprintln!("kept {} of {} sentences in {:?}", s.kept, s.of, started.elapsed());
             println!("{}", s.text);
         }
-        None => eprintln!("short enough to read as written"),
+        Err(why) => eprintln!("read as written: {why:?}"),
     }
 }

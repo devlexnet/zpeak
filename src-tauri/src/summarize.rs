@@ -40,22 +40,41 @@ pub struct Summary {
     pub of: usize,
 }
 
-/// The Selection's key sentences, or None when it is already about as short as its summary
-/// and should be read as written.
-pub fn quick(text: &str, length: Length) -> Option<Summary> {
-    let sentences = sentences(text);
+/// Why a Selection is read as written instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unsummarized {
+    /// It is already about as short as its summary.
+    Short,
+    /// It is mostly headings or short lines (a list of names, a chat log), not sentences.
+    NoProse,
+}
+
+/// The most sentences ranked, so a whole long document (⌘A on a book) answers at once:
+/// ranking is quadratic, and 300 sentences take tens of milliseconds.
+const MOST_RANKED: usize = 300;
+/// How many earlier sentences each one is checked against for repeats.
+const REPEAT_WINDOW: usize = 50;
+
+/// The Selection's key sentences, or why it should be read as written.
+pub fn quick(text: &str, length: Length) -> Result<Summary, Unsummarized> {
+    let (sentences, headings) = sentences(text);
     let total = sentences.len();
     let keep = length.keep(total);
     if total <= keep + 1 {
-        return None;
+        return Err(if headings > total {
+            Unsummarized::NoProse
+        } else {
+            Unsummarized::Short
+        });
     }
-    let words: Vec<HashSet<String>> = sentences.iter().map(|s| content_words(&s.text)).collect();
+    let ranked = candidates(&sentences);
+    let words: Vec<HashSet<String>> = ranked.iter().map(|&i| content_words(&sentences[i].text)).collect();
     let rank = text_rank(&words);
-    let scores: Vec<f64> = sentences
+    let scores: Vec<f64> = ranked
         .iter()
         .zip(&rank)
-        .enumerate()
-        .map(|(i, (s, r))| {
+        .map(|(&i, r)| {
+            let s = &sentences[i];
             let mut score = *r;
             if i == 0 {
                 score *= 2.0;
@@ -74,20 +93,39 @@ pub fn quick(text: &str, length: Length) -> Option<Summary> {
             score
         })
         .collect();
-    let mut order: Vec<usize> = (0..total).collect();
+    let mut order: Vec<usize> = (0..ranked.len()).collect();
     order.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]).then(a.cmp(&b)));
-    let mut picked = order[..keep].to_vec();
+    let keep = keep.min(ranked.len());
+    let mut picked: Vec<usize> = order[..keep].iter().map(|&k| ranked[k]).collect();
     picked.sort_unstable();
     let text = picked
         .iter()
         .map(|&i| sentences[i].text.as_str())
         .collect::<Vec<_>>()
         .join(" ");
-    Some(Summary {
+    Ok(Summary {
         text,
         kept: keep,
         of: total,
     })
+}
+
+/// Which sentences are ranked: all of them, or for a long text the first, each section's
+/// lead and an even spread of the rest, up to MOST_RANKED.
+fn candidates(sentences: &[Sentence]) -> Vec<usize> {
+    let total = sentences.len();
+    if total <= MOST_RANKED {
+        return (0..total).collect();
+    }
+    let mut chosen: Vec<usize> = std::iter::once(0)
+        .chain((1..total).filter(|&i| sentences[i].leads_section))
+        .take(MOST_RANKED / 2)
+        .collect();
+    let room = MOST_RANKED - chosen.len();
+    chosen.extend((0..room).map(|k| k * total / room));
+    chosen.sort_unstable();
+    chosen.dedup();
+    chosen
 }
 
 #[derive(Debug)]
@@ -97,8 +135,10 @@ struct Sentence {
     leads_section: bool,
 }
 
-/// The text's sentences, without headings, code, boilerplate or repeats.
-fn sentences(text: &str) -> Vec<Sentence> {
+/// The text's sentences, without headings, code, boilerplate or repeats, and how many
+/// heading lines it had.
+fn sentences(text: &str) -> (Vec<Sentence>, usize) {
+    let mut headings = 0;
     let mut out: Vec<Sentence> = Vec::new();
     let mut seen: Vec<HashSet<String>> = Vec::new();
     let mut after_heading = false;
@@ -111,7 +151,7 @@ fn sentences(text: &str) -> Vec<Sentence> {
                 continue;
             }
             let words = content_words(&s);
-            if words.is_empty() || seen.iter().any(|w| similar(w, &words)) {
+            if words.is_empty() || seen.iter().rev().take(REPEAT_WINDOW).any(|w| similar(w, &words)) {
                 continue;
             }
             seen.push(words);
@@ -154,6 +194,7 @@ fn sentences(text: &str) -> Vec<Sentence> {
         if heading_mark || (paragraph.is_empty() && !carries_on && heading(trimmed)) {
             flush(&mut paragraph, &mut after_heading, &mut out);
             after_heading = true;
+            headings += 1;
             continue;
         }
         if let Some(item) = bullet(trimmed) {
@@ -172,7 +213,7 @@ fn sentences(text: &str) -> Vec<Sentence> {
         paragraph.push_str(trimmed);
     }
     flush(&mut paragraph, &mut after_heading, &mut out);
-    out
+    (out, headings)
 }
 
 /// A line as it would be read: HTML tags, Markdown images, link targets, emphasis marks,
@@ -461,7 +502,7 @@ mod tests {
     use super::*;
 
     fn texts(text: &str) -> Vec<String> {
-        sentences(text).into_iter().map(|s| s.text).collect()
+        sentences(text).0.into_iter().map(|s| s.text).collect()
     }
 
     #[test]
@@ -480,7 +521,7 @@ mod tests {
 
     #[test]
     fn skips_headings_code_and_boilerplate_and_marks_sections() {
-        let got = sentences(
+        let (got, _) = sentences(
             "# Install\nRun the installer first.\nIt takes a minute.\n\n```\ncargo build. Then run.\n```\n\nUsage\nOpen the app from the menu.\n\n© 2026 Example. All rights reserved.",
         );
         let text: Vec<&str> = got.iter().map(|s| s.text.as_str()).collect();
@@ -538,8 +579,29 @@ mod tests {
 
     #[test]
     fn short_selection_is_read_as_written() {
-        assert_eq!(quick("One. Two sentences here. And three.", Length::Short), None);
-        assert_eq!(quick("A. B c d. E f. G h.", Length::Short), None);
+        assert_eq!(
+            quick("One. Two sentences here. And three.", Length::Short),
+            Err(Unsummarized::Short)
+        );
+        assert_eq!(quick("A. B c d. E f. G h.", Length::Short), Err(Unsummarized::Short));
+    }
+
+    #[test]
+    fn lines_without_sentences_are_not_called_short() {
+        let chat: Vec<String> = (0..30).map(|i| format!("Alice Message number {i}")).collect();
+        assert_eq!(quick(&chat.join("\n"), Length::Short), Err(Unsummarized::NoProse));
+    }
+
+    #[test]
+    fn a_very_long_text_ranks_a_spread_of_its_sentences() {
+        let text: String = (0..3000)
+            .map(|i| format!("Sentence {i} talks about topic{} and topic{} today. ", i % 97, i % 89))
+            .collect();
+        let started = std::time::Instant::now();
+        let s = quick(&text, Length::Longer).unwrap();
+        assert!(s.of > 2500, "{}", s.of);
+        assert_eq!(s.kept, 20);
+        assert!(started.elapsed().as_millis() < 2000, "{:?}", started.elapsed());
     }
 
     const ARTICLE: &str = "Solar panels turn sunlight into electricity using photovoltaic cells. \
