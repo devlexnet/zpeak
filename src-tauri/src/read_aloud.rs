@@ -8,7 +8,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::cache::Cached;
 use crate::console::{self, Status};
-use crate::language_model::{Failure, LanguageModel, LANGUAGE_DIR, MODEL_FILE};
+use crate::language_model::{Failure, LanguageModel, Task, LANGUAGE_DIR, MODEL_FILE};
 use crate::player::{Output, Player};
 use crate::settings::Store;
 use crate::voice::{Voice, KOKORO_DIR};
@@ -24,6 +24,8 @@ pub enum Skill {
     #[default]
     AsWritten,
     Summary,
+    /// What the Selection is or means; needs the Language Model.
+    Explain,
 }
 
 pub struct ReadAloud {
@@ -203,6 +205,10 @@ fn run(
             Spoken::All(text) | Spoken::Quick(text) => speak(app, std::iter::once(text), voice, &stop, started, false),
             Spoken::Better(sentences) => speak(app, sentences.into_iter(), voice, &stop, started, true),
         },
+        Skill::Explain => match explain(app, text, &stop) {
+            Some(sentences) => speak(app, sentences.into_iter(), voice, &stop, started, true),
+            None => Ok(()),
+        },
     };
     let mut playing = state.playing.lock().unwrap();
     // Ended by itself or stopped by the Hotkey; a newer Selection keeps playing.
@@ -243,7 +249,7 @@ fn summary(app: &AppHandle, text: String, stop: &Arc<AtomicBool>) -> Spoken {
             return Spoken::All(text);
         }
     };
-    let Some(root) = models::locate(app, LANGUAGE_DIR) else {
+    if models::locate(app, LANGUAGE_DIR).is_none() {
         log::info!(
             "Summarize: Quick kept {} of {} sentences in {} ms",
             quick.kept,
@@ -251,11 +257,53 @@ fn summary(app: &AppHandle, text: String, stop: &Arc<AtomicBool>) -> Spoken {
             started.elapsed().as_millis()
         );
         return Spoken::Quick(quick.text);
-    };
+    }
 
-    // The model writes on its own thread and each sentence is spoken as it arrives, so the
-    // second is written while the first is heard. The first sentence decides between Better
-    // and Quick; once one is spoken, a later failure just ends the summary there.
+    match from_model(app, Task::Summarize(length), text, stop, started) {
+        Some(sentences) => Spoken::Better(sentences),
+        None if stop.load(Ordering::Relaxed) => Spoken::All(String::new()),
+        None => {
+            log::info!(
+                "Summarize: falling back to Quick, {} of {} sentences",
+                quick.kept,
+                quick.of
+            );
+            Spoken::Quick(quick.text)
+        }
+    }
+}
+
+/// Explain's sentences, or None when the Language Model is missing or failed (the Listening
+/// Indicator says which). Only counts and timings are logged, never the text.
+fn explain(app: &AppHandle, text: String, stop: &Arc<AtomicBool>) -> Option<std::sync::mpsc::Receiver<String>> {
+    if models::locate(app, LANGUAGE_DIR).is_none() {
+        log::info!("Explain: the Language Model is not installed");
+        indicator::hint(app, "Explain needs the Language Model, which isn't installed");
+        return None;
+    }
+    let sentences = from_model(app, Task::Explain, text, stop, Instant::now());
+    if sentences.is_none() && !stop.load(Ordering::Relaxed) {
+        indicator::hint(app, "Couldn't explain that. Try again");
+    }
+    sentences
+}
+
+/// Runs `task` on the Language Model on its own thread and hands back its sentences as they
+/// are written, so the second is written while the first is heard. Waits for the first
+/// sentence, showing the Listening Indicator working meanwhile; None if the model is missing,
+/// fails or is stopped before it. Once a sentence is out, a later failure just ends the answer.
+fn from_model(
+    app: &AppHandle,
+    task: Task,
+    text: String,
+    stop: &Arc<AtomicBool>,
+    started: Instant,
+) -> Option<std::sync::mpsc::Receiver<String>> {
+    let root = models::locate(app, LANGUAGE_DIR)?;
+    let name = match task {
+        Task::Summarize(_) => "Summarize",
+        Task::Explain => "Explain",
+    };
     indicator::working(app);
     let (tx, rx) = std::sync::mpsc::channel::<String>();
     let (first_tx, first_rx) = std::sync::mpsc::channel::<bool>();
@@ -265,16 +313,16 @@ fn summary(app: &AppHandle, text: String, stop: &Arc<AtomicBool>) -> Spoken {
         let model = match cache.get_or_load(|| LanguageModel::load(&root.join(LANGUAGE_DIR).join(MODEL_FILE))) {
             Ok(model) => model,
             Err(err) => {
-                log::error!("Summarize: {err}");
+                log::error!("{name}: {err}");
                 let _ = first_tx.send(false);
                 return;
             }
         };
         let mut count = 0;
-        let result = model.summarize(&text, length, &writing, |sentence| {
+        let result = model.answer(task, &text, &writing, |sentence| {
             if count == 0 {
                 log::info!(
-                    "Summarize: Better's first sentence {} ms after the Hotkey",
+                    "{name}: first sentence {} ms after the Hotkey",
                     started.elapsed().as_millis()
                 );
                 let _ = first_tx.send(true);
@@ -284,11 +332,11 @@ fn summary(app: &AppHandle, text: String, stop: &Arc<AtomicBool>) -> Spoken {
         });
         match result {
             Ok(n) => log::info!(
-                "Summarize: Better spoke {n} sentences, written in {} ms",
+                "{name}: spoke {n} sentences, written in {} ms",
                 started.elapsed().as_millis()
             ),
-            Err(Failure::Stopped) => log::info!("Summarize: stopped while writing"),
-            Err(err) => log::error!("Summarize: Language Model failed after {count} sentences: {err}"),
+            Err(Failure::Stopped) => log::info!("{name}: stopped while writing"),
+            Err(err) => log::error!("{name}: Language Model failed after {count} sentences: {err}"),
         }
         if count == 0 {
             let _ = first_tx.send(false);
@@ -299,18 +347,10 @@ fn summary(app: &AppHandle, text: String, stop: &Arc<AtomicBool>) -> Spoken {
         log::error!("Read Aloud: {err}");
     }
     if first_rx.recv().unwrap_or(false) {
-        Spoken::Better(rx)
-    } else if stop.load(Ordering::Relaxed) {
-        indicator::hide(app);
-        Spoken::All(String::new())
+        Some(rx)
     } else {
         indicator::hide(app);
-        log::info!(
-            "Summarize: falling back to Quick, {} of {} sentences",
-            quick.kept,
-            quick.of
-        );
-        Spoken::Quick(quick.text)
+        None
     }
 }
 

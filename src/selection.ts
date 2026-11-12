@@ -11,5 +11,5 @@ function marked(): string {
   return window.getSelection()?.toString() ?? "";
 }
 
-// The payload is the Skill the Hotkey asked for ("as_written" or "summary").
+// The payload is the Skill the Hotkey asked for ("as_written", "summary" or "explain").
 listen<string>("read-selection", ({ payload }) => invoke("read_text", { text: marked(), skill: payload }));

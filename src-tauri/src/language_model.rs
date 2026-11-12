@@ -47,6 +47,50 @@ fn summarize_prompt(sentences: usize) -> String {
     )
 }
 
+/// Explain's prompt: what the Selection is or means, whatever kind of text it is.
+const EXPLAIN: &str = "You explain things so that the explanation can be read aloud. Say briefly what the text is \
+or means: for a word or name, what it is; for a sentence or passage, what it means; for code or a command, what it \
+does. Write at most three plain sentences, each under 20 words. Only say what you are sure of, and add nothing the \
+text does not call for, such as advice. If you do not recognize a word or name, say only that you don't know it. \
+Never mention \"the text\". No headings, lists, Markdown or preamble.";
+/// A Selection up to this long goes to Explain as written; a longer one is trimmed like
+/// Summarize's. About 1,500 tokens.
+const EXPLAIN_AS_WRITTEN: usize = 6000;
+
+/// What the Language Model is asked to do with a Selection.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Task {
+    Summarize(Length),
+    Explain,
+}
+
+impl Task {
+    /// The most sentences spoken.
+    fn most(self) -> usize {
+        match self {
+            Task::Summarize(length) => length.better_sentences(),
+            Task::Explain => 3,
+        }
+    }
+
+    fn system(self) -> String {
+        match self {
+            Task::Summarize(length) => summarize_prompt(length.better_sentences()),
+            Task::Explain => EXPLAIN.to_owned(),
+        }
+    }
+
+    /// What the model reads: Summarize gets the key sentences; Explain gets a short Selection
+    /// as written (a word, a name or code has no sentences to pick) and trims a long one.
+    fn input(self, text: &str, limit: usize) -> String {
+        let text = text.trim();
+        match self {
+            Task::Explain if text.chars().count() <= EXPLAIN_AS_WRITTEN => text.to_owned(),
+            _ => relevant(text, limit).0,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Failure {
     /// The prompt does not fit the context.
@@ -95,20 +139,24 @@ impl LanguageModel {
         Ok(Self { model })
     }
 
-    /// Better Summarize: the Selection's key sentences go to the model, and each finished,
-    /// tidied sentence of the summary goes to `on_sentence` as soon as the next one starts.
-    /// Returns how many sentences were handed on. `stop` cancels, also while the prompt is read.
-    pub fn summarize(
+    /// Better Summarize or Explain: the model reads the Selection (see `Task::input`), and each
+    /// finished, tidied sentence of its answer goes to `on_sentence` as soon as the next one
+    /// starts. Returns how many sentences were handed on. `stop` cancels, also while the prompt
+    /// is read.
+    pub fn answer(
         &self,
+        task: Task,
         text: &str,
-        length: Length,
         stop: &AtomicBool,
         mut on_sentence: impl FnMut(String),
     ) -> Result<usize, Failure> {
-        let most = length.better_sentences();
-        let system = summarize_prompt(most);
+        let most = task.most();
+        let system = task.system();
         for (attempt, limit) in SENTENCES.into_iter().enumerate() {
-            let (prose, _) = relevant(text, limit);
+            let prose = task.input(text, limit);
+            if prose.is_empty() {
+                return Ok(0);
+            }
             let mut stream = SentenceStream::default();
             let mut spoken = 0;
             let mut hand_on = |sentence: String, spoken: &mut usize| {
@@ -228,5 +276,15 @@ mod tests {
     fn prompt_names_the_sentence_count() {
         assert!(summarize_prompt(3).contains("Write three plain sentences"));
         assert!(summarize_prompt(6).contains("Write six plain sentences"));
+    }
+
+    #[test]
+    fn explain_reads_a_word_or_code_as_written() {
+        assert_eq!(Task::Explain.input("  Kubernetes ", 60), "Kubernetes");
+        assert_eq!(Task::Explain.input("ls -la | grep x", 60), "ls -la | grep x");
+        // A word alone has no sentences for Summarize's trimming to keep.
+        assert_eq!(Task::Summarize(Length::Short).input("Kubernetes", 60), "");
+        let long = "Bees make honey in hives. ".repeat(400);
+        assert!(Task::Explain.input(&long, 60).len() < long.len());
     }
 }

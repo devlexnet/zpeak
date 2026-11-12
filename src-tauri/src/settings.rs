@@ -14,6 +14,8 @@ pub enum Target {
     Dictation,
     /// Read Aloud's Summarize Skill.
     Summarize,
+    /// Read Aloud's Explain Skill.
+    Explain,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -48,6 +50,7 @@ impl Default for Settings {
                 (Target::ReadAloud, "Control+Alt+KeyR".into()),
                 (Target::Dictation, "Control+Alt+KeyS".into()),
                 (Target::Summarize, "Control+Alt+KeyM".into()),
+                (Target::Explain, "Control+Alt+KeyX".into()),
             ],
             vocabulary: vec!["Zpeak".into()],
             speed: 1.0,
@@ -276,7 +279,7 @@ mod tests {
     }
 
     #[test]
-    fn older_settings_get_the_summarize_hotkey_unless_its_keys_are_taken() {
+    fn older_settings_get_new_hotkeys_unless_their_keys_are_taken() {
         let mut s: Settings = serde_json::from_str(V0_1).unwrap();
         s.add_new_hotkeys();
         assert_eq!(s.hotkey(Target::Summarize), Some("Control+Alt+KeyM"));
@@ -287,7 +290,8 @@ mod tests {
                 .unwrap();
         s.add_new_hotkeys();
         assert_eq!(s.hotkey(Target::Summarize), None);
-        assert_eq!(s.hotkeys.len(), 2);
+        assert_eq!(s.hotkey(Target::Explain), Some("Control+Alt+KeyX"));
+        assert_eq!(s.hotkeys.len(), 3);
     }
 
     #[test]

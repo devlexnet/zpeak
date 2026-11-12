@@ -2,7 +2,7 @@
 //! the Decision Model loaded in the same process: checks that llama.cpp and ONNX Runtime live
 //! side by side (ADR 0007), times each sentence as Read Aloud would get it, and checks that the
 //! stop flag ends a summary while the prompt is still being read.
-//! Run: cargo run --release --example llm -- [model.gguf] text.md ... [longer]
+//! Run: cargo run --release --example llm -- [model.gguf] text.md ... [longer|explain]
 //! The model defaults to the installed one in the app's folder.
 
 use std::path::{Path, PathBuf};
@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use zpeak_lib::decision::{DecisionModel, DECISION_DIR};
-use zpeak_lib::language_model::{Failure, LanguageModel, LANGUAGE_DIR, MODEL_FILE};
+use zpeak_lib::language_model::{Failure, LanguageModel, Task, LANGUAGE_DIR, MODEL_FILE};
 use zpeak_lib::summarize::Length;
 
 fn peak_mb() -> f64 {
@@ -27,7 +27,12 @@ fn main() {
     } else {
         Length::Short
     };
-    args.retain(|a| a != "longer");
+    let task = if args.iter().any(|a| a == "explain") {
+        Task::Explain
+    } else {
+        Task::Summarize(length)
+    };
+    args.retain(|a| a != "longer" && a != "explain");
     let model_file = match args.first().filter(|a| a.ends_with(".gguf")) {
         Some(_) => PathBuf::from(args.remove(0)),
         None => PathBuf::from(std::env::var("HOME").unwrap())
@@ -55,7 +60,7 @@ fn main() {
         let mut times = Vec::new();
         let mut sentences = Vec::new();
         let n = model
-            .summarize(&raw, length, &go, |s| {
+            .answer(task, &raw, &go, |s| {
                 times.push(format!("{:.0}", asked.elapsed().as_secs_f64() * 1000.0));
                 sentences.push(s);
             })
@@ -83,7 +88,7 @@ fn main() {
             s.store(true, Ordering::Relaxed);
         });
         let asked = Instant::now();
-        let result = model.summarize(&raw, length, &stop, |_| {});
+        let result = model.answer(task, &raw, &stop, |_| {});
         println!(
             "\nstop after 150 ms: {:?} after {} ms",
             result.err().unwrap_or(Failure::Other("not stopped".into())),
