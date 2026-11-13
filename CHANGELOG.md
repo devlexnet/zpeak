@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - **Summarize**: mark text and press ⌃⌥M to hear its key sentences instead of all of it. Runs on the Mac with nothing to download. With the Language Model installed (2.5 GB), it speaks a written summary instead, starting about half a second after the Hotkey for a page.
 - **Explain**: with the Language Model installed, mark a word, a name, a sentence or a command and press ⌃⌥X to hear briefly what it is or means.
+- **Settings → Skills**: turn Summarize, Explain and Commands on or off, choose Short or Longer summaries, and download the local language model or the Commands model with progress and cancel. A Skill that is off has no Hotkey.
+- **Console**: "Play reads" plays the text box as written, as a Summary or Explained, and shows the result on the screen as it is spoken.
+- **Help → Skills**: what each Skill does and what it needs.
 
 ## [0.1.0] - not yet released
 

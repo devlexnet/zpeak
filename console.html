@@ -237,6 +237,7 @@
             <div class="help">
               <nav class="help-nav" id="help-nav">
                 <button data-page="start" aria-current="true">Getting started</button>
+                <button data-page="skills">Skills</button>
                 <button data-page="faq">FAQ</button>
                 <button data-page="trouble">Troubleshooting</button>
                 <button data-page="voices">Voices and models</button>
@@ -253,7 +254,23 @@
                     <li><b>Dictation</b> (<kbd data-key="dictation"></kbd>): put the cursor where text should go and tap the Hotkey, talk, then tap it again. Or hold it while you talk and let go. Esc cancels.</li>
                   </ul>
                   <p>This window, the Console, does the same with its own text box: Play reads it, and Record dictates into it. Its text is not saved.</p>
+                  <p>Skills add more: a summary or an explanation of what you mark, and Commands you speak. See Skills.</p>
                   <p>Change Hotkeys, the Voice, the microphone and Vocabulary in Settings. Set Up Zpeak… in the menu bar runs the first-launch steps again.</p>
+                </article>
+                <article data-page="skills" hidden>
+                  <h3>Skills</h3>
+                  <p>Skills are extra things Read Aloud and Dictation can do. Turn each on or off in Settings → Skills. A Skill that is off has no Hotkey.</p>
+                  <h4>Summarize (<kbd data-key="summarize"></kbd>)</h4>
+                  <p>Mark text and press the Hotkey to hear its key points instead of all of it. Press it again to stop. Short is about three sentences; Longer is about a fifth of the text. Text that is already about that short is read in full.</p>
+                  <p>Without the local language model, Zpeak picks the text's most important sentences and reads them as written. With it, the language model writes the summary in its own words, which takes about a second longer to start.</p>
+                  <h4>Explain (<kbd data-key="explain"></kbd>)</h4>
+                  <p>Mark a word, a name, a command or a passage and press the Hotkey to hear, in two or three sentences, what it is or means. It needs the local language model. It says when it doesn't know a word, but it can still be wrong, most often about rare names and terms that merely sound real.</p>
+                  <h4>Commands</h4>
+                  <p>Start a Dictation with "Zpeak" and the rest is carried out instead of typed: "Zpeak, open Safari", "Zpeak, volume down", "Zpeak, run Morning routine" (one of your Shortcuts). For now every Command asks first: press Return to go ahead, or Esc to cancel. Commands never delete, send or type anything.</p>
+                  <h4>In the Console</h4>
+                  <p>"Play reads" under the Voice sets what Play does with the text box: read it as written, as a Summary, or Explained. The result shows on the screen while it is spoken; click it to get back to your text.</p>
+                  <h4>The local language model</h4>
+                  <p>Better summaries and Explain use Qwen3 4B, a language model that runs on this Mac. It is a 2.5 GB download, made when you turn it on, and uses about 1.5 GB of memory while in use. Turning it off offers to delete it.</p>
                 </article>
                 <article data-page="faq" hidden>
                   <h3>FAQ</h3>
@@ -287,7 +304,8 @@
                   <h3>Voices and models</h3>
                   <p>Read Aloud uses Kokoro (Apache 2.0), a neural voice model that ships inside Zpeak and runs on this Mac. The Voice menu offers its American English Voices: one female and one male on the panel, and all of them in Settings, best first by Kokoro's own grades. British and other languages come later.</p>
                   <p>Dictation uses NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), downloaded during Setup. It runs on this Mac too.</p>
-                  <p>Both models load on first use and unload after 10 minutes unused, so the first press after a while takes about half a second longer.</p>
+                  <p>Skills download their models from Settings → Skills when you turn them on. Commands use Zpeak's Decision Model, built on ModernBERT (Apache 2.0). Better summaries and Explain use Qwen3-4B-Instruct-2507 (Apache 2.0), run through llama.cpp (MIT).</p>
+                  <p>All models load on first use and unload after 10 minutes unused, so the first press after a while takes a little longer: about half a second for the Voice and Dictation, about a second for the language model.</p>
                 </article>
                 <article data-page="pron" hidden>
                   <h3>Pronunciations</h3>
@@ -310,7 +328,8 @@
                 </article>
                 <article data-page="privacy" hidden>
                   <h3>Privacy and data</h3>
-                  <p>Audio is never saved: Dictation's recording is thrown away once it is turned into text. What you read aloud is never saved.</p>
+                  <p>Audio is never saved: Dictation's recording is thrown away once it is turned into text. What you read aloud, and its summaries and explanations, are never saved. Commands are never kept in History.</p>
+                  <p>Every Skill runs on this Mac. Nothing you mark, say or read is sent anywhere; the network is used only to download models.</p>
                   <p>History is off unless you turn it on in Settings. Then it keeps each Dictation's text, time, the app it went into, and what Cleanup changed, for as long as you choose. Pronunciations record how often each one is used.</p>
                   <p>Zpeak keeps its data here:</p>
                   <dl class="paths">
