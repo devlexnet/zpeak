@@ -168,8 +168,22 @@ function render() {
 /** What the Console's Play should do with the text box. */
 export const readAs = () => $<HTMLSelectElement>("read-as").value as ReadAs;
 
+/** Shows a Skill's result in place of the text box, or goes back to the text box. */
+function showResult(result: [string, string] | null) {
+  const glass = $("result").closest<HTMLElement>(".glass")!;
+  if (!result) {
+    delete glass.dataset.showing;
+    $("result").setAttribute("aria-hidden", "true");
+    return;
+  }
+  $("result-label").textContent = result[0];
+  $("result-text").textContent = result[1];
+  glass.dataset.showing = "result";
+  $("result").removeAttribute("aria-hidden");
+}
+
 export function clearResult() {
-  $("result").hidden = true;
+  showResult(null);
 }
 
 export async function initSkills() {
@@ -236,19 +250,10 @@ export async function initSkills() {
   render();
 
   // A Skill's result over the text box, sentence by sentence; a click goes back to the text.
-  listen<[string, string] | null>("console-result", ({ payload }) => {
-    if (!payload) return clearResult();
-    $("result-label").textContent = payload[0];
-    $("result-text").textContent = payload[1];
-    $("result").hidden = false;
-  });
+  listen<[string, string] | null>("console-result", ({ payload }) => showResult(payload));
   // A Console opened to show a translation may have missed the event.
   const last = await invoke<[string, string] | null>("last_result");
-  if (last) {
-    $("result-label").textContent = last[0];
-    $("result-text").textContent = last[1];
-    $("result").hidden = false;
-  }
+  if (last) showResult(last);
   $("result").addEventListener("click", () => {
     clearResult();
     $("tape").focus();
