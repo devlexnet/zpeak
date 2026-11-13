@@ -45,3 +45,7 @@ objc2 = "0.6"
 objc2-app-kit = "0.3"
 objc2-av-foundation = { version = "0.3", features = ["AVCaptureDevice", "AVMediaFormat", "block2"] }
 objc2-foundation = "0.3"
+
+[dev-dependencies]
+# Translate spike (ADR 0008): the Firefox Translations engine in Rust.
+fxtranslate = { version = "=0.5.0", features = ["net", "icu-segmenter"] }
