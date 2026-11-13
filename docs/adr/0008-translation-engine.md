@@ -43,6 +43,16 @@ Options for Read Aloud Translate:
 
 Chosen: 1 now, 2 as its own slice, starting with Spanish.
 
+### Spanish, measured (2026-11-13)
+
+`src-tauri/src/spanish.rs` turns Spanish spelling into the phonemes Kokoro's Spanish Voices were trained on (Castilian, as espeak-ng writes it): stress from the written accent or the penultimate/last rule, diphthongs and hiatus, soft b, d and g between vowels, the tap and the trill, c and z as θ, ll as ʎ, n before velars and lips. Rules alone, no dictionary. `examples/spanish.rs` measures it:
+
+- **Against ipa-dict** (es_ES, 595,896 words, sounds only, since ipa-dict marks stress only on written accents): 97.9% agree. Most of the rest is "n" before "f" or "ch", which ipa-dict writes as a lip or palatal n and espeak-ng doesn't.
+- **Spoken**: seven everyday sentences with `ef_dora` and `em_alex` through a Kokoro lexicon of all 596k words (22 MB). Parakeet, which understands Spanish, transcribed them back: 86 of 87 and 87 of 87 words, the one miss being "sesenta" written as "60".
+- **Gaps for the app**: Kokoro keeps "¿" and "¡" on a word and then skips it as unknown, so they are removed first; words outside the lexicon (names, foreign words) are skipped by sherpa-onnx, so the app must add the Selection's own words to the lexicon or spell them; numbers need Spanish words, not the English ones Zpeak's respelling writes.
+
+Awaiting the user's listening check of the two WAV files before it is built into Read Aloud.
+
 ## Consequences
 
 - The Translate slice adds the fxtranslate dependency, a Zpeak-hosted model release (eight files, about 295 MB in all, each downloaded on first use) and the byte-piece fix.

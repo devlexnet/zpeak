@@ -23,6 +23,7 @@ mod selection;
 mod settings;
 mod setup;
 mod skills;
+pub mod spanish;
 pub mod summarize;
 pub mod translate;
 mod tray;
