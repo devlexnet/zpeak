@@ -12,7 +12,7 @@ use crate::language_model::{Failure, LanguageModel, Task, LANGUAGE_DIR, MODEL_FI
 use crate::player::{Output, Player};
 use crate::settings::Store;
 use crate::voice::{Voice, KOKORO_DIR};
-use crate::{history, indicator, models, pronounce, selection, summarize, voices};
+use crate::{history, indicator, models, pronounce, selection, skills, summarize, voices};
 
 /// How often the Console's meter hears the output level.
 const LEVEL_EVERY: Duration = Duration::from_millis(33);
@@ -107,7 +107,7 @@ pub fn read_text(app: AppHandle, text: String, skill: Option<Skill>) {
 /// The Console's Play: resumes when paused, otherwise reads `text` unless
 /// something is already playing.
 #[tauri::command]
-pub fn play(app: AppHandle, text: String) {
+pub fn play(app: AppHandle, text: String, skill: Option<Skill>) {
     let state = app.state::<ReadAloud>();
     if state.output.paused.swap(false, Ordering::Relaxed) {
         console::status(&app, Status::Speaking);
@@ -116,7 +116,7 @@ pub fn play(app: AppHandle, text: String) {
     if state.playing.lock().unwrap().is_some() {
         return;
     }
-    read_text(app, text, None);
+    read_text(app, text, skill);
 }
 
 /// The Console's Pause; acts on whatever is playing.
@@ -200,13 +200,20 @@ fn run(
 
     console::status(app, Status::Speaking);
     let result = match skill {
-        Skill::AsWritten => speak(app, std::iter::once(text), voice, &stop, started, false),
+        Skill::AsWritten => {
+            console::result(app, None);
+            speak(app, std::iter::once(text), voice, &stop, started, false)
+        }
         Skill::Summary => match summary(app, text, &stop) {
-            Spoken::All(text) | Spoken::Quick(text) => speak(app, std::iter::once(text), voice, &stop, started, false),
-            Spoken::Better(sentences) => speak(app, sentences.into_iter(), voice, &stop, started, true),
+            Spoken::All(text) => speak(app, std::iter::once(text), voice, &stop, started, false),
+            Spoken::Quick(text) => {
+                console::result(app, Some(("Summary", &text)));
+                speak(app, std::iter::once(text), voice, &stop, started, false)
+            }
+            Spoken::Better(sentences) => speak(app, shown(app, "Summary", sentences), voice, &stop, started, true),
         },
         Skill::Explain => match explain(app, text, &stop) {
-            Some(sentences) => speak(app, sentences.into_iter(), voice, &stop, started, true),
+            Some(sentences) => speak(app, shown(app, "Explained", sentences), voice, &stop, started, true),
             None => Ok(()),
         },
     };
@@ -249,7 +256,7 @@ fn summary(app: &AppHandle, text: String, stop: &Arc<AtomicBool>) -> Spoken {
             return Spoken::All(text);
         }
     };
-    if models::locate(app, LANGUAGE_DIR).is_none() {
+    if !skills::on(app, skills::Skill::Better) {
         log::info!(
             "Summarize: Quick kept {} of {} sentences in {} ms",
             quick.kept,
@@ -276,9 +283,9 @@ fn summary(app: &AppHandle, text: String, stop: &Arc<AtomicBool>) -> Spoken {
 /// Explain's sentences, or None when the Language Model is missing or failed (the Listening
 /// Indicator says which). Only counts and timings are logged, never the text.
 fn explain(app: &AppHandle, text: String, stop: &Arc<AtomicBool>) -> Option<std::sync::mpsc::Receiver<String>> {
-    if models::locate(app, LANGUAGE_DIR).is_none() {
-        log::info!("Explain: the Language Model is not installed");
-        indicator::hint(app, "Explain needs the Language Model, which isn't installed");
+    if !skills::on(app, skills::Skill::Explain) {
+        log::info!("Explain: off, or the Language Model is not installed");
+        indicator::hint(app, "Explain needs the Language Model: turn it on in Settings → Skills");
         return None;
     }
     let sentences = from_model(app, Task::Explain, text, stop, Instant::now());
@@ -352,6 +359,23 @@ fn from_model(
         indicator::hide(app);
         None
     }
+}
+
+/// Passes each sentence on to be spoken, showing it on the Console screen as it starts.
+fn shown(
+    app: &AppHandle,
+    label: &'static str,
+    sentences: std::sync::mpsc::Receiver<String>,
+) -> impl Iterator<Item = String> {
+    let app = app.clone();
+    let mut so_far = String::new();
+    sentences.into_iter().inspect(move |s| {
+        if !so_far.is_empty() {
+            so_far.push(' ');
+        }
+        so_far.push_str(s);
+        console::result(&app, Some((label, &so_far)));
+    })
 }
 
 fn load_voice(app: &AppHandle) -> Result<Arc<Voice>, String> {

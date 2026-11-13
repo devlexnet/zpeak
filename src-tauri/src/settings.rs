@@ -41,6 +41,30 @@ pub struct Settings {
     /// A Dictation starting with this word is an Instruction.
     pub wake_word: String,
     pub summary_length: crate::summarize::Length,
+    pub skills: Skills,
+}
+
+/// The Skills' switches in Settings. A Skill whose model is missing stays off whatever its
+/// switch says (see `skills::on`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Skills {
+    pub summarize: bool,
+    pub explain: bool,
+    pub command: bool,
+    /// The shared Language Model: Better Summarize and Explain.
+    pub language_model: bool,
+}
+
+impl Default for Skills {
+    fn default() -> Self {
+        Self {
+            summarize: true,
+            explain: true,
+            command: true,
+            language_model: true,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -63,6 +87,7 @@ impl Default for Settings {
             microphone: None,
             wake_word: "Zpeak".into(),
             summary_length: Default::default(),
+            skills: Skills::default(),
         }
     }
 }

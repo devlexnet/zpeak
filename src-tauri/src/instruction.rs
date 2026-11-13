@@ -47,10 +47,12 @@ impl Default for Instructions {
 /// Bumped on every question, so a timeout never cancels a newer one.
 static ASKED: AtomicU64 = AtomicU64::new(0);
 
-/// The Instruction after the Wake Word, if `transcript` starts with it. Commands are on once
-/// the Decision Model is installed; without it, Dictation types as always.
+/// The Instruction after the Wake Word, if `transcript` starts with it. Commands are on when
+/// their switch is on and the Decision Model is installed; otherwise Dictation types as always.
 pub fn wake(app: &AppHandle, transcript: &str) -> Option<String> {
-    models::locate(app, DECISION_DIR)?;
+    if !crate::skills::on(app, crate::skills::Skill::Command) {
+        return None;
+    }
     strip_wake(transcript, &app.state::<Store>().get().wake_word).map(str::to_string)
 }
 

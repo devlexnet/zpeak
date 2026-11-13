@@ -10,7 +10,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutSt
 
 use crate::read_aloud::Skill;
 use crate::settings::{Store, Target};
-use crate::{dictation, instruction, mouse, read_aloud};
+use crate::{dictation, instruction, mouse, read_aloud, skills};
 
 /// Keys without modifiers that Zpeak takes only while it needs them: Esc while dictating,
 /// and Return, Esc and 1–3 while an Instruction asks first.
@@ -49,6 +49,9 @@ pub fn dispatch(app: &AppHandle, target: Target, pressed: bool) {
         }
         return;
     }
+    if !skills::target_on(app, target) {
+        return;
+    }
     match (target, pressed) {
         (Target::ReadAloud, true) => read_aloud::trigger(app, Skill::AsWritten),
         (Target::Summarize, true) => read_aloud::trigger(app, Skill::Summary),
@@ -59,8 +62,12 @@ pub fn dispatch(app: &AppHandle, target: Target, pressed: bool) {
     }
 }
 
+/// Registers every Hotkey whose target is on; a Skill that is off has none.
 pub fn register_all(app: &AppHandle) {
     for (target, accelerator) in app.state::<Store>().get().hotkeys {
+        if !skills::target_on(app, target) {
+            continue;
+        }
         if let Err(err) = bind(app, target, &accelerator) {
             log::error!("could not register Hotkey {accelerator} for {target:?}: {err}");
         }
@@ -107,9 +114,27 @@ pub fn set_hotkey(app: AppHandle, target: Target, accelerator: String) -> Result
         s.hotkeys.retain(|(t, _)| *t != target);
         s.hotkeys.push((target, normalised.clone()));
     });
+    if !skills::target_on(&app, target) {
+        return Ok(None);
+    }
     Ok(bind(&app, target, &normalised)
         .err()
         .map(|_| "macOS or another app already uses these keys, so this Hotkey may not fire.".into()))
+}
+
+/// Registers or drops each Skill's Hotkey after a Skill switch or model changes.
+pub fn sync_skills(app: &AppHandle) {
+    for (target, accelerator) in app.state::<Store>().get().hotkeys {
+        if matches!(target, Target::ReadAloud | Target::Dictation) {
+            continue;
+        }
+        unbind(app, target, &accelerator);
+        if skills::target_on(app, target) {
+            if let Err(err) = bind(app, target, &accelerator) {
+                log::error!("could not register Hotkey {accelerator} for {target:?}: {err}");
+            }
+        }
+    }
 }
 
 fn unbind(app: &AppHandle, target: Target, accelerator: &str) {

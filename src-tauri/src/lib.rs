@@ -22,6 +22,7 @@ pub mod recognizer;
 mod selection;
 mod settings;
 mod setup;
+mod skills;
 pub mod summarize;
 mod tray;
 pub mod voice;
@@ -82,6 +83,12 @@ pub fn run() {
             setup::hotkey_test,
             setup::speak_sample,
             read_aloud::read_text,
+            skills::skills_status,
+            skills::set_skills,
+            skills::set_summary_length,
+            skills::skill_download,
+            skills::skill_cancel,
+            skills::skill_delete,
             read_aloud::play,
             read_aloud::pause,
             read_aloud::stop,
@@ -108,6 +115,7 @@ pub fn run() {
 
             app.manage(settings::Store::load(app.handle()));
             app.manage(read_aloud::ReadAloud::new(app.handle()));
+            app.manage(skills::Downloads::default());
             app.set_menu(console::app_menu(app.handle())?)?;
             app.on_menu_event(|app, event| {
                 if event.id == "app-quit" {

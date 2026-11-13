@@ -63,6 +63,12 @@ pub fn status(app: &AppHandle, status: Status) {
     let _ = app.emit_to(LABEL, "console-status", status);
 }
 
+/// A Skill's result for the Console screen ("Summary", its text so far), or None to clear it.
+/// Sent only to the Console, never logged.
+pub fn result(app: &AppHandle, result: Option<(&str, &str)>) {
+    let _ = app.emit_to(LABEL, "console-result", result);
+}
+
 /// The live level of the microphone or of Read Aloud's output.
 pub fn level(app: &AppHandle, rms: f32) {
     let _ = app.emit_to(LABEL, "console-level", rms);

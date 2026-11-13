@@ -1,0 +1,208 @@
+//! The Skills section of Settings: each Skill's switch, and the Decision Model and Language
+//! Model downloads they need (SPEC → Skills). A Skill is on when its switch is on and its model,
+//! if it needs one, is installed; a Skill that is off has no Hotkey and is never chosen.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::download::{self, Archive, DECISION, LANGUAGE};
+use crate::settings::{Skills, Store, Target};
+use crate::summarize::Length;
+use crate::{hotkey, models};
+
+/// A model a Skill downloads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Model {
+    /// Commands (ADR 0006).
+    Decision,
+    /// Better Summarize and Explain (ADR 0007).
+    Language,
+}
+
+impl Model {
+    fn archive(self) -> &'static Archive {
+        match self {
+            Model::Decision => &DECISION,
+            Model::Language => &LANGUAGE,
+        }
+    }
+}
+
+pub fn installed(app: &AppHandle, model: Model) -> bool {
+    models::locate(app, model.archive().dir).is_some()
+}
+
+/// Whether a Skill is on: its switch, and its model where it needs one.
+pub fn on(app: &AppHandle, skill: Skill) -> bool {
+    let s = app.state::<Store>().get().skills;
+    match skill {
+        Skill::Summarize => s.summarize,
+        Skill::Better => s.summarize && s.language_model && installed(app, Model::Language),
+        Skill::Explain => s.explain && s.language_model && installed(app, Model::Language),
+        Skill::Command => s.command && installed(app, Model::Decision),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Skill {
+    Summarize,
+    /// Summarize through the Language Model.
+    Better,
+    Explain,
+    Command,
+}
+
+/// Whether a Hotkey's target is on. Read Aloud and Dictation always are.
+pub fn target_on(app: &AppHandle, target: Target) -> bool {
+    match target {
+        Target::Summarize => on(app, Skill::Summarize),
+        Target::Explain => on(app, Skill::Explain),
+        Target::ReadAloud | Target::Dictation => true,
+    }
+}
+
+/// A download in progress, for the Settings page.
+#[derive(Clone, Debug, Serialize)]
+pub struct Progress {
+    pub model: Model,
+    pub read: u64,
+    pub total: u64,
+}
+
+#[derive(Default)]
+pub struct Downloads {
+    running: Mutex<Vec<Progress>>,
+    cancel: [AtomicBool; 2],
+}
+
+fn cancel_flag(downloads: &Downloads, model: Model) -> &AtomicBool {
+    &downloads.cancel[model as usize]
+}
+
+/// Everything the Skills section shows.
+#[derive(Clone, Debug, Serialize)]
+pub struct Status {
+    pub switches: Skills,
+    pub summary_length: Length,
+    pub language_installed: bool,
+    pub decision_installed: bool,
+    pub language_size: u64,
+    pub decision_size: u64,
+    pub downloading: Vec<Progress>,
+}
+
+#[tauri::command]
+pub fn skills_status(app: AppHandle) -> Status {
+    let settings = app.state::<Store>().get();
+    Status {
+        switches: settings.skills,
+        summary_length: settings.summary_length,
+        language_installed: installed(&app, Model::Language),
+        decision_installed: installed(&app, Model::Decision),
+        language_size: LANGUAGE.size,
+        decision_size: DECISION.size,
+        downloading: app.state::<Downloads>().running.lock().unwrap().clone(),
+    }
+}
+
+/// Sets the switches and brings the Skills' Hotkeys in line with them.
+#[tauri::command]
+pub fn set_skills(app: AppHandle, skills: Skills) -> Status {
+    app.state::<Store>().update(|s| s.skills = skills);
+    log::info!("Skills: {skills:?}");
+    hotkey::sync_skills(&app);
+    changed(&app)
+}
+
+#[tauri::command]
+pub fn set_summary_length(app: AppHandle, length: Length) {
+    app.state::<Store>().update(|s| s.summary_length = length);
+}
+
+/// Downloads `model` into the app's folder unless it is installed or already downloading.
+/// Progress and the result arrive as `skills-changed`; errors also as `skill-download-error`.
+#[tauri::command]
+pub fn skill_download(app: AppHandle, model: Model) {
+    let downloads = app.state::<Downloads>();
+    {
+        let mut running = downloads.running.lock().unwrap();
+        if installed(&app, model) || running.iter().any(|p| p.model == model) {
+            return;
+        }
+        running.push(Progress {
+            model,
+            read: 0,
+            total: model.archive().size,
+        });
+    }
+    cancel_flag(&downloads, model).store(false, Ordering::Relaxed);
+    std::thread::spawn(move || {
+        let downloads = app.state::<Downloads>();
+        let archive = model.archive();
+        let result = app.path().app_data_dir().map_err(|e| e.to_string()).and_then(|data| {
+            let mut last = Instant::now();
+            download::install(archive, &data.join("models"), cancel_flag(&downloads, model), |read| {
+                if last.elapsed() > Duration::from_millis(200) {
+                    last = Instant::now();
+                    for p in downloads
+                        .running
+                        .lock()
+                        .unwrap()
+                        .iter_mut()
+                        .filter(|p| p.model == model)
+                    {
+                        p.read = read;
+                    }
+                    changed(&app);
+                }
+            })
+        });
+        downloads.running.lock().unwrap().retain(|p| p.model != model);
+        match result {
+            Ok(()) => log::info!("Skills: {} installed", archive.name),
+            Err(message) => {
+                log::error!("Skills: {} download: {message}", archive.name);
+                if message != "Cancelled" {
+                    let _ = app.emit("skill-download-error", (model, message));
+                }
+            }
+        }
+        hotkey::sync_skills(&app);
+        changed(&app);
+    });
+}
+
+#[tauri::command]
+pub fn skill_cancel(app: AppHandle, model: Model) {
+    cancel_flag(&app.state::<Downloads>(), model).store(true, Ordering::Relaxed);
+}
+
+/// Deletes a downloaded model from the app's folder; a bundled or developer copy elsewhere is
+/// left alone.
+#[tauri::command]
+pub fn skill_delete(app: AppHandle, model: Model) -> Result<Status, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("models")
+        .join(model.archive().dir);
+    if dir.is_dir() {
+        // A loaded model holds the file open; macOS frees it once it unloads.
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("Could not delete the model: {e}"))?;
+        log::info!("Skills: {} deleted", model.archive().name);
+    }
+    hotkey::sync_skills(&app);
+    Ok(changed(&app))
+}
+
+fn changed(app: &AppHandle) -> Status {
+    let status = skills_status(app.clone());
+    let _ = app.emit("skills-changed", status.clone());
+    status
+}

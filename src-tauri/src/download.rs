@@ -35,8 +35,7 @@ pub const PARAKEET: Archive = Archive {
 };
 
 /// The Decision Model for Commands (ADR 0006), hosted on Zpeak's own releases. Its download
-/// starts from the Command switch in Settings (SPEC → Skills, slice 6).
-#[allow(dead_code)]
+/// starts from the Command switch in Settings (SPEC → Skills).
 pub const DECISION: Archive = Archive {
     name: "Zpeak Decision Model v1",
     url: "https://github.com/devlexnet/zpeak/releases/download/decision-model-v1/zpeak-decision-v1.tar.bz2",
