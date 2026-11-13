@@ -48,9 +48,7 @@ fn write_wav(path: &Path, samples: &[f32], rate: u32) {
     f.write_all(b"RIFF").unwrap();
     f.write_all(&(36 + data).to_le_bytes()).unwrap();
     f.write_all(b"WAVEfmt ").unwrap();
-    for v in [16u32] {
-        f.write_all(&v.to_le_bytes()).unwrap();
-    }
+    f.write_all(&16u32.to_le_bytes()).unwrap();
     for v in [1u16, 1] {
         f.write_all(&v.to_le_bytes()).unwrap();
     }
