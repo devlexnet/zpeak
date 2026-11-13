@@ -2,7 +2,7 @@
 
 Status: accepted (2026-11-12) by the user, with Qwen3-4B-Instruct-2507, after the spike in SPEC → Open items → Skills, slice 5b.
 
-The Language Model writes Better summaries, Explains and does Cleanup's model pass (SPEC → Skills). On 2026-11-12 the spec chose Qwen3 4B run in-process through mistral.rs, so that no second native toolchain would sit beside ONNX Runtime, and asked for it to be measured against llama.cpp and a newer Qwen of the same size before adoption. This is that measurement, on the M4 Max (36 GB).
+The Language Model writes Better summaries and Explains (SPEC → Skills). It was also meant to do Cleanup's model pass; measured on 2026-11-13 it was too slow for the Dictation budget, missed the Vocabulary fixes it was for and followed instructions in the dictated text, so that pass is left to a Model Provider. On 2026-11-12 the spec chose Qwen3 4B run in-process through mistral.rs, so that no second native toolchain would sit beside ONNX Runtime, and asked for it to be measured against llama.cpp and a newer Qwen of the same size before adoption. This is that measurement, on the M4 Max (36 GB).
 
 ## Spike
 

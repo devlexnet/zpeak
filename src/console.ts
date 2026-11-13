@@ -7,6 +7,7 @@ import { microphonePicker } from "./microphones";
 import { initHistory, refreshHistory } from "./history-view";
 import { initPronunciations, renderPronunciations } from "./pronunciations-view";
 import { $, chooseVoice, fillVoices, initSettings, reload, settings, type VoiceInfo } from "./settings-view";
+import { clearResult, initSkills, readAs } from "./skills-view";
 import "./selection";
 
 type Status = "ready" | "speaking" | "paused" | "listening" | "working";
@@ -91,7 +92,8 @@ $("play").addEventListener("click", () => {
   const marked = tape.value.slice(tape.selectionStart, tape.selectionEnd);
   const text = (marked || tape.value).trim();
   if (!text) return flash("Nothing to read");
-  invoke("play", { text });
+  clearResult();
+  invoke("play", { text, skill: readAs() });
 });
 $("pause").addEventListener("click", () => invoke("pause"));
 $("stop").addEventListener("click", () => invoke(status === "listening" ? "toggle" : "stop"));
@@ -287,6 +289,7 @@ async function start() {
   initSettings(voices);
   initHistory();
   initPronunciations();
+  initSkills();
   initHelp();
 
   const voice = $<HTMLSelectElement>("voice");

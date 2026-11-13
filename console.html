@@ -48,6 +48,12 @@
             <button class="key sample" id="voice-sample" title="Hear this Voice">▶ Hear</button>
           </div>
           <select id="voice" class="well" data-for="read"></select>
+          <label class="engraved" for="read-as" data-for="read">Play reads</label>
+          <select id="read-as" class="well" data-for="read" title="What Play does with the text box">
+            <option value="as_written">As written</option>
+            <option value="summary">Summary</option>
+            <option value="explain">Explained</option>
+          </select>
           <label class="engraved" for="mic" data-for="dictate">Microphone</label>
           <select id="mic" class="well" data-for="dictate"></select>
         </aside>
@@ -65,6 +71,10 @@
                 spellcheck="false"
                 aria-label="Text to read aloud or dictate into"
               ></textarea>
+              <div class="result" id="result" role="status" aria-live="polite" title="Click to return to the text box" hidden>
+                <span class="result-label" id="result-label"></span>
+                <p id="result-text"></p>
+              </div>
               <canvas id="wave" aria-hidden="true"></canvas>
               <div class="meter-row">
                 <span>LEVEL</span>
@@ -176,6 +186,38 @@
                 <button data-off="export">Export and delete</button>
                 <button data-off="keep">Keep</button>
               </div>
+
+              <h3>Skills</h3>
+              <p class="muted">Extra things Read Aloud and Dictation can do. Everything runs on this Mac; models download once, from their public hosts.</p>
+              <label class="row">
+                <span>Summarize <span class="sub" id="summarize-key"></span></span>
+                <input type="checkbox" id="skill-summarize" />
+              </label>
+              <label class="row">
+                <span>Summary length</span>
+                <select id="summary-length">
+                  <option value="short">Short, about three sentences</option>
+                  <option value="longer">Longer</option>
+                </select>
+              </label>
+              <div class="row">
+                <span>Local language model <span class="sub">writes summaries and explains · <span id="lm-size"></span></span></span>
+                <span class="model" id="lm-control"></span>
+              </div>
+              <div class="confirm" id="lm-off-confirm" hidden>
+                <p>Also delete the model? It frees <span id="lm-free"></span>; turning it on again downloads it again.</p>
+                <button data-lm-off="delete">Delete</button>
+                <button data-lm-off="keep">Keep</button>
+              </div>
+              <label class="row">
+                <span>Explain <span class="sub" id="explain-key"></span></span>
+                <input type="checkbox" id="skill-explain" />
+              </label>
+              <div class="row">
+                <span>Commands <span class="sub">"<span class="wake-word">Zpeak</span>, open Safari" while dictating · <span id="dm-size"></span></span></span>
+                <span class="model" id="dm-control"></span>
+              </div>
+              <p class="note" id="skills-note" role="status"></p>
 
               <h3>Vocabulary</h3>
               <p class="muted">How Dictation <b>spells</b> a word when it types: "github" becomes "GitHub", "z peak" becomes "Zpeak". How Read Aloud says a word is under <button class="link" data-goto="pronunciations">Pronunciations</button>.</p>
