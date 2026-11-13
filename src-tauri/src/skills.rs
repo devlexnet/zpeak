@@ -2,26 +2,29 @@
 //! Model downloads they need (SPEC → Skills). A Skill is on when its switch is on and its model,
 //! if it needs one, is installed; a Skill that is off has no Hotkey and is never chosen.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::download::{self, Archive, DECISION, LANGUAGE};
-use crate::settings::{Skills, Store, Target};
+use crate::settings::{Skills, Store, Target, Translation};
 use crate::summarize::Length;
-use crate::{hotkey, models};
+use crate::{hotkey, models, translate};
 
 /// A model a Skill downloads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Model {
     /// Commands (ADR 0006).
     Decision,
     /// Better Summarize and Explain (ADR 0007).
     Language,
+    /// Translate's two models for English and one other language (ADR 0008).
+    Translation(translate::Language),
 }
 
 impl Model {
@@ -29,6 +32,7 @@ impl Model {
         match self {
             Model::Decision => &DECISION,
             Model::Language => &LANGUAGE,
+            Model::Translation(l) => l.archive().unwrap_or(&translate::ES),
         }
     }
 }
@@ -45,6 +49,7 @@ pub fn on(app: &AppHandle, skill: Skill) -> bool {
         Skill::Better => s.summarize && s.language_model && installed(app, Model::Language),
         Skill::Explain => s.explain && s.language_model && installed(app, Model::Language),
         Skill::Command => s.command && installed(app, Model::Decision),
+        Skill::Translate => s.translate,
     }
 }
 
@@ -55,6 +60,9 @@ pub enum Skill {
     Better,
     Explain,
     Command,
+    /// On without a download; each language downloads the first time it is used or from
+    /// Settings.
+    Translate,
 }
 
 /// Whether a Hotkey's target is on. Read Aloud and Dictation always are.
@@ -62,6 +70,7 @@ pub fn target_on(app: &AppHandle, target: Target) -> bool {
     match target {
         Target::Summarize => on(app, Skill::Summarize),
         Target::Explain => on(app, Skill::Explain),
+        Target::Translate => on(app, Skill::Translate),
         Target::ReadAloud | Target::Dictation => true,
     }
 }
@@ -77,11 +86,20 @@ pub struct Progress {
 #[derive(Default)]
 pub struct Downloads {
     running: Mutex<Vec<Progress>>,
-    cancel: [AtomicBool; 2],
+    cancel: Mutex<HashMap<Model, Arc<AtomicBool>>>,
 }
 
-fn cancel_flag(downloads: &Downloads, model: Model) -> &AtomicBool {
-    &downloads.cancel[model as usize]
+fn cancel_flag(downloads: &Downloads, model: Model) -> Arc<AtomicBool> {
+    downloads.cancel.lock().unwrap().entry(model).or_default().clone()
+}
+
+/// A Translate language in Settings.
+#[derive(Clone, Debug, Serialize)]
+pub struct LanguageStatus {
+    pub language: translate::Language,
+    pub name: &'static str,
+    pub installed: bool,
+    pub size: u64,
 }
 
 /// Everything the Skills section shows.
@@ -94,6 +112,8 @@ pub struct Status {
     pub language_size: u64,
     pub decision_size: u64,
     pub downloading: Vec<Progress>,
+    pub translation: Translation,
+    pub languages: Vec<LanguageStatus>,
 }
 
 #[tauri::command]
@@ -107,6 +127,16 @@ pub fn skills_status(app: AppHandle) -> Status {
         language_size: LANGUAGE.size,
         decision_size: DECISION.size,
         downloading: app.state::<Downloads>().running.lock().unwrap().clone(),
+        translation: settings.translation,
+        languages: translate::OTHERS
+            .iter()
+            .map(|&l| LanguageStatus {
+                language: l,
+                name: l.name(),
+                installed: translate::installed(&app, l),
+                size: l.archive().map_or(0, |a| a.size),
+            })
+            .collect(),
     }
 }
 
@@ -116,6 +146,12 @@ pub fn set_skills(app: AppHandle, skills: Skills) -> Status {
     app.state::<Store>().update(|s| s.skills = skills);
     log::info!("Skills: {skills:?}");
     hotkey::sync_skills(&app);
+    changed(&app)
+}
+
+#[tauri::command]
+pub fn set_translation(app: AppHandle, translation: Translation) -> Status {
+    app.state::<Store>().update(|s| s.translation = translation);
     changed(&app)
 }
 
@@ -140,13 +176,14 @@ pub fn skill_download(app: AppHandle, model: Model) {
             total: model.archive().size,
         });
     }
-    cancel_flag(&downloads, model).store(false, Ordering::Relaxed);
+    let cancel = cancel_flag(&downloads, model);
+    cancel.store(false, Ordering::Relaxed);
     std::thread::spawn(move || {
         let downloads = app.state::<Downloads>();
         let archive = model.archive();
         let result = app.path().app_data_dir().map_err(|e| e.to_string()).and_then(|data| {
             let mut last = Instant::now();
-            download::install(archive, &data.join("models"), cancel_flag(&downloads, model), |read| {
+            download::install(archive, &data.join("models"), &cancel, |read| {
                 if last.elapsed() > Duration::from_millis(200) {
                     last = Instant::now();
                     for p in downloads

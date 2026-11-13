@@ -11,6 +11,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - **Settings → Skills**: turn Summarize, Explain and Commands on or off, choose Short or Longer summaries, and download the local language model or the Commands model with progress and cancel. A Skill that is off has no Hotkey.
 - **Console**: "Play reads" plays the text box as written, as a Summary or Explained, and shows the result on the screen as it is spoken.
 - **Help → Skills**: what each Skill does and what it needs.
+- **Translate**: mark text and press ⌃⌥L to translate it between English, Spanish, French, Italian and Portuguese, on the Mac with Firefox's translation models (about 48 MB per language, downloaded on first use). Translations into English are spoken; the others show in the Console until Zpeak can speak those languages. In Dictation, "Zpeak, translate to Spanish: …" types the rest in Spanish, and the Console's Type in switch translates every Dictation.
 
 ## [0.1.0] - not yet released
 

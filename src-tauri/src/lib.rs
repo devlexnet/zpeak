@@ -24,6 +24,7 @@ mod settings;
 mod setup;
 mod skills;
 pub mod summarize;
+pub mod translate;
 mod tray;
 pub mod voice;
 mod voices;
@@ -86,6 +87,8 @@ pub fn run() {
             skills::skills_status,
             skills::set_skills,
             skills::set_summary_length,
+            skills::set_translation,
+            console::last_result,
             skills::skill_download,
             skills::skill_cancel,
             skills::skill_delete,
@@ -116,6 +119,7 @@ pub fn run() {
             app.manage(settings::Store::load(app.handle()));
             app.manage(read_aloud::ReadAloud::new(app.handle()));
             app.manage(skills::Downloads::default());
+            app.manage(translate::Translators::default());
             app.set_menu(console::app_menu(app.handle())?)?;
             app.on_menu_event(|app, event| {
                 if event.id == "app-quit" {

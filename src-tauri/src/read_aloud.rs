@@ -11,6 +11,7 @@ use crate::console::{self, Status};
 use crate::language_model::{Failure, LanguageModel, Task, LANGUAGE_DIR, MODEL_FILE};
 use crate::player::{Output, Player};
 use crate::settings::Store;
+use crate::translate::{self, Language};
 use crate::voice::{Voice, KOKORO_DIR};
 use crate::{history, indicator, models, pronounce, selection, skills, summarize, voices};
 
@@ -26,6 +27,8 @@ pub enum Skill {
     Summary,
     /// What the Selection is or means; needs the Language Model.
     Explain,
+    /// The Selection in the Target Language (ADR 0008).
+    Translate,
 }
 
 pub struct ReadAloud {
@@ -216,6 +219,28 @@ fn run(
             Some(sentences) => speak(app, shown(app, "Explained", sentences), voice, &stop, started, true),
             None => Ok(()),
         },
+        Skill::Translate => match translated(app, &text) {
+            Some((Language::En, text)) => {
+                console::result(app, Some(("In English", &text)));
+                speak(app, std::iter::once(text), voice, &stop, started, false)
+            }
+            // Kokoro can't speak the other languages yet (ADR 0008), so the Console shows them.
+            Some((language, text)) => {
+                console::result(app, Some((&format!("In {}", language.name()), &text)));
+                if let Err(err) = console::open(app, None) {
+                    log::error!("Translate: could not open the Console: {err}");
+                }
+                indicator::hint(
+                    app,
+                    &format!(
+                        "Zpeak can't speak {} yet: the translation is in the Console",
+                        language.name()
+                    ),
+                );
+                Ok(())
+            }
+            None => Ok(()),
+        },
     };
     let mut playing = state.playing.lock().unwrap();
     // Ended by itself or stopped by the Hotkey; a newer Selection keeps playing.
@@ -282,6 +307,57 @@ fn summary(app: &AppHandle, text: String, stop: &Arc<AtomicBool>) -> Spoken {
 
 /// Explain's sentences, or None when the Language Model is missing or failed (the Listening
 /// Indicator says which). Only counts and timings are logged, never the text.
+/// The Selection in the Target Language, or the Fallback Language when it is already in the
+/// Target Language; None after telling the user why not. Starts a missing language's download.
+fn translated(app: &AppHandle, text: &str) -> Option<(Language, String)> {
+    if !skills::on(app, skills::Skill::Translate) {
+        indicator::hint(app, "Translate is off: turn it on in Settings → Skills");
+        return None;
+    }
+    let Some(from) = translate::detect(text) else {
+        indicator::hint(
+            app,
+            "Couldn't tell the language. Translate knows English, Spanish, French, Italian and Portuguese",
+        );
+        return None;
+    };
+    let languages = app.state::<Store>().get().translation;
+    let to = if from == languages.target {
+        languages.fallback
+    } else {
+        languages.target
+    };
+    if from == to {
+        indicator::hint(app, &format!("Already in {}", to.name()));
+        return None;
+    }
+    let started = Instant::now();
+    match translate::translate(app, text, from, to) {
+        Ok(out) => {
+            log::info!(
+                "Translate: {}→{} in {} ms",
+                from.code(),
+                to.code(),
+                started.elapsed().as_millis()
+            );
+            Some((to, out))
+        }
+        Err(translate::Failure::Missing(language)) => {
+            skills::skill_download(app.clone(), skills::Model::Translation(language));
+            indicator::hint(
+                app,
+                &format!("Downloading {} for Translate. Try again in a moment", language.name()),
+            );
+            None
+        }
+        Err(translate::Failure::Other(err)) => {
+            log::error!("Translate: {err}");
+            indicator::hint(app, "Couldn't translate that. Try again");
+            None
+        }
+    }
+}
+
 fn explain(app: &AppHandle, text: String, stop: &Arc<AtomicBool>) -> Option<std::sync::mpsc::Receiver<String>> {
     if !skills::on(app, skills::Skill::Explain) {
         log::info!("Explain: off, or the Language Model is not installed");

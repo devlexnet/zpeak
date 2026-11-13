@@ -6,7 +6,8 @@ import { $, reload, settings } from "./settings-view";
 type Change =
   | { kind: "filler"; word: string }
   | { kind: "repeat"; word: string }
-  | { kind: "vocabulary"; heard: string; wrote: string };
+  | { kind: "vocabulary"; heard: string; wrote: string }
+  | { kind: "translated"; from: string; to: string; said: string };
 
 interface Entry {
   id: number;
@@ -36,6 +37,7 @@ function describe(changes: Change[]): string[] {
   for (const c of changes) {
     if (c.kind === "filler") fillers.set(c.word, (fillers.get(c.word) ?? 0) + 1);
     else if (c.kind === "repeat") out.push(`"${c.word}" said twice`);
+    else if (c.kind === "translated") out.push(`translated ${c.from} → ${c.to} from "${c.said}"`);
     else out.push(`${c.heard} → ${c.wrote}`);
   }
   const dropped = [...fillers].map(([w, n]) => (n > 1 ? `${w} ×${n}` : w));

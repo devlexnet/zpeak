@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::RwLock;
 
+use crate::translate::Language;
 use serde::{Deserialize, Deserializer, Serialize};
 use tauri::{AppHandle, Manager};
 
@@ -16,6 +17,8 @@ pub enum Target {
     Summarize,
     /// Read Aloud's Explain Skill.
     Explain,
+    /// Read Aloud's Translate Skill.
+    Translate,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -42,6 +45,28 @@ pub struct Settings {
     pub wake_word: String,
     pub summary_length: crate::summarize::Length,
     pub skills: Skills,
+    pub translation: Translation,
+}
+
+/// Translate's languages (GLOSSARY: Target Language, Fallback Language).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Translation {
+    pub target: Language,
+    /// Used instead when the text is already in the Target Language.
+    pub fallback: Language,
+    /// Dictation types every Dictation in this language ("Type in: Spanish"); None types as said.
+    pub type_in: Option<Language>,
+}
+
+impl Default for Translation {
+    fn default() -> Self {
+        Self {
+            target: Language::En,
+            fallback: Language::Es,
+            type_in: None,
+        }
+    }
 }
 
 /// The Skills' switches in Settings. A Skill whose model is missing stays off whatever its
@@ -51,6 +76,7 @@ pub struct Settings {
 pub struct Skills {
     pub summarize: bool,
     pub explain: bool,
+    pub translate: bool,
     pub command: bool,
     /// The shared Language Model: Better Summarize and Explain.
     pub language_model: bool,
@@ -61,6 +87,7 @@ impl Default for Skills {
         Self {
             summarize: true,
             explain: true,
+            translate: true,
             command: true,
             language_model: true,
         }
@@ -75,6 +102,7 @@ impl Default for Settings {
                 (Target::Dictation, "Control+Alt+KeyS".into()),
                 (Target::Summarize, "Control+Alt+KeyM".into()),
                 (Target::Explain, "Control+Alt+KeyX".into()),
+                (Target::Translate, "Control+Alt+KeyL".into()),
             ],
             vocabulary: vec!["Zpeak".into()],
             speed: 1.0,
@@ -88,6 +116,7 @@ impl Default for Settings {
             wake_word: "Zpeak".into(),
             summary_length: Default::default(),
             skills: Skills::default(),
+            translation: Translation::default(),
         }
     }
 }
@@ -316,7 +345,7 @@ mod tests {
         s.add_new_hotkeys();
         assert_eq!(s.hotkey(Target::Summarize), None);
         assert_eq!(s.hotkey(Target::Explain), Some("Control+Alt+KeyX"));
-        assert_eq!(s.hotkeys.len(), 3);
+        assert_eq!(s.hotkeys.len(), 4);
     }
 
     #[test]

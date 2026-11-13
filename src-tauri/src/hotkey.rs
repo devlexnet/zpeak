@@ -56,6 +56,7 @@ pub fn dispatch(app: &AppHandle, target: Target, pressed: bool) {
         (Target::ReadAloud, true) => read_aloud::trigger(app, Skill::AsWritten),
         (Target::Summarize, true) => read_aloud::trigger(app, Skill::Summary),
         (Target::Explain, true) => read_aloud::trigger(app, Skill::Explain),
+        (Target::Translate, true) => read_aloud::trigger(app, Skill::Translate),
         (Target::Dictation, true) => dictation::press(app),
         (Target::Dictation, false) => dictation::release(app),
         _ => {}
@@ -189,5 +190,6 @@ fn label(target: Target) -> &'static str {
         Target::Dictation => "Dictation",
         Target::Summarize => "Summarize",
         Target::Explain => "Explain",
+        Target::Translate => "Translate",
     }
 }

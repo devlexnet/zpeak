@@ -13,11 +13,13 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 use crate::cache::Cached;
+use crate::cleanup::Change;
 use crate::console::{self, Status};
 use crate::mic::{Mic, Recording};
 use crate::recognizer::{Recognizer, PARAKEET_DIR};
 use crate::settings::Store;
-use crate::{cleanup, history, hotkey, indicator, instruction, models, paste, selection, setup};
+use crate::translate::{self, Language};
+use crate::{cleanup, history, hotkey, indicator, instruction, models, paste, selection, setup, skills};
 
 /// Held longer than this, the Hotkey works push-to-talk: release finishes.
 const HOLD: Duration = Duration::from_millis(350);
@@ -166,22 +168,65 @@ fn finish(app: &AppHandle, state: &mut State) {
     std::thread::spawn(move || {
         let speech_ms = (recording.len() as u64 * 1000 / u64::from(recording.rate().max(1))) as i64;
         let result = transcribe_rest(&app, &recording, &early, &stop_early, early_thread);
+        let settings = app.state::<Store>().get();
+        // "Zpeak, translate to Spanish: …" types the rest in Spanish, with or without Commands.
+        let once = result
+            .as_deref()
+            .ok()
+            .filter(|_| skills::on(&app, skills::Skill::Translate))
+            .and_then(|text| instruction::strip_wake(text, &settings.wake_word))
+            .and_then(translate::once)
+            .map(|(language, said)| (language, said.to_string()));
         // The Wake Word is checked on the raw transcript, before Cleanup. Instructions are
         // carried out, never typed or kept in History.
-        if let Some(instruction) = result.as_deref().ok().and_then(|text| instruction::wake(&app, text)) {
+        if let Some(instruction) = result
+            .as_deref()
+            .ok()
+            .filter(|_| once.is_none())
+            .and_then(|text| instruction::wake(&app, text))
+        {
             instruction::carry_out(&app, &instruction);
             *app.state::<Dictation>().state.lock().unwrap() = State::Idle;
             console::status(&app, Status::Ready);
             return;
         }
         let typed = result.and_then(|text| {
+            let (text, into) = match once {
+                Some((language, said)) => (said, Some(language)),
+                None => (
+                    text,
+                    settings
+                        .translation
+                        .type_in
+                        .filter(|_| skills::on(&app, skills::Skill::Translate)),
+                ),
+            };
             if text.is_empty() {
                 return Err("Didn't catch that".into());
             }
-            let vocabulary = app.state::<Store>().get().vocabulary;
-            let (cleaned, changes) = cleanup::clean_with_changes(&text, &vocabulary);
+            let (cleaned, mut changes) = cleanup::clean_with_changes(&text, &settings.vocabulary);
+            let typed = match into {
+                Some(to) => match translated(&app, &cleaned, to) {
+                    Ok(Some((from, out))) => {
+                        changes.push(Change::Translated {
+                            from: from.code().into(),
+                            to: to.code().into(),
+                            said: cleaned,
+                        });
+                        out
+                    }
+                    Ok(None) => cleaned,
+                    // Typed as said rather than lost; the hint says why.
+                    Err(hint) => {
+                        paste::type_text(&format!("{cleaned} "))?;
+                        indicator::hint(&app, &hint);
+                        return Ok((cleaned, changes));
+                    }
+                },
+                None => cleaned,
+            };
             indicator::hide(&app);
-            paste::type_text(&format!("{cleaned} ")).map(|_| (cleaned, changes))
+            paste::type_text(&format!("{typed} ")).map(|_| (typed, changes))
         });
         match typed {
             Ok((text, changes)) => {
@@ -201,6 +246,36 @@ fn finish(app: &AppHandle, state: &mut State) {
         *app.state::<Dictation>().state.lock().unwrap() = State::Idle;
         console::status(&app, Status::Ready);
     });
+}
+
+/// `text` in `to`: Ok(None) when it is already in `to`; Err with a hint when it can't be
+/// translated now (a missing language starts downloading).
+fn translated(app: &AppHandle, text: &str, to: Language) -> Result<Option<(Language, String)>, String> {
+    // Dictation is mostly English; a short phrase may not be detected.
+    let from = translate::detect(text).unwrap_or(Language::En);
+    if from == to {
+        return Ok(None);
+    }
+    let started = Instant::now();
+    match translate::translate(app, text, from, to) {
+        Ok(out) => {
+            log::info!(
+                "Dictation: translated {}→{} in {} ms",
+                from.code(),
+                to.code(),
+                started.elapsed().as_millis()
+            );
+            Ok(Some((from, out)))
+        }
+        Err(translate::Failure::Missing(language)) => {
+            skills::skill_download(app.clone(), skills::Model::Translation(language));
+            Err(format!("Typed as said: downloading {} for Translate", language.name()))
+        }
+        Err(translate::Failure::Other(err)) => {
+            log::error!("Dictation: translate: {err}");
+            Err("Typed as said: couldn't translate it".into())
+        }
+    }
 }
 
 fn transcribe_rest(

@@ -1,6 +1,6 @@
 # fxtranslate and Firefox's translation models for Translate
 
-Status: proposed (2026-11-13), awaiting the user. The engine and models are measured below; speaking a translation aloud needs a decision first (see Speaking a translation).
+Status: accepted (2026-11-13) by the user, with option 1 then 2 under Speaking a translation.
 
 Translate turns a Selection or a Dictation into another language on the Mac (SPEC → Skills). The spec chose Mozilla's Firefox translation models (Bergamot) and asked for them to be checked for licence, quality and speed before adoption. Bergamot's own engine is C++ (marian), built with CMake, and has no maintained Rust binding; the alternatives were writing that binding, CTranslate2 through `ct2rs` with OPUS-MT models (also C++ and CMake, models 75–300 MB a pair), or running OPUS-MT through ONNX Runtime with a hand-written decoding loop.
 
@@ -41,7 +41,7 @@ Options for Read Aloud Translate:
 2. **Build lexicons for Kokoro** from [ipa-dict](https://github.com/open-dict-data/ipa-dict) (MIT: Spanish, French, Brazilian Portuguese, Norwegian Bokmål; no Italian), mapped onto Kokoro's phonemes, with spelling rules for words it lacks. Spanish and Italian spelling is regular enough for rules alone; French is not. A project of its own, to be measured by ear.
 3. **Generate lexicons offline with espeak-ng** for a large word list and ship only the output. The generated data is probably not GPL-covered, but that is a legal judgement the project should not make on its own.
 
-Recommended: 1 now, 2 as its own slice, starting with Spanish.
+Chosen: 1 now, 2 as its own slice, starting with Spanish.
 
 ## Consequences
 

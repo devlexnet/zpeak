@@ -5,14 +5,24 @@ import { listen } from "@tauri-apps/api/event";
 import { pretty, type Target } from "./keys";
 import { $, settings } from "./settings-view";
 
-type Model = "decision" | "language";
-export type ReadAs = "as_written" | "summary" | "explain";
+type Lang = "en" | "es" | "fr" | "it" | "pt";
+type Model = "decision" | "language" | { translation: Lang };
+export type ReadAs = "as_written" | "summary" | "explain" | "translate";
+
+interface Translation {
+  target: Lang;
+  fallback: Lang;
+  type_in: Lang | null;
+}
+
+const same = (a: Model, b: Model) => JSON.stringify(a) === JSON.stringify(b);
 
 interface Switches {
   summarize: boolean;
   explain: boolean;
   command: boolean;
   language_model: boolean;
+  translate: boolean;
 }
 
 interface Status {
@@ -23,6 +33,8 @@ interface Status {
   language_size: number;
   decision_size: number;
   downloading: { model: Model; read: number; total: number }[];
+  translation: Translation;
+  languages: { language: Lang; name: string; installed: boolean; size: number }[];
 }
 
 let status: Status;
@@ -44,7 +56,7 @@ async function set(change: Partial<Switches>) {
 /** A model's control: a download button, its progress, or its switch once installed. */
 function modelControl(el: HTMLElement, model: Model, installed: boolean, on: boolean, total: number) {
   el.replaceChildren();
-  const running = status.downloading.find((d) => d.model === model);
+  const running = status.downloading.find((d) => same(d.model, model));
   if (running) {
     const bar = document.createElement("span");
     bar.className = "bar";
@@ -62,10 +74,20 @@ function modelControl(el: HTMLElement, model: Model, installed: boolean, on: boo
     get.textContent = `Download ${size(total)}`;
     get.addEventListener("click", async () => {
       note("");
-      await set(model === "language" ? { language_model: true } : { command: true });
+      if (model === "language") await set({ language_model: true });
+      else if (model === "decision") await set({ command: true });
       invoke("skill_download", { model });
     });
     el.append(get);
+  } else if (typeof model === "object") {
+    const remove = document.createElement("button");
+    remove.textContent = "Delete";
+    remove.title = "Delete this language's models; it downloads again when used";
+    remove.addEventListener("click", async () => {
+      status = await invoke<Status>("skill_delete", { model });
+      render();
+    });
+    el.append(remove);
   } else {
     const box = document.createElement("input");
     box.type = "checkbox";
@@ -104,11 +126,42 @@ function render() {
   modelControl($("lm-control"), "language", status.language_installed, s.language_model, status.language_size);
   modelControl($("dm-control"), "decision", status.decision_installed, s.command, status.decision_size);
 
+  // Translate: its switch, languages, and one row per downloadable language.
+  $<HTMLInputElement>("skill-translate").checked = s.translate;
+  $("translate-key").textContent = keyOf("translate");
+  const target = $<HTMLSelectElement>("translate-target");
+  const fallback = $<HTMLSelectElement>("translate-fallback");
+  target.value = status.translation.target;
+  fallback.value = status.translation.fallback;
+  target.disabled = fallback.disabled = !s.translate;
+  const rows = $("translate-languages");
+  rows.replaceChildren(
+    ...status.languages.map((l) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const name = document.createElement("span");
+      name.textContent = `${l.name} `;
+      const sub = document.createElement("span");
+      sub.className = "sub";
+      sub.textContent = l.installed ? "downloaded" : `${size(l.size)}, downloads when first used`;
+      name.append(sub);
+      const control = document.createElement("span");
+      control.className = "model";
+      modelControl(control, { translation: l.language }, l.installed, true, l.size);
+      row.append(name, control);
+      return row;
+    }),
+  );
+  const typeIn = $<HTMLSelectElement>("type-in");
+  typeIn.value = status.translation.type_in ?? "";
+  typeIn.disabled = !s.translate;
+
   // The Console's "Play reads" offers only the Skills that are on.
   const readAs = $<HTMLSelectElement>("read-as");
   const summaryOn = s.summarize;
   readAs.querySelector<HTMLOptionElement>('[value="summary"]')!.disabled = !summaryOn;
   readAs.querySelector<HTMLOptionElement>('[value="explain"]')!.disabled = !(s.explain && better);
+  readAs.querySelector<HTMLOptionElement>('[value="translate"]')!.disabled = !s.translate;
   if (readAs.selectedOptions[0]?.disabled) readAs.value = "as_written";
 }
 
@@ -128,6 +181,23 @@ export async function initSkills() {
   $<HTMLInputElement>("skill-explain").addEventListener("change", (e) =>
     set({ explain: (e.target as HTMLInputElement).checked }),
   );
+  $<HTMLInputElement>("skill-translate").addEventListener("change", (e) =>
+    set({ translate: (e.target as HTMLInputElement).checked }),
+  );
+  const setTranslation = async (change: Partial<Translation>) => {
+    status = await invoke<Status>("set_translation", { translation: { ...status.translation, ...change } });
+    render();
+  };
+  $<HTMLSelectElement>("translate-target").addEventListener("change", (e) =>
+    setTranslation({ target: (e.target as HTMLSelectElement).value as Lang }),
+  );
+  $<HTMLSelectElement>("translate-fallback").addEventListener("change", (e) =>
+    setTranslation({ fallback: (e.target as HTMLSelectElement).value as Lang }),
+  );
+  $<HTMLSelectElement>("type-in").addEventListener("change", (e) => {
+    const value = (e.target as HTMLSelectElement).value;
+    setTranslation({ type_in: value ? (value as Lang) : null });
+  });
   $<HTMLSelectElement>("summary-length").addEventListener("change", (e) =>
     invoke("set_summary_length", { length: (e.target as HTMLSelectElement).value }),
   );
@@ -149,7 +219,8 @@ export async function initSkills() {
     render();
   });
   listen<[Model, string]>("skill-download-error", ({ payload: [model, message] }) => {
-    const name = model === "language" ? "language model" : "Commands model";
+    const name =
+      model === "language" ? "language model" : model === "decision" ? "Commands model" : `${model.translation} translation models`;
     note(`Couldn't download the ${name}: ${message}. Try again.`, "error");
   });
   document.addEventListener("settings-changed", render);
@@ -171,6 +242,13 @@ export async function initSkills() {
     $("result-text").textContent = payload[1];
     $("result").hidden = false;
   });
+  // A Console opened to show a translation may have missed the event.
+  const last = await invoke<[string, string] | null>("last_result");
+  if (last) {
+    $("result-label").textContent = last[0];
+    $("result-text").textContent = last[1];
+    $("result").hidden = false;
+  }
   $("result").addEventListener("click", () => {
     clearResult();
     $("tape").focus();
