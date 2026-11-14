@@ -38,7 +38,7 @@ pub const PARAKEET: Archive = Archive {
 /// starts from the Command switch in Settings (SPEC → Skills).
 pub const DECISION: Archive = Archive {
     name: "Zpeak Decision Model v1",
-    url: "https://github.com/devlexnet/zpeak/releases/download/decision-model-v1/zpeak-decision-v1.tar.bz2",
+    url: "https://github.com/devlexnet/zpeak-models/releases/download/decision-model-v1/zpeak-decision-v1.tar.bz2",
     sha256: "2ce2d907ac821b959aeaa3bfdeb26e4bb9b30ac5338b12a974eb3c50f058bdcf",
     size: 290_422_611,
     dir: crate::decision::DECISION_DIR,

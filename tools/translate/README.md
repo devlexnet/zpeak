@@ -6,7 +6,7 @@ Zpeak hosts Firefox's translation models itself (ADR 0008): Mozilla's CDN is pro
 
 ```sh
 python3 -I tools/translate/package.py /tmp/translate-release
-gh release create translate-models-v1 /tmp/translate-release/*.tar.bz2 --title "Translate models v1" --notes "Firefox translation models (MPL-2.0), English with es/fr/it/pt; see SOURCE.json in each archive."
+gh release create translate-models-v1 /tmp/translate-release/*.tar.bz2 --repo devlexnet/zpeak-models --title "Translate models v1" --notes "Firefox translation models (MPL-2.0), English with es/fr/it/pt; see SOURCE.json in each archive."
 ```
 
 When Mozilla releases newer models, package them as `-v2`, upload them to a new release and update the four archives' URL, size and SHA-256 in `translate.rs`.

@@ -205,6 +205,14 @@ pub fn skill_download(app: AppHandle, model: Model) {
             Err(message) => {
                 log::error!("Skills: {} download: {message}", archive.name);
                 if message != "Cancelled" {
+                    // A language download starts from a Hotkey, whose hint said "Downloading":
+                    // say where it ended, not only in Settings.
+                    if let Model::Translation(language) = model {
+                        crate::indicator::hint(
+                            &app,
+                            &format!("Couldn't download {} for Translate. Try again", language.name()),
+                        );
+                    }
                     let _ = app.emit("skill-download-error", (model, message));
                 }
             }

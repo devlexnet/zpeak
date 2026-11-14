@@ -88,7 +88,7 @@ macro_rules! archive {
         pub const $name: Archive = Archive {
             name: concat!("Firefox translation models, English and ", $label),
             url: concat!(
-                "https://github.com/devlexnet/zpeak/releases/download/translate-models-v1/zpeak-translate-",
+                "https://github.com/devlexnet/zpeak-models/releases/download/translate-models-v1/zpeak-translate-",
                 $lang,
                 "-v1.tar.bz2"
             ),
