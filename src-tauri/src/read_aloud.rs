@@ -226,7 +226,9 @@ fn run(
             }
             // Kokoro can't speak the other languages yet (ADR 0008), so the Console shows them.
             Some((language, text)) => {
-                console::result(app, Some((&format!("In {}", language.name()), &text)));
+                // Say why it is silent where the user is looking, not only on the Indicator.
+                let label = format!("In {}: not spoken, Zpeak can't speak it yet", language.name());
+                console::result(app, Some((&label, &text)));
                 if let Err(err) = console::open(app, None) {
                     log::error!("Translate: could not open the Console: {err}");
                 }
