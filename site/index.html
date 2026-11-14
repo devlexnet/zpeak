@@ -122,6 +122,7 @@
       footer { border-top: 1px solid #2c2b28; padding: 30px 0 46px; color: var(--muted); font-size: 14px; }
       footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; }
       @media (max-width: 560px) { .bar nav a:not(:last-child) { display: none; } .hero { padding-top: 40px; } }
+      @media (max-width: 560px) { #skills td { display: block; padding: 0; border: none; white-space: normal; } #skills tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--phosphor-faint); } }
       @media (prefers-reduced-motion: reduce) { .cap { transition: none; } }
     </style>
   </head>
@@ -131,6 +132,7 @@
         <a class="mark" href="./"><img src="images/icon.png" alt="" />ZPEAK</a>
         <nav aria-label="Site">
           <a href="#features">Features</a>
+          <a href="#skills">Skills</a>
           <a href="#privacy">Privacy</a>
           <a href="#install">Install</a>
           <a href="https://github.com/devlexnet/zpeak">GitHub</a>
@@ -174,14 +176,29 @@
         </div>
       </section>
 
+      <section id="skills">
+        <div class="wrap">
+          <h2>Skills, when you want more</h2>
+          <div class="screen scroll">
+            <table>
+              <tr><td><kbd>⌃⌥M</kbd> Summarize</td><td>Hear a text's key points instead of all of it.</td></tr>
+              <tr><td><kbd>⌃⌥X</kbd> Explain</td><td>Hear briefly what a word, a name, a command or a passage means.</td></tr>
+              <tr><td><kbd>⌃⌥L</kbd> Translate</td><td>English, Spanish, French, Italian and Portuguese, for marked text or as you dictate. Translations into English are spoken; the others show in the Console for now.</td></tr>
+              <tr><td>"Zpeak, …" Commands</td><td>Start a Dictation with "Zpeak" to open an app, change the volume or run a Shortcut. Every Command asks first.</td></tr>
+            </table>
+          </div>
+          <p class="note">Each is optional and runs on your Mac. Explain and better summaries use a local language model, a 2.5 GB download you choose in Settings.</p>
+        </div>
+      </section>
+
       <section id="privacy">
         <div class="wrap">
           <h2>Nothing leaves your Mac</h2>
           <div class="screen">
             <ul>
-              <li>Speech recognition and the Voices run on your Mac. No account, no cloud, no key.</li>
+              <li>Speech recognition, the Voices and every Skill run on your Mac. No account, no cloud, no key.</li>
               <li>Audio is never saved. What you read aloud is never saved.</li>
-              <li>The one download is the speech model, once, from its public source, checked against a fixed fingerprint.</li>
+              <li>The only downloads are models: the speech model in Setup, and a Skill's model when you turn it on. Each comes once from its public source, checked against a fixed fingerprint.</li>
               <li>The code is open: <a href="https://github.com/devlexnet/zpeak">read it on GitHub</a>.</li>
             </ul>
           </div>
@@ -219,7 +236,7 @@
     <footer>
       <div class="wrap">
         <span>Zpeak is MIT licensed.</span>
-        <span>Voices: Kokoro (Apache 2.0). Dictation: NVIDIA Parakeet (CC BY 4.0).</span>
+        <span>Voices: Kokoro (Apache 2.0). Dictation: NVIDIA Parakeet (CC BY 4.0). Skills: Qwen3 (Apache 2.0), Firefox translation models (MPL 2.0).</span>
         <a href="https://github.com/devlexnet/zpeak/blob/main/SECURITY.md">Security</a>
         <a href="https://github.com/devlexnet/zpeak/issues">Report a problem</a>
       </div>
