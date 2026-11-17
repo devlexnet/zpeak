@@ -205,13 +205,18 @@ fn run(
     let result = match skill {
         Skill::AsWritten => {
             console::result(app, None);
-            speak(app, std::iter::once(text), voice, &stop, started, false)
+            let language = written_in(&text);
+            speak_in(app, language, std::iter::once(text), voice, &stop, started, false)
         }
         Skill::Summary => match summary(app, text, &stop) {
-            Spoken::All(text) => speak(app, std::iter::once(text), voice, &stop, started, false),
+            Spoken::All(text) => {
+                let language = written_in(&text);
+                speak_in(app, language, std::iter::once(text), voice, &stop, started, false)
+            }
             Spoken::Quick(text) => {
                 console::result(app, Some(("Summary", &text)));
-                speak(app, std::iter::once(text), voice, &stop, started, false)
+                let language = written_in(&text);
+                speak_in(app, language, std::iter::once(text), voice, &stop, started, false)
             }
             Spoken::Better(sentences) => speak(app, shown(app, "Summary", sentences), voice, &stop, started, true),
         },
@@ -220,11 +225,12 @@ fn run(
             None => Ok(()),
         },
         Skill::Translate => match translated(app, &text) {
-            Some((Language::En, text)) => {
-                console::result(app, Some(("In English", &text)));
-                speak(app, std::iter::once(text), voice, &stop, started, false)
+            Some((language @ (Language::En | Language::Es), text)) => {
+                console::result(app, Some((&format!("In {}", language.name()), &text)));
+                speak_in(app, language, std::iter::once(text), voice, &stop, started, false)
             }
-            // Kokoro can't speak the other languages yet (ADR 0008), so the Console shows them.
+            // Kokoro can't speak French, Italian or Portuguese yet (ADR 0008), so the Console
+            // shows them.
             Some((language, text)) => {
                 // Say why it is silent where the user is looking, not only on the Indicator.
                 let label = format!("In {}: not spoken, Zpeak can't speak it yet", language.name());
@@ -466,6 +472,15 @@ fn load_voice(app: &AppHandle) -> Result<Arc<Voice>, String> {
 /// Speaks `parts` one after another through one Player, so they run on without a gap; a part
 /// may still be on its way while the one before is heard. `working` hides the Listening
 /// Indicator's working state when the first audio starts.
+/// The language Read Aloud speaks `text` in: Spanish when it is clearly Spanish, else English.
+fn written_in(text: &str) -> Language {
+    // A few words are too few to tell, and English is the safe guess for Zpeak's users.
+    match text.split_whitespace().count() >= 4 && translate::detect(text) == Some(Language::Es) {
+        true => Language::Es,
+        false => Language::En,
+    }
+}
+
 fn speak(
     app: &AppHandle,
     parts: impl Iterator<Item = String>,
@@ -474,9 +489,28 @@ fn speak(
     started: Instant,
     working: bool,
 ) -> Result<(), String> {
+    speak_in(app, Language::En, parts, voice_name, stop, started, working)
+}
+
+/// Speaks `parts` in `language`: English, or Spanish (ADR 0008) with the Spanish Voice of the
+/// English Voice's gender. Pronunciations are English respellings, so only English uses them.
+fn speak_in(
+    app: &AppHandle,
+    language: Language,
+    parts: impl Iterator<Item = String>,
+    voice_name: Option<String>,
+    stop: &Arc<AtomicBool>,
+    started: Instant,
+    working: bool,
+) -> Result<(), String> {
     let voice = load_voice(app)?;
     let settings = app.state::<Store>().get();
-    let speaker = voices::id(app, voice_name.as_deref().unwrap_or(&settings.voice));
+    let name = voice_name.as_deref().unwrap_or(&settings.voice);
+    let spanish = match language {
+        Language::Es => voices::spanish_id(app, name),
+        _ => None,
+    };
+    let speaker = spanish.unwrap_or_else(|| voices::id(app, name));
     let output = app.state::<ReadAloud>().output.clone();
     let hide = app.clone();
     let player = Arc::new(Player::start(voice.sample_rate(), stop.clone(), output, move || {
@@ -491,6 +525,17 @@ fn speak(
     for part in parts {
         if stop.load(Ordering::Relaxed) {
             break;
+        }
+        if let Some(speaker) = spanish {
+            let (p, s) = (player.clone(), stop.clone());
+            voice.speak_spanish(&part, speaker, settings.speed, move |samples| {
+                if s.load(Ordering::Relaxed) {
+                    return false;
+                }
+                p.push(samples);
+                true
+            });
+            continue;
         }
         let (text, used) = pronounce::apply(&part, &settings.pronunciations);
         if used.iter().any(|&n| n > 0) {

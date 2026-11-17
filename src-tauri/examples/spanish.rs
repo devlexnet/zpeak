@@ -1,16 +1,19 @@
 //! Spanish speech spike (ADR 0008, option 2). Checks `spanish::phonemes` against ipa-dict's
 //! es_ES list (sounds only: ipa-dict marks stress only on written accents and writes softened
-//! b, d, g inconsistently), writes a Kokoro lexicon of every word in it, and speaks test
-//! sentences with Kokoro's two Spanish Voices into WAV files for a listening check.
+//! b, d, g inconsistently), then speaks test sentences with Kokoro's two Spanish Voices the
+//! way Read Aloud does (`Voice::speak_spanish`) into WAV files for a listening check, with
+//! Parakeet transcribing them back.
 //! Run: cargo run --release --example spanish -- <es_ES.txt> <out dir>
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
-use sherpa_onnx::{GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig, OfflineTtsModelConfig};
 use zpeak_lib::recognizer::Recognizer;
-use zpeak_lib::spanish::{lexicon_line, phonemes};
+use zpeak_lib::spanish::phonemes;
+use zpeak_lib::voice::Voice;
 
 const SENTENCES: &[&str] = &[
     "Hola, ¿cómo estás? Hoy hace muy buen tiempo en Madrid.",
@@ -20,6 +23,8 @@ const SENTENCES: &[&str] = &[
     "Pulsa la tecla otra vez para detenerlo.",
     "Quiero una taza de café con leche y un zumo de naranja.",
     "Mi abuela guardaba sus recuerdos en una caja de madera junto a la ventana.",
+    // Numbers and a foreign name, which a lexicon would have skipped.
+    "En 2026 vinieron 21 personas y Jennifer pagó 3,5 euros por el 15 % del billete.",
 ];
 
 /// Reduces both sides to the sounds that must agree.
@@ -76,7 +81,6 @@ fn main() {
     let (mut total, mut same, mut refused) = (0, 0, 0);
     let mut misses: BTreeMap<String, usize> = BTreeMap::new();
     let mut examples = Vec::new();
-    let mut lexicon = Vec::new();
     for line in text.lines() {
         let Some((word, ipa)) = line.split_once('\t') else {
             continue;
@@ -87,7 +91,6 @@ fn main() {
             refused += 1;
             continue;
         };
-        lexicon.push(lexicon_line(word).unwrap());
         if sounds(&ours) == sounds(ipa) {
             same += 1;
         } else {
@@ -107,43 +110,9 @@ fn main() {
         println!("  {e}");
     }
 
-    // 2. The lexicon, plus the test sentences' own words.
-    for s in SENTENCES {
-        for w in s.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()) {
-            if let Some(l) = lexicon_line(w) {
-                lexicon.push(l);
-            }
-        }
-    }
-    lexicon.sort();
-    lexicon.dedup_by(|a, b| a.split(' ').next() == b.split(' ').next());
-    let lex_path = out.join("lexicon-es.txt");
-    std::fs::write(&lex_path, lexicon.join("\n") + "\n").unwrap();
-    println!(
-        "lexicon: {} words, {:.1} MB",
-        lexicon.len(),
-        std::fs::metadata(&lex_path).unwrap().len() as f64 / 1e6
-    );
-
-    // 3. Speak the sentences with Kokoro's Spanish Voices.
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("models/kokoro-multi-lang-v1_0");
-    let file = |p: &Path| Some(p.to_string_lossy().into_owned());
-    let config = OfflineTtsConfig {
-        model: OfflineTtsModelConfig {
-            kokoro: OfflineTtsKokoroModelConfig {
-                model: file(&dir.join("model.onnx")),
-                voices: file(&dir.join("voices.bin")),
-                tokens: file(&dir.join("tokens.txt")),
-                lexicon: file(&lex_path),
-                lang: Some("es".into()),
-                ..Default::default()
-            },
-            num_threads: 4,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    let tts = OfflineTts::create(&config).expect("load Kokoro");
+    // 2. Speak the sentences with Kokoro's Spanish Voices, as Read Aloud does: phonemes from
+    // the rules, handed to Kokoro directly, so no lexicon and no word is ever unknown.
+    let voice = Voice::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("models")).expect("load Kokoro");
     // Parakeet understands Spanish, so it can say whether the speech is intelligible.
     let asr = Recognizer::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("models")).expect("Parakeet");
     let words = |s: &str| -> Vec<String> {
@@ -156,33 +125,34 @@ fn main() {
         let mut all = Vec::new();
         let (mut heard_right, mut said) = (0, 0);
         for s in SENTENCES {
-            // Kokoro's lexicon lookup keeps ¿ and ¡ on the word, so they go first.
-            let clean = s.replace(['¿', '¡'], "");
-            let audio = tts
-                .generate_with_config(
-                    &clean,
-                    &GenerationConfig {
-                        sid,
-                        speed: 1.0,
-                        ..Default::default()
-                    },
-                    None::<fn(&[f32], f32) -> bool>,
-                )
-                .expect("speak");
-            let heard = asr.transcribe(audio.samples(), tts.sample_rate() as u32);
+            let started = std::time::Instant::now();
+            let samples = Rc::new(RefCell::new(Vec::new()));
+            let sink = samples.clone();
+            voice.speak_spanish(s, sid, 1.0, move |chunk| {
+                sink.borrow_mut().extend_from_slice(chunk);
+                true
+            });
+            let audio = samples.borrow().clone();
+            let rate = voice.sample_rate();
+            println!(
+                "  {:.0} ms for {:.1} s of audio",
+                started.elapsed().as_millis(),
+                audio.len() as f64 / rate as f64
+            );
+            let heard = asr.transcribe(&audio, rate);
             let (want, got) = (words(s), words(&heard));
             heard_right += want.iter().filter(|w| got.contains(w)).count();
             said += want.len();
             println!("  {name} heard: {heard}");
-            all.extend_from_slice(audio.samples());
-            all.extend(std::iter::repeat_n(0.0, tts.sample_rate() as usize / 2));
+            all.extend_from_slice(&audio);
+            all.extend(std::iter::repeat_n(0.0, rate as usize / 2));
         }
         let path = out.join(format!("{name}.wav"));
-        write_wav(&path, &all, tts.sample_rate() as u32);
+        write_wav(&path, &all, voice.sample_rate());
         println!(
             "{}: {:.1} s, Parakeet heard {heard_right} of {said} words ({:.0}%)",
             path.display(),
-            all.len() as f64 / tts.sample_rate() as f64,
+            all.len() as f64 / voice.sample_rate() as f64,
             heard_right as f64 * 100.0 / said as f64
         );
     }

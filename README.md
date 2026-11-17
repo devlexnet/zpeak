@@ -19,7 +19,7 @@
 - **Skills**, each optional and switched in Settings → Skills:
   - **Summarize** (<kbd>⌃⌥M</kbd>): hear a text's key points instead of all of it.
   - **Explain** (<kbd>⌃⌥X</kbd>): hear briefly what a word, name, command or passage means. Uses a local language model (a 2.5 GB download).
-  - **Translate** (<kbd>⌃⌥L</kbd>): translate the Selection between English, Spanish, French, Italian and Portuguese, or say "Zpeak, translate to Spanish:" while dictating. Translations into English are spoken; the others show in the Console for now.
+  - **Translate** (<kbd>⌃⌥L</kbd>): translate the Selection between English, Spanish, French, Italian and Portuguese, or say "Zpeak, translate to Spanish:" while dictating. Translations into English and Spanish are spoken; the others show in the Console for now.
   - **Commands**: start a Dictation with "Zpeak" to open an app, change the volume or run a Shortcut. Every Command asks first.
 - **The Console**: a small window in the style of 1980s broadcast gear, opened from the menu bar. Read or dictate into its text box, pick a Voice and a microphone, and reach History, Pronunciations, Settings and Help.
 
@@ -66,7 +66,7 @@ A name you both dictate and listen to, such as your own, usually belongs in both
 
 ## Status
 
-Zpeak is early. Working now: Read Aloud, Dictation, the Console, History, Pronunciations, Setup and the Skills (Summarize, Explain, Translate and Commands), on macOS. Zpeak speaks and understands English; Translate reads and writes four more languages. Planned: Voices for Spanish and other languages, British English, and Windows and Linux. The plan is in [docs/SPEC.md](docs/SPEC.md).
+Zpeak is early. Working now: Read Aloud, Dictation, the Console, History, Pronunciations, Setup and the Skills (Summarize, Explain, Translate and Commands), on macOS. Zpeak speaks English and Spanish and understands English; Translate reads and writes four more languages. Planned: Voices for French, Italian and Portuguese, British English, and Windows and Linux. The plan is in [docs/SPEC.md](docs/SPEC.md).
 
 ## How it works
 

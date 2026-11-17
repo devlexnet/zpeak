@@ -1,6 +1,6 @@
 # fxtranslate and Firefox's translation models for Translate
 
-Status: accepted (2026-11-13) by the user, with option 1 then 2 under Speaking a translation.
+Status: accepted (2026-11-13) by the user, with option 1 then 2 under Speaking a translation; Spanish speech built 2026-11-17.
 
 Translate turns a Selection or a Dictation into another language on the Mac (SPEC → Skills). The spec chose Mozilla's Firefox translation models (Bergamot) and asked for them to be checked for licence, quality and speed before adoption. Bergamot's own engine is C++ (marian), built with CMake, and has no maintained Rust binding; the alternatives were writing that binding, CTranslate2 through `ct2rs` with OPUS-MT models (also C++ and CMake, models 75–300 MB a pair), or running OPUS-MT through ONNX Runtime with a hand-written decoding loop.
 
@@ -51,7 +51,15 @@ Chosen: 1 now, 2 as its own slice, starting with Spanish.
 - **Spoken**: seven everyday sentences with `ef_dora` and `em_alex` through a Kokoro lexicon of all 596k words (22 MB). Parakeet, which understands Spanish, transcribed them back: 86 of 87 and 87 of 87 words, the one miss being "sesenta" written as "60".
 - **Gaps for the app**: Kokoro keeps "¿" and "¡" on a word and then skips it as unknown, so they are removed first; words outside the lexicon (names, foreign words) are skipped by sherpa-onnx, so the app must add the Selection's own words to the lexicon or spell them; numbers need Spanish words, not the English ones Zpeak's respelling writes.
 
-Awaiting the user's listening check of the two WAV files before it is built into Read Aloud.
+The user listened to both files and accepted them (2026-11-17).
+
+### Spanish in Read Aloud (2026-11-17)
+
+No lexicon after all: sherpa-onnx 2.0 takes phonemes directly (`GenerationConfig::phoneme_codepoints`), so `Voice::speak_spanish` turns each sentence into phonemes with `spanish::sentences` and hands them to Kokoro. That closes all three gaps at once: no 22 MB word list to build or download, no word is ever unknown (names and new words go through the rules: "Jennifer" is read as a Spanish reader would), and "¿", "¡" and other marks are simply not passed on. Numbers become Spanish words ("60.000" sesenta mil, "3,5" tres coma cinco, "21 personas" veintiuno, "15 %" quince por ciento).
+
+- **Spoken**: the seven sentences plus one with a year, numbers, a decimal, a percentage and an English name. Parakeet heard all 103 words from `em_alex`; from `ef_dora` every sentence without digits came back exact, and in the numbers sentence it wrote the numbers as words and heard "tres coma cinco euros" as "tres comos".
+- **Speed**: about 0.15 s of synthesis per second of speech on the M4 Max; a sentence is synthesised whole, so the first audio of a short first sentence comes after roughly 0.4–0.6 s, more than English's 300 ms budget (ADR 0003).
+- **In the app**: translations into Spanish are spoken with the Spanish Voice of the English Voice's gender (`ef_dora` or `em_alex`), and so is a Selection of four or more words that whatlang says is Spanish, read as written or as a Quick Summary. Pronunciations are English respellings and are not applied to Spanish.
 
 ## Consequences
 

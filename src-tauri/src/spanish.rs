@@ -86,11 +86,228 @@ pub fn phonemes(word: &str) -> Option<String> {
     Some(out)
 }
 
-/// Kokoro's lexicon line for `word`: the word, then each phoneme as its own token.
-pub fn lexicon_line(word: &str) -> Option<String> {
-    let p = phonemes(word)?;
-    let tokens: Vec<String> = p.chars().map(String::from).collect();
-    Some(format!("{} {}", word.to_lowercase(), tokens.join(" ")))
+/// Kokoro's phonemes for Spanish `text`, one string per sentence: each word through
+/// [`phonemes`], numbers as Spanish words, and the punctuation Kokoro pauses on. Marks Kokoro
+/// has no use for ("¿", "¡", quotes, brackets) are dropped, and a word with letters Spanish
+/// doesn't use is read without their accents ("façade" as "facade").
+pub fn sentences(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let say = |current: &mut String, words: &str| {
+        for p in words.split(' ').filter_map(word_phonemes) {
+            if !current.is_empty() {
+                current.push(' ');
+            }
+            current.push_str(&p);
+        }
+    };
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_alphabetic() {
+            let start = i;
+            while i < chars.len() && chars[i].is_alphabetic() {
+                i += 1;
+            }
+            say(&mut current, &chars[start..i].iter().collect::<String>());
+            continue;
+        }
+        if c.is_ascii_digit() {
+            let start = i;
+            while i < chars.len()
+                && (chars[i].is_ascii_digit()
+                    || (matches!(chars[i], '.' | ',') && chars.get(i + 1).is_some_and(char::is_ascii_digit)))
+            {
+                i += 1;
+            }
+            say(&mut current, &number_words(&chars[start..i].iter().collect::<String>()));
+            continue;
+        }
+        match c {
+            ',' | ';' | ':' | '—' | '–' if !current.is_empty() && !current.ends_with(',') => {
+                current.push(if matches!(c, '—' | '–') { ',' } else { c })
+            }
+            '.' | '!' | '?' | '…' | '\n' if !current.is_empty() => {
+                current.push(if c == '\n' { '.' } else { c });
+                out.push(std::mem::take(&mut current));
+            }
+            '%' => say(&mut current, "por ciento"),
+            _ => {}
+        }
+        i += 1;
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
+}
+
+/// A word's phonemes, reading letters Spanish doesn't use without their accents.
+fn word_phonemes(word: &str) -> Option<String> {
+    phonemes(word).or_else(|| {
+        let plain: String = word
+            .to_lowercase()
+            .chars()
+            .filter_map(|c| match c {
+                'à' | 'â' | 'ä' | 'ã' | 'å' => Some('a'),
+                'è' | 'ê' | 'ë' => Some('e'),
+                'ì' | 'î' | 'ï' => Some('i'),
+                'ò' | 'ô' | 'ö' | 'õ' | 'ø' => Some('o'),
+                'ù' | 'û' => Some('u'),
+                'ç' | 'ß' => Some('s'),
+                c if "abcdefghijklmnñopqrstuvwxyzáéíóúü".contains(c) => Some(c),
+                _ => None,
+            })
+            .collect();
+        phonemes(&plain)
+    })
+}
+
+const UNITS: [&str; 30] = [
+    "cero",
+    "uno",
+    "dos",
+    "tres",
+    "cuatro",
+    "cinco",
+    "seis",
+    "siete",
+    "ocho",
+    "nueve",
+    "diez",
+    "once",
+    "doce",
+    "trece",
+    "catorce",
+    "quince",
+    "dieciséis",
+    "diecisiete",
+    "dieciocho",
+    "diecinueve",
+    "veinte",
+    "veintiuno",
+    "veintidós",
+    "veintitrés",
+    "veinticuatro",
+    "veinticinco",
+    "veintiséis",
+    "veintisiete",
+    "veintiocho",
+    "veintinueve",
+];
+const TENS: [&str; 10] = [
+    "",
+    "",
+    "",
+    "treinta",
+    "cuarenta",
+    "cincuenta",
+    "sesenta",
+    "setenta",
+    "ochenta",
+    "noventa",
+];
+const HUNDREDS: [&str; 10] = [
+    "",
+    "ciento",
+    "doscientos",
+    "trescientos",
+    "cuatrocientos",
+    "quinientos",
+    "seiscientos",
+    "setecientos",
+    "ochocientos",
+    "novecientos",
+];
+
+/// A number as written ("60.000", "3,5", "2026") in Spanish words. A dot between groups of
+/// three digits separates thousands; a comma, or another dot, starts the decimals.
+pub fn number_words(number: &str) -> String {
+    let whole = number.split(',').next().unwrap_or(number);
+    let groups: Vec<&str> = whole.split('.').collect();
+    let thousands = groups.len() > 1 && groups[1..].iter().all(|g| g.len() == 3);
+    let number = if thousands {
+        number.replace('.', "")
+    } else {
+        number.to_owned()
+    };
+    if let Some((whole, decimals)) = number.split_once([',', '.']) {
+        let point = if number.contains(',') { "coma" } else { "punto" };
+        return format!("{} {point} {}", number_words(whole), digits_or_number(decimals));
+    }
+    match number.parse::<u64>() {
+        Ok(n) if n < 1_000_000_000_000 && !(number.len() > 1 && number.starts_with('0')) => integer(n),
+        _ => digits(&number),
+    }
+}
+
+fn digits(s: &str) -> String {
+    s.chars()
+        .filter_map(|c| c.to_digit(10))
+        .map(|d| UNITS[d as usize])
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn digits_or_number(s: &str) -> String {
+    if s.starts_with('0') || s.len() > 3 {
+        digits(s)
+    } else {
+        number_words(s)
+    }
+}
+
+/// `n` below a hundred; `short` uses "un" and "veintiún", as before "mil" and "millones".
+fn below_hundred(n: u64, short: bool) -> String {
+    let n = n as usize;
+    let unit = |u: usize| if short && u == 1 { "un" } else { UNITS[u] };
+    match n {
+        21 if short => "veintiún".into(),
+        0..30 => unit(n).into(),
+        _ if n.is_multiple_of(10) => TENS[n / 10].into(),
+        _ => format!("{} y {}", TENS[n / 10], unit(n % 10)),
+    }
+}
+
+fn below_thousand(n: u64, short: bool) -> String {
+    match (n / 100, n % 100) {
+        (1, 0) => "cien".into(),
+        (0, r) => below_hundred(r, short),
+        (h, 0) => HUNDREDS[h as usize].into(),
+        (h, r) => format!("{} {}", HUNDREDS[h as usize], below_hundred(r, short)),
+    }
+}
+
+fn below_million(n: u64, short: bool) -> String {
+    let (thousands, rest) = (n / 1000, n % 1000);
+    let head = match thousands {
+        0 => String::new(),
+        1 => "mil".into(),
+        t => format!("{} mil", below_thousand(t, true)),
+    };
+    match (head.is_empty(), rest) {
+        (true, r) => below_thousand(r, short),
+        (false, 0) => head,
+        (false, r) => format!("{head} {}", below_thousand(r, short)),
+    }
+}
+
+fn integer(n: u64) -> String {
+    if n == 0 {
+        return UNITS[0].into();
+    }
+    let (millions, rest) = (n / 1_000_000, n % 1_000_000);
+    let head = match millions {
+        0 => String::new(),
+        1 => "un millón".into(),
+        m => format!("{} millones", below_million(m, true)),
+    };
+    match (head.is_empty(), rest) {
+        (true, r) => below_million(r, false),
+        (false, 0) => head,
+        (false, r) => format!("{head} {}", below_million(r, false)),
+    }
 }
 
 fn is_vowel_letter(c: char) -> bool {
@@ -314,6 +531,43 @@ mod tests {
         assert_eq!(p("aldea"), "aldˈea");
         assert_eq!(p("enviar"), "embjˈaɾ");
         assert_eq!(p("inmenso"), "immˈenso");
+    }
+
+    #[test]
+    fn numbers_are_spanish_words() {
+        use super::number_words as n;
+        assert_eq!(n("0"), "cero");
+        assert_eq!(n("1"), "uno");
+        assert_eq!(n("16"), "dieciséis");
+        assert_eq!(n("21"), "veintiuno");
+        assert_eq!(n("31"), "treinta y uno");
+        assert_eq!(n("60"), "sesenta");
+        assert_eq!(n("100"), "cien");
+        assert_eq!(n("101"), "ciento uno");
+        assert_eq!(n("555"), "quinientos cincuenta y cinco");
+        assert_eq!(n("1000"), "mil");
+        assert_eq!(n("21000"), "veintiún mil");
+        assert_eq!(n("60.000"), "sesenta mil");
+        assert_eq!(n("2026"), "dos mil veintiséis");
+        assert_eq!(n("1000000"), "un millón");
+        assert_eq!(n("2.500.000"), "dos millones quinientos mil");
+        assert_eq!(n("3,5"), "tres coma cinco");
+        assert_eq!(n("3.5"), "tres punto cinco");
+        assert_eq!(n("1.000,25"), "mil coma veinticinco");
+        assert_eq!(n("007"), "cero cero siete");
+    }
+
+    #[test]
+    fn sentences_keep_pauses_and_drop_marks() {
+        use super::sentences;
+        assert_eq!(
+            sentences("¡Hola, Ana! ¿Cómo estás?"),
+            vec!["ˈola, ˈana!", "kˈomo estˈas?"]
+        );
+        assert_eq!(sentences("Son 60 abejas."), vec!["sˈon sesˈenta aβˈexas."]);
+        assert_eq!(sentences("Un 5 % más"), vec!["un θˈiŋko poɾ θjˈento mˈas"]);
+        assert_eq!(sentences("Una façade"), vec!["una fasˈaðe"]);
+        assert!(sentences("¿?").is_empty());
     }
 
     #[test]
