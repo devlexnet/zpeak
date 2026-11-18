@@ -12,6 +12,7 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use crate::models;
+use crate::translate::Language;
 use crate::voice::KOKORO_DIR;
 
 pub const DEFAULT: &str = "af_heart";
@@ -76,9 +77,17 @@ pub fn list(app: &AppHandle) -> &'static [VoiceInfo] {
     VOICES.get_or_init(|| english(names(app)))
 }
 
-/// The Spanish Voice that matches the English Voice `name`: Kokoro has one of each gender.
-pub fn spanish_id(app: &AppHandle, name: &str) -> Option<i32> {
-    let wanted = if name.starts_with("am_") { "em_alex" } else { "ef_dora" };
+/// The Voice for `language` that matches the English Voice `name` in gender, for the
+/// languages Zpeak speaks by rules (ADR 0008); None for English and the languages it can't speak.
+pub fn spoken_id(app: &AppHandle, language: Language, name: &str) -> Option<i32> {
+    let male = name.starts_with("am_");
+    let wanted = match language {
+        Language::Es if male => "em_alex",
+        Language::Es => "ef_dora",
+        Language::Pt if male => "pm_alex",
+        Language::Pt => "pf_dora",
+        _ => return None,
+    };
     names(app).iter().position(|n| n == wanted).map(|i| i as i32)
 }
 

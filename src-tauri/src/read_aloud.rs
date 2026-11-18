@@ -13,7 +13,7 @@ use crate::player::{Output, Player};
 use crate::settings::Store;
 use crate::translate::{self, Language};
 use crate::voice::{Voice, KOKORO_DIR};
-use crate::{history, indicator, models, pronounce, selection, skills, summarize, voices};
+use crate::{history, indicator, models, pronounce, selection, skills, spoken, summarize, voices};
 
 /// How often the Console's meter hears the output level.
 const LEVEL_EVERY: Duration = Duration::from_millis(33);
@@ -225,12 +225,11 @@ fn run(
             None => Ok(()),
         },
         Skill::Translate => match translated(app, &text) {
-            Some((language @ (Language::En | Language::Es), text)) => {
+            Some((language, text)) if language == Language::En || rules(language).is_some() => {
                 console::result(app, Some((&format!("In {}", language.name()), &text)));
                 speak_in(app, language, std::iter::once(text), voice, &stop, started, false)
             }
-            // Kokoro can't speak French, Italian or Portuguese yet (ADR 0008), so the Console
-            // shows them.
+            // Zpeak can't speak French or Italian yet (ADR 0008), so the Console shows them.
             Some((language, text)) => {
                 // Say why it is silent where the user is looking, not only on the Indicator.
                 let label = format!("In {}: not spoken, Zpeak can't speak it yet", language.name());
@@ -472,12 +471,25 @@ fn load_voice(app: &AppHandle) -> Result<Arc<Voice>, String> {
 /// Speaks `parts` one after another through one Player, so they run on without a gap; a part
 /// may still be on its way while the one before is heard. `working` hides the Listening
 /// Indicator's working state when the first audio starts.
-/// The language Read Aloud speaks `text` in: Spanish when it is clearly Spanish, else English.
+/// The language Read Aloud speaks `text` in: one Zpeak speaks by rules when the text is
+/// clearly in it, else English.
 fn written_in(text: &str) -> Language {
     // A few words are too few to tell, and English is the safe guess for Zpeak's users.
-    match text.split_whitespace().count() >= 4 && translate::detect(text) == Some(Language::Es) {
-        true => Language::Es,
-        false => Language::En,
+    if text.split_whitespace().count() < 4 {
+        return Language::En;
+    }
+    translate::detect(text)
+        .filter(|&l| rules(l).is_some())
+        .unwrap_or(Language::En)
+}
+
+/// The spelling rules Zpeak speaks `language` by (ADR 0008), for the languages Kokoro has no
+/// lexicon for.
+fn rules(language: Language) -> Option<&'static spoken::Rules> {
+    match language {
+        Language::Es => Some(&crate::spanish::RULES),
+        Language::Pt => Some(&crate::portuguese::RULES),
+        _ => None,
     }
 }
 
@@ -492,8 +504,8 @@ fn speak(
     speak_in(app, Language::En, parts, voice_name, stop, started, working)
 }
 
-/// Speaks `parts` in `language`: English, or Spanish (ADR 0008) with the Spanish Voice of the
-/// English Voice's gender. Pronunciations are English respellings, so only English uses them.
+/// Speaks `parts` in `language`: English, or Spanish or Portuguese (ADR 0008) with that
+/// language's Voice of the English Voice's gender. Pronunciations are English respellings, so only English uses them.
 fn speak_in(
     app: &AppHandle,
     language: Language,
@@ -506,11 +518,8 @@ fn speak_in(
     let voice = load_voice(app)?;
     let settings = app.state::<Store>().get();
     let name = voice_name.as_deref().unwrap_or(&settings.voice);
-    let spanish = match language {
-        Language::Es => voices::spanish_id(app, name),
-        _ => None,
-    };
-    let speaker = spanish.unwrap_or_else(|| voices::id(app, name));
+    let by_rules = rules(language).zip(voices::spoken_id(app, language, name));
+    let speaker = by_rules.map_or_else(|| voices::id(app, name), |(_, id)| id);
     let output = app.state::<ReadAloud>().output.clone();
     let hide = app.clone();
     let player = Arc::new(Player::start(voice.sample_rate(), stop.clone(), output, move || {
@@ -526,9 +535,9 @@ fn speak_in(
         if stop.load(Ordering::Relaxed) {
             break;
         }
-        if let Some(speaker) = spanish {
+        if let Some((rules, speaker)) = by_rules {
             let (p, s) = (player.clone(), stop.clone());
-            voice.speak_by_rules(&part, &crate::spanish::RULES, speaker, settings.speed, move |samples| {
+            voice.speak_by_rules(&part, rules, speaker, settings.speed, move |samples| {
                 if s.load(Ordering::Relaxed) {
                     return false;
                 }

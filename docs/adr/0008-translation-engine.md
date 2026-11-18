@@ -70,6 +70,7 @@ Portuguese next, not Italian: Kokoro's Portuguese Voices (`pf_dora`, `pm_alex`, 
 - **Against ipa-dict** (pt_BR, 95,933 words; 2,411 refused for letters outside Portuguese): stress agrees on 97.3%, sounds on 81.2%, counting nasal ã and ɐ̃ and Rio's ʃ before a consonant as notation. Most of the rest can't come from spelling: whether a stressed e or o is open ("lobos", "janela"), and x as ks ("táxi"). Some is ipa-dict's own: "argentina" with a hard g, "afídeo" without ʤi.
 - **Spoken**: seven everyday sentences and one with a year, numbers, a decimal, a percentage and an English name. Parakeet heard 97 of 99 words from `pf_dora` and 96 of 99 from `pm_alex`, writing "sessenta mil", "dois mil e vinte e seis" and "três vírgula cinco" as figures. The misses: "o" before "carteiro" and "15 %" heard as "1%" (`pf_dora`), "abelhas" heard as "abélias" (`pm_alex`).
 - **Speed**: as Spanish, about 0.15 s of synthesis per second of speech.
+- **In the app** (accepted by the user after listening, 2026-11-18): as Spanish, with `pf_dora` or `pm_alex` by the English Voice's gender. `pm_santa` is not used.
 
 ## Consequences
 
