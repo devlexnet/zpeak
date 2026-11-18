@@ -61,6 +61,16 @@ No lexicon after all: sherpa-onnx 2.0 takes phonemes directly (`GenerationConfig
 - **Speed**: about 0.15 s of synthesis per second of speech on the M4 Max; a sentence is synthesised whole, so the first audio of a short first sentence comes after roughly 0.4–0.6 s, more than English's 300 ms budget (ADR 0003).
 - **In the app**: translations into Spanish are spoken with the Spanish Voice of the English Voice's gender (`ef_dora` or `em_alex`), and so is a Selection of four or more words that whatlang says is Spanish, read as written or as a Quick Summary. Pronunciations are English respellings and are not applied to Spanish.
 
+### Portuguese, measured (2026-11-18)
+
+Portuguese next, not Italian: Kokoro's Portuguese Voices (`pf_dora`, `pm_alex`, `pm_santa`) are Brazilian, its phonemes include the nasal tilde, and ipa-dict has a pt_BR list to measure against, with stress on every word. Italian has no ipa-dict list, and its spelling marks neither third-to-last stress ("musica", "telefono") nor open and closed e and o.
+
+`src-tauri/src/portuguese.rs` turns Brazilian Portuguese spelling into phonemes the same way: stress from the written accent, then the tilde, then the ending (a, e, o, am, em, ens: next to last; otherwise last); falling diphthongs and the hiatus before a closing consonant ("ru-im", "a-in-da"); nasal vowels before m and n and the final nasal diphthongs ("falam", "bem", "não", "mãe"); "ti" and "di" as ʧi and ʤi; final e and o reduced to ɪ and ʊ; l at a syllable's end as w; the strong r; s, x, c, g and qu in context. Text splitting, numbers, pauses and dropped marks are shared with Spanish (`spoken.rs`); the number words are Portuguese ("dois mil e vinte e seis", "três vírgula cinco"). Rules alone, no dictionary.
+
+- **Against ipa-dict** (pt_BR, 95,933 words; 2,411 refused for letters outside Portuguese): stress agrees on 97.3%, sounds on 81.2%, counting nasal ã and ɐ̃ and Rio's ʃ before a consonant as notation. Most of the rest can't come from spelling: whether a stressed e or o is open ("lobos", "janela"), and x as ks ("táxi"). Some is ipa-dict's own: "argentina" with a hard g, "afídeo" without ʤi.
+- **Spoken**: seven everyday sentences and one with a year, numbers, a decimal, a percentage and an English name. Parakeet heard 97 of 99 words from `pf_dora` and 96 of 99 from `pm_alex`, writing "sessenta mil", "dois mil e vinte e seis" and "três vírgula cinco" as figures. The misses: "o" before "carteiro" and "15 %" heard as "1%" (`pf_dora`), "abelhas" heard as "abélias" (`pm_alex`).
+- **Speed**: as Spanish, about 0.15 s of synthesis per second of speech.
+
 ## Consequences
 
 - The Translate slice adds the fxtranslate dependency, a Zpeak-hosted model release (eight files, about 295 MB in all, each downloaded on first use) and the byte-piece fix.

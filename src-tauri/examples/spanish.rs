@@ -128,7 +128,7 @@ fn main() {
             let started = std::time::Instant::now();
             let samples = Rc::new(RefCell::new(Vec::new()));
             let sink = samples.clone();
-            voice.speak_spanish(s, sid, 1.0, move |chunk| {
+            voice.speak_by_rules(s, &zpeak_lib::spanish::RULES, sid, 1.0, move |chunk| {
                 sink.borrow_mut().extend_from_slice(chunk);
                 true
             });

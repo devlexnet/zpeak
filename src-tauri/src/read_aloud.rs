@@ -528,7 +528,7 @@ fn speak_in(
         }
         if let Some(speaker) = spanish {
             let (p, s) = (player.clone(), stop.clone());
-            voice.speak_spanish(&part, speaker, settings.speed, move |samples| {
+            voice.speak_by_rules(&part, &crate::spanish::RULES, speaker, settings.speed, move |samples| {
                 if s.load(Ordering::Relaxed) {
                     return false;
                 }

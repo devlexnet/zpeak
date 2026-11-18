@@ -5,6 +5,8 @@
 //! for rules: written accents mark irregular stress, and every letter has a fixed sound in
 //! its context.
 
+use crate::spoken;
+
 /// Unstressed words, said without a stress mark as espeak-ng does.
 const UNSTRESSED: &[&str] = &[
     "a", "al", "con", "de", "del", "el", "en", "la", "las", "le", "les", "lo", "los", "me", "mi", "mis", "nos", "o",
@@ -50,7 +52,7 @@ fn consonant(ipa: &'static str) -> Sound {
 /// Spanish doesn't use (digits, "k" and "w" are fine; "ç" is not).
 pub fn phonemes(word: &str) -> Option<String> {
     let lower: Vec<char> = word.to_lowercase().chars().collect();
-    if lower.is_empty() || !lower.iter().all(|c| "abcdefghijklmnñopqrstuvwxyzáéíóúü".contains(*c)) {
+    if lower.is_empty() || !lower.iter().all(|c| ALPHABET.contains(*c)) {
         return None;
     }
     let sounds = letters_to_sounds(&lower);
@@ -86,83 +88,15 @@ pub fn phonemes(word: &str) -> Option<String> {
     Some(out)
 }
 
-/// Kokoro's phonemes for Spanish `text`, one string per sentence: each word through
-/// [`phonemes`], numbers as Spanish words, and the punctuation Kokoro pauses on. Marks Kokoro
-/// has no use for ("¿", "¡", quotes, brackets) are dropped, and a word with letters Spanish
-/// doesn't use is read without their accents ("façade" as "facade").
-pub fn sentences(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = Vec::new();
-    let mut current = String::new();
-    let say = |current: &mut String, words: &str| {
-        for p in words.split(' ').filter_map(word_phonemes) {
-            if !current.is_empty() {
-                current.push(' ');
-            }
-            current.push_str(&p);
-        }
-    };
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c.is_alphabetic() {
-            let start = i;
-            while i < chars.len() && chars[i].is_alphabetic() {
-                i += 1;
-            }
-            say(&mut current, &chars[start..i].iter().collect::<String>());
-            continue;
-        }
-        if c.is_ascii_digit() {
-            let start = i;
-            while i < chars.len()
-                && (chars[i].is_ascii_digit()
-                    || (matches!(chars[i], '.' | ',') && chars.get(i + 1).is_some_and(char::is_ascii_digit)))
-            {
-                i += 1;
-            }
-            say(&mut current, &number_words(&chars[start..i].iter().collect::<String>()));
-            continue;
-        }
-        match c {
-            ',' | ';' | ':' | '—' | '–' if !current.is_empty() && !current.ends_with(',') => {
-                current.push(if matches!(c, '—' | '–') { ',' } else { c })
-            }
-            '.' | '!' | '?' | '…' | '\n' if !current.is_empty() => {
-                current.push(if c == '\n' { '.' } else { c });
-                out.push(std::mem::take(&mut current));
-            }
-            '%' => say(&mut current, "por ciento"),
-            _ => {}
-        }
-        i += 1;
-    }
-    if !current.is_empty() {
-        out.push(current);
-    }
-    out
-}
+/// Spanish for [`spoken::sentences`].
+pub const RULES: spoken::Rules = spoken::Rules {
+    alphabet: ALPHABET,
+    word: phonemes,
+    number: number_words,
+    percent: "por ciento",
+};
 
-/// A word's phonemes, reading letters Spanish doesn't use without their accents.
-fn word_phonemes(word: &str) -> Option<String> {
-    phonemes(word).or_else(|| {
-        let plain: String = word
-            .to_lowercase()
-            .chars()
-            .filter_map(|c| match c {
-                'à' | 'â' | 'ä' | 'ã' | 'å' => Some('a'),
-                'è' | 'ê' | 'ë' => Some('e'),
-                'ì' | 'î' | 'ï' => Some('i'),
-                'ò' | 'ô' | 'ö' | 'õ' | 'ø' => Some('o'),
-                'ù' | 'û' => Some('u'),
-                'ç' | 'ß' => Some('s'),
-                c if "abcdefghijklmnñopqrstuvwxyzáéíóúü".contains(c) => Some(c),
-                _ => None,
-            })
-            .collect();
-        phonemes(&plain)
-    })
-}
+const ALPHABET: &str = "abcdefghijklmnñopqrstuvwxyzáéíóúü";
 
 const UNITS: [&str; 30] = [
     "cero",
@@ -559,7 +493,7 @@ mod tests {
 
     #[test]
     fn sentences_keep_pauses_and_drop_marks() {
-        use super::sentences;
+        let sentences = |text| crate::spoken::sentences(text, &super::RULES);
         assert_eq!(
             sentences("¡Hola, Ana! ¿Cómo estás?"),
             vec!["ˈola, ˈana!", "kˈomo estˈas?"]

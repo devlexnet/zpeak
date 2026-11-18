@@ -5,7 +5,8 @@ use std::path::Path;
 
 use sherpa_onnx::{GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig, OfflineTtsModelConfig};
 
-use crate::{pronounce, spanish};
+use crate::pronounce;
+use crate::spoken::{self, Rules};
 
 // fp32, not int8: int8 is 5x slower on Apple Silicon and misses the 300 ms budget.
 pub const KOKORO_DIR: &str = "kokoro-multi-lang-v1_0";
@@ -13,7 +14,7 @@ const LEXICON: &str = "lexicon-us-en.txt";
 const THREADS: i32 = 8;
 /// A long first sentence is cut here so the first audio comes sooner.
 const FIRST_CHUNK_WORDS: usize = 10;
-/// Kokoro reads at most 510 tokens at once; a longer Spanish sentence is cut at a pause.
+/// Kokoro reads at most 510 tokens at once; a longer sentence spoken by rules is cut at a pause.
 const MAX_PHONEMES: usize = 400;
 
 pub struct Voice {
@@ -98,14 +99,14 @@ impl Voice {
 }
 
 impl Voice {
-    /// Speaks Spanish `text` with a Spanish `speaker`. Kokoro has no Spanish lexicon (ADR 0008),
-    /// so Zpeak's own rules turn each sentence into phonemes and Kokoro speaks those directly.
-    pub fn speak_spanish<F>(&self, text: &str, speaker: i32, speed: f32, mut on_audio: F)
+    /// Speaks `text` in a language Kokoro has no lexicon for (ADR 0008) with one of its
+    /// `speaker`s: Zpeak's `rules` turn each sentence into phonemes and Kokoro speaks those.
+    pub fn speak_by_rules<F>(&self, text: &str, rules: &Rules, speaker: i32, speed: f32, mut on_audio: F)
     where
         F: FnMut(&[f32]) -> bool + 'static,
     {
         for chunk in chunks(text) {
-            for sentence in spanish::sentences(&chunk) {
+            for sentence in spoken::sentences(&chunk, rules) {
                 let known: Vec<char> = sentence.chars().filter(|c| self.tokens.contains(c)).collect();
                 for piece in pieces(&known) {
                     let config = GenerationConfig {
@@ -118,7 +119,7 @@ impl Voice {
                         .tts
                         .generate_with_config("", &config, None::<fn(&[f32], f32) -> bool>)
                     else {
-                        log::error!("Read Aloud: Kokoro could not speak a Spanish sentence");
+                        log::error!("Read Aloud: Kokoro could not speak a sentence");
                         continue;
                     };
                     if !on_audio(audio.samples()) {
