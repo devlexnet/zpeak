@@ -2,9 +2,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type Target = "read_aloud" | "dictation";
+export type Target = "read_aloud" | "dictation" | "summarize" | "explain" | "translate";
 
-export const LABELS: Record<Target, string> = { read_aloud: "Read Aloud", dictation: "Dictation" };
+export const LABELS: Record<Target, string> = { read_aloud: "Read Aloud", dictation: "Dictation", summarize: "Summarize", explain: "Explain", translate: "Translate" };
 const MOD_SYMBOLS: Record<string, string> = { control: "⌃", alt: "⌥", shift: "⇧", super: "⌘" };
 const MOD_ORDER = ["control", "alt", "shift", "super"];
 

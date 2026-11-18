@@ -6,6 +6,7 @@ use std::path::Path;
 use sherpa_onnx::{GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig, OfflineTtsModelConfig};
 
 use crate::pronounce;
+use crate::spoken::{self, Rules};
 
 // fp32, not int8: int8 is 5x slower on Apple Silicon and misses the 300 ms budget.
 pub const KOKORO_DIR: &str = "kokoro-multi-lang-v1_0";
@@ -13,10 +14,14 @@ const LEXICON: &str = "lexicon-us-en.txt";
 const THREADS: i32 = 8;
 /// A long first sentence is cut here so the first audio comes sooner.
 const FIRST_CHUNK_WORDS: usize = 10;
+/// Kokoro reads at most 510 tokens at once; a longer sentence spoken by rules is cut at a pause.
+const MAX_PHONEMES: usize = 400;
 
 pub struct Voice {
     tts: OfflineTts,
     lexicon: HashSet<String>,
+    /// The phonemes Kokoro knows; others are dropped before it sees them.
+    tokens: HashSet<char>,
 }
 
 impl Voice {
@@ -46,7 +51,16 @@ impl Voice {
             .lines()
             .filter_map(|l| l.split_whitespace().next().map(str::to_owned))
             .collect();
-        Ok(Self { tts, lexicon })
+        let tokens = std::fs::read_to_string(dir.join("tokens.txt"))
+            .map_err(|e| e.to_string())?
+            .lines()
+            .filter_map(|l| l.rsplit_once(' ').map(|(token, _)| token))
+            .filter_map(|token| {
+                let mut chars = token.chars();
+                chars.next().filter(|_| chars.next().is_none())
+            })
+            .collect();
+        Ok(Self { tts, lexicon, tokens })
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -82,6 +96,59 @@ impl Voice {
             }
         }
     }
+}
+
+impl Voice {
+    /// Speaks `text` in a language Kokoro has no lexicon for (ADR 0008) with one of its
+    /// `speaker`s: Zpeak's `rules` turn each sentence into phonemes and Kokoro speaks those.
+    pub fn speak_by_rules<F>(&self, text: &str, rules: &Rules, speaker: i32, speed: f32, mut on_audio: F)
+    where
+        F: FnMut(&[f32]) -> bool + 'static,
+    {
+        for chunk in chunks(text) {
+            for sentence in spoken::sentences(&chunk, rules) {
+                let known: Vec<char> = sentence.chars().filter(|c| self.tokens.contains(c)).collect();
+                for piece in pieces(&known) {
+                    let config = GenerationConfig {
+                        sid: speaker,
+                        speed,
+                        phoneme_codepoints: Some(vec![piece.iter().map(|&c| c as i32).collect()]),
+                        ..Default::default()
+                    };
+                    let Some(audio) = self
+                        .tts
+                        .generate_with_config("", &config, None::<fn(&[f32], f32) -> bool>)
+                    else {
+                        log::error!("Read Aloud: Kokoro could not speak a sentence");
+                        continue;
+                    };
+                    if !on_audio(audio.samples()) {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Cuts a long sentence's phonemes at pauses, else at spaces, to fit Kokoro's limit.
+fn pieces(phonemes: &[char]) -> Vec<&[char]> {
+    let mut out = Vec::new();
+    let mut rest = phonemes;
+    while rest.len() > MAX_PHONEMES {
+        let window = &rest[..MAX_PHONEMES];
+        let cut = window
+            .iter()
+            .rposition(|&c| matches!(c, ',' | ';' | ':'))
+            .or_else(|| window.iter().rposition(|&c| c == ' '))
+            .map_or(MAX_PHONEMES, |i| i + 1);
+        out.push(&rest[..cut]);
+        rest = &rest[cut..];
+    }
+    if !rest.is_empty() {
+        out.push(rest);
+    }
+    out
 }
 
 /// Splits off a short first chunk; Kokoro splits the rest by sentence itself.

@@ -63,6 +63,21 @@ pub fn status(app: &AppHandle, status: Status) {
     let _ = app.emit_to(LABEL, "console-status", status);
 }
 
+/// A Skill's result for the Console screen ("Summary", its text so far), or None to clear it.
+/// Sent only to the Console, never logged.
+pub fn result(app: &AppHandle, result: Option<(&str, &str)>) {
+    *LAST_RESULT.lock().unwrap() = result.map(|(label, text)| (label.to_string(), text.to_string()));
+    let _ = app.emit_to(LABEL, "console-result", result);
+}
+
+/// The last Skill result, kept in memory only, for a Console opened to show it.
+static LAST_RESULT: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+#[tauri::command]
+pub fn last_result() -> Option<(String, String)> {
+    LAST_RESULT.lock().unwrap().clone()
+}
+
 /// The live level of the microphone or of Read Aloud's output.
 pub fn level(app: &AppHandle, rms: f32) {
     let _ = app.emit_to(LABEL, "console-level", rms);

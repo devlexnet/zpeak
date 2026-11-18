@@ -1,6 +1,6 @@
 # How Zpeak works
 
-Zpeak is a Tauri 2 app: a Rust core does the work, and thin web pages draw the windows ([ADR 0001](adr/0001-tauri-with-rust-core.md)). Both speech models run on the Mac through sherpa-onnx and ONNX Runtime. Words in **bold** are terms from the [glossary](../GLOSSARY.md).
+Zpeak is a Tauri 2 app: a Rust core does the work, and thin web pages draw the windows ([ADR 0001](adr/0001-tauri-with-rust-core.md)). Both speech models run on the Mac through sherpa-onnx and ONNX Runtime, and so do the Skills' models: the Decision Model through ONNX Runtime, the Language Model through llama.cpp and translation through fxtranslate. Words in **bold** are terms from the [glossary](../GLOSSARY.md).
 
 ## The parts
 
@@ -115,6 +115,27 @@ sequenceDiagram
 - Audio is never saved; the recording is dropped once it is text.
 - Typing takes about 150–300 ms after the user finishes ([ADR 0004](adr/0004-on-device-speech-recognition.md)).
 
+## Skills
+
+Skills are extra things the two Modes can do, each switched in Settings → Skills (`skills.rs`). A Skill that is off has no Hotkey, and one whose model is missing offers the download.
+
+```mermaid
+flowchart LR
+    sel["Selection"] --> sum["summarize.rs<br/>Quick Summarize (TextRank)"] --> voice["Kokoro Voice"]
+    sel --> lm["language_model.rs<br/>Qwen3 4B via llama.cpp"]
+    lm -->|"Better summary, Explain"| voice
+    sel --> tr["translate.rs<br/>fxtranslate, Firefox models"]
+    tr -->|"into English"| voice
+    tr -->|"other languages"| con["Console screen"]
+    dict["Dictation text"] -->|"'Zpeak, …'"| ins["instruction.rs<br/>Decision Model"] --> cmd["command.rs<br/>Open, Run, System, Apps"]
+    dict -->|"'translate to …', Type in"| tr2["translate.rs"] --> typed["typed at the cursor"]
+```
+
+- **Summarize** picks key sentences with no model; with the Language Model on it writes the summary instead, spoken sentence by sentence as it is written ([ADR 0007](adr/0007-language-model-runtime.md)).
+- **Explain** asks the Language Model for two or three sentences.
+- **Translate** detects the language (whatlang) and translates with Firefox's models, through English when neither side is English ([ADR 0008](adr/0008-translation-engine.md)).
+- **Commands**: the Decision Model picks the operation and rules find the target; every Command asks first ([ADR 0006](adr/0006-laya-decision-model.md)). Instructions are never logged or kept in History.
+
 ## Vocabulary and Pronunciations
 
 The two lists work at opposite ends, so they never affect each other:
@@ -136,9 +157,10 @@ flowchart LR
 | Settings | `~/Library/Application Support/net.devlex.zpeak/settings.json` | Always |
 | History and Pronunciation use counts | `~/Library/Application Support/net.devlex.zpeak/history.sqlite` | History when turned on; counts once a Pronunciation is used ([ADR 0005](adr/0005-history-in-sqlite.md)) |
 | Speech model | `~/Library/Application Support/net.devlex.zpeak/models/` | Downloaded in Setup |
+| Skill models (Language Model, Decision Model, translation) | `~/Library/Application Support/net.devlex.zpeak/models/` | Downloaded from Settings → Skills, or when a language is first used |
 | Kokoro Voice | Inside the app, `Contents/Resources/models/` | Bundled |
 | Log | `~/Library/Logs/net.devlex.zpeak/Zpeak.log` | Timings and errors, never text |
 
 ## Memory and speed
 
-Both models load on first use and unload after ten idle minutes (`cache.rs`), and the Console's web view is created when opened and freed when closed, so an idle Zpeak stays small. The budgets are in [ADR 0003](adr/0003-performance-budget.md); the core logs a timing line for every Read Aloud and Dictation.
+Every model loads on first use and unloads after ten idle minutes (`cache.rs`; the translation worker keeps its own timer), and the Console's web view is created when opened and freed when closed, so an idle Zpeak stays small. The budgets are in [ADR 0003](adr/0003-performance-budget.md); the core logs a timing line for every Read Aloud and Dictation.

@@ -1,6 +1,6 @@
 # Zpeak
 
-A desktop app living in the Tray that acts on text the user has marked in any other app (reading it aloud, explaining it, or translating it) and types what the user says into any other app.
+A desktop app living in the Tray that reads text the user has marked in any other app aloud, types what the user says into any other app, and carries out what the user tells it to do, all on the user's own machine.
 
 ## Language
 
@@ -18,52 +18,56 @@ _Avoid_: Toolbar, taskbar
 The text the user has marked in another app at the moment a Hotkey is pressed.
 _Avoid_: Highlight, marked text, clipboard
 
-**Action**:
-One thing Zpeak can do with the Selection. Each Action can be enabled or disabled; a disabled Action has no Hotkey and does not appear in the Picker.
-_Avoid_: Option, command, feature
+**Mode**:
+One of the two directions Zpeak works in: Read Aloud (text becomes speech) or Dictation (speech becomes text).
+_Avoid_: Action, function, feature
+
+**Skill**:
+One thing a Mode can do beyond its plain job, turned on or off by the user. Read Aloud's Skills are Translate, Summarize and Explain; Dictation's are Translate and Command. A Skill that is off has no Hotkey and is never chosen.
+_Avoid_: Tool, plugin, add-on, Action
 
 **Hotkey**:
-A global key combination, or an extra mouse button (middle or side, optionally with modifier keys), bound to exactly one Action or to Dictation, rebindable by the user.
+A global key combination, or an extra mouse button (middle or side, optionally with modifier keys), bound to exactly one Mode, Skill or Pick, rebindable by the user.
 _Avoid_: Shortcut, keybinding, short key
-
-**Primary Action**:
-The Action Zpeak is chiefly for; Read Aloud out of the box.
-_Avoid_: Default option
 
 **Console**:
 Zpeak's one window, styled as broadcast equipment, opened from the Tray. It holds Read Aloud and Dictation controls on its main panel, and History, Pronunciations, Settings and Help as views of their own. It never opens by itself.
 _Avoid_: Main window, player, mini player, dashboard, app window
 
-### Actions
+### Read Aloud
 
 **Read Aloud**:
-The Action that speaks the Selection using the matching Language Voice.
+The Mode that speaks the Selection using the matching Language Voice, as written or through one of its Skills.
 _Avoid_: Speak, TTS, read up
 
+**Summarize**:
+The Read Aloud Skill that speaks a short summary of the Selection instead of all of it.
+_Avoid_: Shorten, TL;DR, digest
+
 **Explain**:
-The Action that tells the user what the Selection is or means.
+The Read Aloud Skill that tells the user, aloud, what the Selection is or means.
 _Avoid_: Define, look up, ask what it is
 
-**Translate**:
-The Action that renders the Selection in the Target Language, or the Fallback Language if it is already in the Target Language.
-_Avoid_: Convert
-
 **Pick**:
-The Action that opens the Picker. It is an ordinary Action with its own Hotkey, not a mode.
+Opening the Picker from its own Hotkey.
 _Avoid_: Ask for option, menu mode
 
 **Picker**:
-The small chooser shown by Pick, listing the other enabled Actions for the current Selection.
+The small numbered chooser at the mouse cursor. Pick shows the Read Aloud Skills that are on; an unclear Instruction shows its closest matches.
 _Avoid_: Menu, popup, option dialog
 
 **Result Panel**:
-The floating panel near the cursor where Explain and Translate show their answer.
+A floating panel near the cursor for answers shown as text rather than spoken.
 _Avoid_: Popup, tooltip, notification
 
 ### Languages
 
+**Translate**:
+The Skill, in both Modes, that renders text in the Target Language, or the Fallback Language if it is already in the Target Language. In Read Aloud it speaks the translated Selection; in Dictation it types the translation of what the user said.
+_Avoid_: Convert
+
 **Target Language**:
-The language Translate renders into, and the language Explain answers in.
+The language Translate renders into, and the language Explain and Summarize answer in.
 _Avoid_: Output language, destination language
 
 **Fallback Language**:
@@ -72,8 +76,16 @@ _Avoid_: Secondary language
 
 ### Intelligence
 
+**Decision Model**:
+The model on the user's machine that reads an Instruction and chooses what to do with it: the Skill, the operation and its target.
+_Avoid_: Router, classifier, AI, LLM
+
+**Language Model**:
+The one small model Zpeak runs itself, downloaded when the user turns it on, that writes Better summaries, Explains and does Cleanup's model pass.
+_Avoid_: LLM, AI, Quality mode
+
 **Model Provider**:
-The source of answers for Explain and Translate: either Cloud (a remote service using the user's own key) or Local (a model running on the user's machine).
+An optional outside source of answers for Skills, for users who want a bigger model than the ones Zpeak runs itself: Cloud (a remote service using the user's own key) or an existing local server such as Ollama.
 _Avoid_: AI backend, LLM, engine
 
 ### Speech
@@ -97,8 +109,20 @@ _Avoid_: Default voice
 ### Dictation
 
 **Dictation**:
-Turning what the user says into text typed at the Insertion Point. It has its own Hotkey but is not an Action: it never reads the Selection and never appears in the Picker.
+The Mode that turns what the user says into text typed at the Insertion Point, or into an Instruction when it begins with the Wake Word. It never reads the Selection.
 _Avoid_: Transcribe, voice typing, speech-to-text
+
+**Wake Word**:
+"Zpeak" said as the first word of a Dictation, marking it as an Instruction rather than text to type.
+_Avoid_: Hotword, trigger word, keyword
+
+**Instruction**:
+A Dictation that begins with the Wake Word. Zpeak carries it out instead of typing it, for example "Zpeak open Safari" or "Zpeak translate to Spanish: see you on Friday".
+_Avoid_: Voice command, intent, prompt, request
+
+**Command**:
+The Dictation Skill that carries out Instructions on the user's machine: opening apps, files, websites and searches, running the user's Shortcuts, changing system settings such as volume, and controlling other apps.
+_Avoid_: Operation, macro, automation, action
 
 **Insertion Point**:
 The place in the focused app where typed text would appear when Dictation finishes.

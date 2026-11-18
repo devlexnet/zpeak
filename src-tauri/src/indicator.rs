@@ -12,9 +12,11 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUr
 use tauri_nspanel::{tauri_panel, CollectionBehavior, ManagerExt, PanelBuilder, PanelLevel, StyleMask};
 
 const LABEL: &str = "indicator";
-const WIDTH: f64 = 260.0;
-const HEIGHT: f64 = 56.0;
-/// Gap between the pill and the bottom of the screen.
+// Tall enough for an Instruction's question; the pill sits at the bottom, and the rest of
+// the panel is transparent and lets clicks through.
+const WIDTH: f64 = 460.0;
+const HEIGHT: f64 = 200.0;
+/// Gap between the panel and the bottom of the screen.
 const BOTTOM: f64 = 96.0;
 const HINT_FOR: Duration = Duration::from_millis(1400);
 
@@ -36,7 +38,13 @@ static GENERATION: AtomicU64 = AtomicU64::new(0);
 enum Show<'a> {
     Listening,
     Working,
-    Hint { text: &'a str },
+    Hint {
+        text: &'a str,
+    },
+    /// An Instruction waiting for Return (or 1–3) or Esc.
+    Ask {
+        options: &'a [String],
+    },
 }
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
@@ -78,14 +86,29 @@ pub fn working(app: &AppHandle) {
 
 pub fn hint(app: &AppHandle, text: &str) {
     log::info!("Hint: {text}");
+    private_hint(app, text);
+}
+
+/// A hint that may hold what the user said (an Instruction, a file name), so it is never logged.
+pub fn private_hint(app: &AppHandle, text: &str) {
+    hint_for(app, text, HINT_FOR);
+}
+
+/// A hint that stays up for `long`, for messages too long to read in a glance.
+pub fn hint_for(app: &AppHandle, text: &str, long: Duration) {
     let generation = show(app, Show::Hint { text });
     let app = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(HINT_FOR);
+        std::thread::sleep(long);
         if GENERATION.load(Ordering::Relaxed) == generation {
             hide(&app);
         }
     });
+}
+
+/// Shows what an Instruction will do and stays up until `hide` or a hint replaces it.
+pub fn ask(app: &AppHandle, options: &[String]) {
+    show(app, Show::Ask { options });
 }
 
 pub fn level(app: &AppHandle, rms: f32) {

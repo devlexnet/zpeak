@@ -1,22 +1,33 @@
 mod cache;
 pub mod cleanup;
+pub mod command;
 mod console;
+pub mod control;
+pub mod decision;
 mod dictation;
 pub mod download;
 mod history;
 mod hotkey;
 mod indicator;
+pub mod instruction;
+pub mod language_model;
 pub mod mic;
 mod models;
 mod mouse;
 mod paste;
 pub mod player;
+pub mod portuguese;
 pub mod pronounce;
 mod read_aloud;
 pub mod recognizer;
 mod selection;
 mod settings;
 mod setup;
+mod skills;
+pub mod spanish;
+pub mod spoken;
+pub mod summarize;
+pub mod translate;
 mod tray;
 pub mod voice;
 mod voices;
@@ -53,6 +64,7 @@ pub fn run() {
         .plugin(hotkey::plugin())
         .manage(hotkey::Bindings::default())
         .manage(dictation::Dictation::default())
+        .manage(instruction::Instructions::default())
         .manage(setup::Setup::default())
         .manage(history::Db::default())
         .invoke_handler(tauri::generate_handler![
@@ -75,6 +87,14 @@ pub fn run() {
             setup::hotkey_test,
             setup::speak_sample,
             read_aloud::read_text,
+            skills::skills_status,
+            skills::set_skills,
+            skills::set_summary_length,
+            skills::set_translation,
+            console::last_result,
+            skills::skill_download,
+            skills::skill_cancel,
+            skills::skill_delete,
             read_aloud::play,
             read_aloud::pause,
             read_aloud::stop,
@@ -101,6 +121,8 @@ pub fn run() {
 
             app.manage(settings::Store::load(app.handle()));
             app.manage(read_aloud::ReadAloud::new(app.handle()));
+            app.manage(skills::Downloads::default());
+            app.manage(translate::Translators::default());
             app.set_menu(console::app_menu(app.handle())?)?;
             app.on_menu_event(|app, event| {
                 if event.id == "app-quit" {
@@ -108,6 +130,7 @@ pub fn run() {
                 }
             });
             tray::create(app.handle())?;
+            tray::check_hidden(app.handle());
             indicator::create(app.handle())?;
             hotkey::register_all(app.handle());
             mouse::start(app.handle().clone());
@@ -126,6 +149,9 @@ pub fn run() {
             }
 
             let handle = app.handle().clone();
+            std::thread::spawn(move || handle.state::<instruction::Instructions>().catalog.refresh_shortcuts());
+
+            let handle = app.handle().clone();
             std::thread::spawn(move || loop {
                 history::prune(&handle);
                 std::thread::sleep(PRUNE_EVERY);
@@ -139,19 +165,34 @@ pub fn run() {
                     .voice
                     .unload_if_idle(UNLOAD_AFTER);
                 handle
+                    .state::<read_aloud::ReadAloud>()
+                    .language
+                    .unload_if_idle(UNLOAD_AFTER);
+                handle
                     .state::<dictation::Dictation>()
                     .recognizer
+                    .unload_if_idle(UNLOAD_AFTER);
+                handle
+                    .state::<instruction::Instructions>()
+                    .model
                     .unload_if_idle(UNLOAD_AFTER);
             });
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("failed to build Zpeak")
-        .run(|_app, event| {
+        .run(|app, event| match event {
             // Closing the Console must not quit: Zpeak lives in the Tray. Only Quit
             // (which calls `exit`, so `code` is set) ends the app.
-            if let RunEvent::ExitRequested { api, code: None, .. } = event {
-                api.prevent_exit();
+            RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+            // Opening Zpeak again while it runs shows the Console: the way in when the
+            // menu-bar icon is hidden (behind the notch on a crowded menu bar).
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => {
+                if let Err(err) = console::open(app, None) {
+                    log::error!("could not open the Console: {err}");
+                }
             }
+            _ => {}
         });
 }

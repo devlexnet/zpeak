@@ -14,6 +14,9 @@ pub enum Change {
     Repeat { word: String },
     /// The Vocabulary's spelling replaced what was heard.
     Vocabulary { heard: String, wrote: String },
+    /// Translate typed this Dictation in another language; `said` is what was said, in
+    /// language `from` ("en"), and the entry's text is what was typed, in `to`.
+    Translated { from: String, to: String, said: String },
 }
 
 const FILLERS: &[&str] = &[

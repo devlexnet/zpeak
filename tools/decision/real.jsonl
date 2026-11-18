@@ -1,0 +1,82 @@
+{"text": "the weather is lovely today", "group": "none", "operation": "none"}
+{"text": "I read the news this morning", "group": "none", "operation": "none"}
+{"text": "I'm working from home tomorrow", "group": "none", "operation": "none"}
+{"text": "we should buy more books", "group": "none", "operation": "none"}
+{"text": "the clock in the kitchen is wrong", "group": "none", "operation": "none"}
+{"text": "these photos came out great", "group": "none", "operation": "none"}
+{"text": "my notes from the lecture are a mess", "group": "none", "operation": "none"}
+{"text": "the music at the party was loud", "group": "none", "operation": "none"}
+{"text": "I got a lot of mail today", "group": "none", "operation": "none"}
+{"text": "my calendar is full this week", "group": "none", "operation": "none"}
+{"text": "I lost my phone again", "group": "none", "operation": "none"}
+{"text": "stocks went down a lot today", "group": "none", "operation": "none"}
+{"text": "I listen to podcasts on the bus", "group": "none", "operation": "none"}
+{"text": "the preview of the film looked good", "group": "none", "operation": "none"}
+{"text": "there are no shortcuts in life", "group": "none", "operation": "none"}
+{"text": "I keep forgetting my passwords", "group": "none", "operation": "none"}
+{"text": "any tips for the interview", "group": "none", "operation": "none"}
+{"text": "I started writing a journal", "group": "none", "operation": "none"}
+{"text": "we played games all night", "group": "none", "operation": "none"}
+{"text": "the console at work is broken", "group": "none", "operation": "none"}
+{"text": "the dictionary says it's spelled differently", "group": "none", "operation": "none"}
+{"text": "the calculator on my desk died", "group": "none", "operation": "none"}
+{"text": "chess is a hard game", "group": "none", "operation": "none"}
+{"text": "the TV is too old", "group": "none", "operation": "none"}
+{"text": "I need a new terminal at the airport", "group": "none", "operation": "none"}
+{"text": "his paper got accepted", "group": "none", "operation": "none"}
+{"text": "messages from the bank keep coming", "group": "none", "operation": "none"}
+{"text": "the reminders didn't work last time", "group": "none", "operation": "none"}
+{"text": "I don't have a camera", "group": "none", "operation": "none"}
+{"text": "the keynote speech was boring", "group": "none", "operation": "none"}
+{"text": "how many pages is the report", "group": "none", "operation": "none"}
+{"text": "the numbers don't add up", "group": "none", "operation": "none"}
+{"text": "we had a great time at the beach", "group": "none", "operation": "none"}
+{"text": "uh never mind", "group": "none", "operation": "none"}
+{"text": "sorry, wrong button", "group": "none", "operation": "none"}
+{"text": "I was going to say something but forgot", "group": "none", "operation": "none"}
+{"text": "hello", "group": "none", "operation": "none"}
+{"text": "thanks", "group": "none", "operation": "none"}
+{"text": "what's two plus two", "group": "none", "operation": "none"}
+{"text": "who are you", "group": "none", "operation": "none"}
+{"text": "is it going to rain", "group": "none", "operation": "none"}
+{"text": "I wonder what's for lunch", "group": "none", "operation": "none"}
+{"text": "the project deadline is Friday", "group": "none", "operation": "none"}
+{"text": "my boss liked the presentation", "group": "none", "operation": "none"}
+{"text": "remind me later", "group": "none", "operation": "none"}
+{"text": "can you hear me", "group": "none", "operation": "none"}
+{"text": "testing one two three", "group": "none", "operation": "none"}
+{"text": "the system crashed at work yesterday", "group": "none", "operation": "none"}
+{"text": "the volume of traffic is crazy", "group": "none", "operation": "none"}
+{"text": "dark mode looks better I think", "group": "none", "operation": "none"}
+{"text": "open the weather app", "group": "open", "operation": "open_app"}
+{"text": "open news", "group": "open", "operation": "open_app"}
+{"text": "open the home app", "group": "open", "operation": "open_app"}
+{"text": "open books", "group": "open", "operation": "open_app"}
+{"text": "start the clock app", "group": "open", "operation": "open_app"}
+{"text": "open photos", "group": "open", "operation": "open_app"}
+{"text": "open notes", "group": "open", "operation": "open_app"}
+{"text": "open music", "group": "open", "operation": "open_app"}
+{"text": "open mail", "group": "open", "operation": "open_app"}
+{"text": "open my calendar", "group": "open", "operation": "open_app"}
+{"text": "open stocks", "group": "open", "operation": "open_app"}
+{"text": "open podcasts", "group": "open", "operation": "open_app"}
+{"text": "open preview", "group": "open", "operation": "open_app"}
+{"text": "open the shortcuts app", "group": "open", "operation": "open_app"}
+{"text": "open passwords", "group": "open", "operation": "open_app"}
+{"text": "open the journal app", "group": "open", "operation": "open_app"}
+{"text": "open the calculator", "group": "open", "operation": "open_app"}
+{"text": "open terminal", "group": "open", "operation": "open_app"}
+{"text": "open Microsoft Word", "group": "open", "operation": "open_app"}
+{"text": "launch Teams", "group": "open", "operation": "open_app"}
+{"text": "open Outlook", "group": "open", "operation": "open_app"}
+{"text": "open Docker", "group": "open", "operation": "open_app"}
+{"text": "open Raycast", "group": "open", "operation": "open_app"}
+{"text": "open Claude", "group": "open", "operation": "open_app"}
+{"text": "open Zed", "group": "open", "operation": "open_app"}
+{"text": "start Blender", "group": "open", "operation": "open_app"}
+{"text": "open the app store", "group": "open", "operation": "open_app"}
+{"text": "open FaceTime", "group": "open", "operation": "open_app"}
+{"text": "play music", "group": "media", "operation": "media_play"}
+{"text": "pause the music", "group": "media", "operation": "media_pause"}
+{"text": "search the news for the election", "group": "open", "operation": "web_search"}
+{"text": "what's the weather tomorrow, search it", "group": "open", "operation": "web_search"}

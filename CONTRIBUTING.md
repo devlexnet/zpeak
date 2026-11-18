@@ -10,7 +10,7 @@ Thanks for helping. Zpeak is small and opinionated, so please open an issue befo
 
 ## Setup
 
-See [Build from source](README.md#build-from-source). `scripts/fetch-models.sh` downloads the models into `src-tauri/models/`, which is not committed.
+See [Build from source](README.md#build-from-source). `scripts/fetch-runtime.sh` downloads sherpa-onnx's libraries into `src-tauri/vendor/` and `scripts/fetch-models.sh` the models into `src-tauri/models/`; neither is committed.
 
 ## Checks
 

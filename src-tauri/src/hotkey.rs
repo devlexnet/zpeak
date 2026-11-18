@@ -8,8 +8,13 @@ use std::sync::Mutex;
 use tauri::{plugin::TauriPlugin, AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 
+use crate::read_aloud::Skill;
 use crate::settings::{Store, Target};
-use crate::{dictation, mouse, read_aloud};
+use crate::{dictation, instruction, mouse, read_aloud, skills};
+
+/// Keys without modifiers that Zpeak takes only while it needs them: Esc while dictating,
+/// and Return, Esc and 1–3 while an Instruction asks first.
+const GRABBED: [Code; 5] = [Code::Escape, Code::Enter, Code::Digit1, Code::Digit2, Code::Digit3];
 
 /// Set while Setup checks that each Hotkey reaches Zpeak.
 pub static TESTING: AtomicBool = AtomicBool::new(false);
@@ -22,8 +27,8 @@ pub fn plugin() -> TauriPlugin<Wry> {
     tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, shortcut, event| {
             log::debug!("Hotkey {:?}: {}", event.state(), shortcut.into_string());
-            if shortcut.key == Code::Escape && shortcut.mods.is_empty() {
-                if event.state() == ShortcutState::Pressed {
+            if shortcut.mods.is_empty() && GRABBED.contains(&shortcut.key) {
+                if event.state() == ShortcutState::Pressed && !instruction::key(app, shortcut.key) {
                     dictation::cancel(app);
                 }
                 return;
@@ -44,16 +49,26 @@ pub fn dispatch(app: &AppHandle, target: Target, pressed: bool) {
         }
         return;
     }
+    if !skills::target_on(app, target) {
+        return;
+    }
     match (target, pressed) {
-        (Target::ReadAloud, true) => read_aloud::trigger(app),
+        (Target::ReadAloud, true) => read_aloud::trigger(app, Skill::AsWritten),
+        (Target::Summarize, true) => read_aloud::trigger(app, Skill::Summary),
+        (Target::Explain, true) => read_aloud::trigger(app, Skill::Explain),
+        (Target::Translate, true) => read_aloud::trigger(app, Skill::Translate),
         (Target::Dictation, true) => dictation::press(app),
         (Target::Dictation, false) => dictation::release(app),
         _ => {}
     }
 }
 
+/// Registers every Hotkey whose target is on; a Skill that is off has none.
 pub fn register_all(app: &AppHandle) {
     for (target, accelerator) in app.state::<Store>().get().hotkeys {
+        if !skills::target_on(app, target) {
+            continue;
+        }
         if let Err(err) = bind(app, target, &accelerator) {
             log::error!("could not register Hotkey {accelerator} for {target:?}: {err}");
         }
@@ -100,9 +115,27 @@ pub fn set_hotkey(app: AppHandle, target: Target, accelerator: String) -> Result
         s.hotkeys.retain(|(t, _)| *t != target);
         s.hotkeys.push((target, normalised.clone()));
     });
+    if !skills::target_on(&app, target) {
+        return Ok(None);
+    }
     Ok(bind(&app, target, &normalised)
         .err()
         .map(|_| "macOS or another app already uses these keys, so this Hotkey may not fire.".into()))
+}
+
+/// Registers or drops each Skill's Hotkey after a Skill switch or model changes.
+pub fn sync_skills(app: &AppHandle) {
+    for (target, accelerator) in app.state::<Store>().get().hotkeys {
+        if matches!(target, Target::ReadAloud | Target::Dictation) {
+            continue;
+        }
+        unbind(app, target, &accelerator);
+        if skills::target_on(app, target) {
+            if let Err(err) = bind(app, target, &accelerator) {
+                log::error!("could not register Hotkey {accelerator} for {target:?}: {err}");
+            }
+        }
+    }
 }
 
 fn unbind(app: &AppHandle, target: Target, accelerator: &str) {
@@ -128,17 +161,25 @@ fn same(a: &str, b: &str) -> bool {
 
 /// Escape cancels Dictation, but only while dictating so other apps keep it.
 pub fn grab_escape(app: &AppHandle, on: bool) {
+    grab_keys(app, &[Code::Escape], on);
+}
+
+/// Takes `keys` (without modifiers) from other apps, or gives them back.
+pub fn grab_keys(app: &AppHandle, keys: &[Code], on: bool) {
     // Off the Hotkey handler's thread: registering from inside it can deadlock.
     let app = app.clone();
+    let keys: Vec<Shortcut> = keys.iter().map(|k| Shortcut::new(None, *k)).collect();
     std::thread::spawn(move || {
-        let esc = Shortcut::new(None, Code::Escape);
-        let result = if on {
-            app.global_shortcut().register(esc)
-        } else {
-            app.global_shortcut().unregister(esc)
-        };
-        if let Err(err) = result {
-            log::warn!("Escape grab {on}: {err}");
+        // One at a time, so a key still held elsewhere doesn't stop the others.
+        for key in keys {
+            let result = if on {
+                app.global_shortcut().register(key)
+            } else {
+                app.global_shortcut().unregister(key)
+            };
+            if let Err(err) = result {
+                log::warn!("Key grab {on} {}: {err}", key.into_string());
+            }
         }
     });
 }
@@ -147,5 +188,8 @@ fn label(target: Target) -> &'static str {
     match target {
         Target::ReadAloud => "Read Aloud",
         Target::Dictation => "Dictation",
+        Target::Summarize => "Summarize",
+        Target::Explain => "Explain",
+        Target::Translate => "Translate",
     }
 }

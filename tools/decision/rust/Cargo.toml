@@ -1,0 +1,16 @@
+# The Decision Model spike (ADR 0006), kept outside Zpeak's crate so ordinary builds never fetch
+# laya-onnx or a second ONNX Runtime. It links Zpeak itself, to check both runtimes in one process.
+[package]
+name = "decide"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+zpeak = { path = "../../../src-tauri" }
+laya-onnx = { git = "https://github.com/NandhaKishorM/laya", default-features = false }
+# laya-onnx asks for ort 2.0.0-rc.13 or later; rc.13 targets ONNX Runtime API 27, which sherpa's 1.28.2 provides.
+ort = "=2.0.0-rc.13"
+serde_json = "1"
+
+[workspace]

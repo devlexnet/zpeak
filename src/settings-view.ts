@@ -1,4 +1,5 @@
-// The Console's Settings view: Hotkeys, Read Aloud, Dictation, History and Vocabulary.
+// The Console's Settings view: Hotkeys, Read Aloud, Dictation, History and Vocabulary
+// (Skills are in skills-view.ts).
 import { invoke } from "@tauri-apps/api/core";
 import { LABELS, pretty, recordHotkey, type Target } from "./keys";
 import { microphonePicker } from "./microphones";

@@ -1,7 +1,7 @@
-//! Installs a Downloaded model from its upstream archive.
+//! Installs a Downloaded model from its upstream archive, or a single model file.
 //!
 //! The archive is hashed, decompressed and unpacked in one stream, so
-//! unpacking overlaps the download. It lands in a `.partial` folder and is
+//! unpacking overlaps the download; a single file is hashed as it is written. It lands in a `.partial` folder and is
 //! moved into place only after its SHA-256 matches, so a killed or tampered
 //! download never looks installed.
 
@@ -20,6 +20,8 @@ pub struct Archive {
     pub dir: &'static str,
     /// Disk space needed while unpacking.
     pub needs: u64,
+    /// Set when the download is one file, saved as `<dir>/<file>`, not a tar.bz2 archive.
+    pub file: Option<&'static str>,
 }
 
 pub const PARAKEET: Archive = Archive {
@@ -29,6 +31,32 @@ pub const PARAKEET: Archive = Archive {
     size: 487_170_055,
     dir: crate::recognizer::PARAKEET_DIR,
     needs: 1_200_000_000,
+    file: None,
+};
+
+/// The Decision Model for Commands (ADR 0006), hosted on Zpeak's own releases. Its download
+/// starts from the Command switch in Settings (SPEC → Skills).
+pub const DECISION: Archive = Archive {
+    name: "Zpeak Decision Model v1",
+    url: "https://github.com/devlexnet/zpeak-models/releases/download/decision-model-v1/zpeak-decision-v1.tar.bz2",
+    sha256: "2ce2d907ac821b959aeaa3bfdeb26e4bb9b30ac5338b12a974eb3c50f058bdcf",
+    size: 290_422_611,
+    dir: crate::decision::DECISION_DIR,
+    needs: 1_000_000_000,
+    file: None,
+};
+
+/// The Language Model (ADR 0007), from Unsloth's GGUF conversion of Qwen3-4B-Instruct-2507,
+/// pinned to one revision. Its download starts from the Language Model switch in Settings
+/// (SPEC → Skills, slice 6); until then `examples/download.rs` installs it.
+pub const LANGUAGE: Archive = Archive {
+    name: "Qwen3-4B-Instruct-2507 (Q4_K_M)",
+    url: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+    sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+    size: 2_497_281_120,
+    dir: crate::language_model::LANGUAGE_DIR,
+    needs: 2_700_000_000,
+    file: Some(crate::language_model::MODEL_FILE),
 };
 
 /// Downloads and unpacks `archive` into `root/<archive.dir>`. `on_progress`
@@ -70,13 +98,26 @@ fn fetch(
         .call()
         .map_err(|e| format!("Download failed: {e}"))?;
     let body = response.into_body().into_reader();
-    let reader = Tracked {
+    let mut reader = Tracked {
         inner: body,
         hash: Sha256::new(),
         read: 0,
         cancel,
         on_progress,
     };
+    if let Some(file) = archive.file {
+        let dir = partial.join(archive.dir);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let mut out = std::fs::File::create(dir.join(file)).map_err(|e| e.to_string())?;
+        io::copy(&mut reader, &mut out).map_err(|e| {
+            if cancel.load(Ordering::Relaxed) {
+                "Cancelled".to_owned()
+            } else {
+                format!("Download failed: {e}")
+            }
+        })?;
+        return check(archive, reader.hash.finalize_reset());
+    }
     let mut tar = tar::Archive::new(bzip2::read::BzDecoder::new(reader));
     tar.unpack(partial).map_err(|e| {
         if cancel.load(Ordering::Relaxed) {
@@ -88,7 +129,11 @@ fn fetch(
     // tar stops at its end marker; hash whatever padding follows too.
     let mut reader = tar.into_inner().into_inner();
     io::copy(&mut reader, &mut io::sink()).map_err(|e| e.to_string())?;
-    let digest = format!("{:x}", reader.hash.finalize_reset());
+    check(archive, reader.hash.finalize_reset())
+}
+
+fn check(archive: &Archive, digest: impl std::fmt::LowerHex) -> Result<(), String> {
+    let digest = format!("{digest:x}");
     if digest != archive.sha256 {
         return Err(format!("The download was corrupted (checksum {digest}). Try again."));
     }

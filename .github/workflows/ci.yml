@@ -35,6 +35,9 @@ jobs:
           key: models-${{ hashFiles('scripts/fetch-models.sh') }}
 
       - run: scripts/fetch-models.sh voice
+      - run: scripts/fetch-runtime.sh
+      # llama.cpp (the Language Model, ADR 0007) builds with CMake; GitHub's macOS images include it.
+      - run: cmake --version
 
       - run: pnpm install --frozen-lockfile
 

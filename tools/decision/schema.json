@@ -1,0 +1,39 @@
+{
+ "groups": {
+  "open": "open an app, file, folder or website, or search the web",
+  "run": "run one of the user's Shortcuts",
+  "system": "change volume, dark mode, lock or sleep the screen",
+  "media": "play, pause or skip music",
+  "browser": "open a new browser tab",
+  "finder": "a new Finder window or show a file in Finder",
+  "mail": "start a new email",
+  "translate": "translate the given words into another language",
+  "none": "not an instruction, or nothing Zpeak can do"
+ },
+ "operations": {
+  "open": {
+   "open_app": "open an application",
+   "open_file": "open a file or folder",
+   "open_website": "open a website",
+   "web_search": "search the web"
+  },
+  "system": {
+   "volume_up": "volume louder",
+   "volume_down": "volume quieter",
+   "mute": "mute sound",
+   "dark_mode_on": "turn dark mode on",
+   "dark_mode_off": "turn dark mode off",
+   "lock_screen": "lock the screen",
+   "sleep_display": "turn the display off"
+  },
+  "media": {
+   "media_play": "play or resume",
+   "media_pause": "pause or stop",
+   "media_next": "skip to next"
+  },
+  "finder": {
+   "finder_new_window": "a new Finder window",
+   "finder_show_file": "show a file in Finder"
+  }
+ }
+}

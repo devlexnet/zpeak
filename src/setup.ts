@@ -260,7 +260,7 @@ listen<number>("setup-level", ({ payload }) => {
 
 listen<Target>("setup-hotkey", ({ payload }) => {
   heard.add(payload);
-  if (status.hotkeys.every(([t]) => heard.has(t))) $("hotkey-note").textContent = "Both Hotkeys work.";
+  if (status.hotkeys.every(([t]) => heard.has(t))) $("hotkey-note").textContent = "All Hotkeys work.";
   renderHotkeys();
 });
 

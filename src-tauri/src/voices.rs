@@ -12,6 +12,7 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use crate::models;
+use crate::translate::Language;
 use crate::voice::KOKORO_DIR;
 
 pub const DEFAULT: &str = "af_heart";
@@ -55,22 +56,39 @@ pub struct VoiceInfo {
     pub panel: bool,
 }
 
-/// Every English (American) Voice in the model, best first per gender.
-pub fn list(app: &AppHandle) -> &'static [VoiceInfo] {
-    static VOICES: OnceLock<Vec<VoiceInfo>> = OnceLock::new();
-    VOICES.get_or_init(|| {
+/// Every speaker name in the bundled model, in speaker id order.
+fn names(app: &AppHandle) -> &'static [String] {
+    static NAMES: OnceLock<Vec<String>> = OnceLock::new();
+    NAMES.get_or_init(|| {
         let names = models::locate(app, KOKORO_DIR)
             .map(|root| root.join(KOKORO_DIR).join("model.onnx"))
             .ok_or_else(|| "Kokoro model not found".to_string())
             .and_then(|path| speaker_names(&path));
-        match names {
-            Ok(names) => english(&names),
-            Err(err) => {
-                log::error!("Voices: {err}");
-                Vec::new()
-            }
-        }
+        names.unwrap_or_else(|err| {
+            log::error!("Voices: {err}");
+            Vec::new()
+        })
     })
+}
+
+/// Every English (American) Voice in the model, best first per gender.
+pub fn list(app: &AppHandle) -> &'static [VoiceInfo] {
+    static VOICES: OnceLock<Vec<VoiceInfo>> = OnceLock::new();
+    VOICES.get_or_init(|| english(names(app)))
+}
+
+/// The Voice for `language` that matches the English Voice `name` in gender, for the
+/// languages Zpeak speaks by rules (ADR 0008); None for English and the languages it can't speak.
+pub fn spoken_id(app: &AppHandle, language: Language, name: &str) -> Option<i32> {
+    let male = name.starts_with("am_");
+    let wanted = match language {
+        Language::Es if male => "em_alex",
+        Language::Es => "ef_dora",
+        Language::Pt if male => "pm_alex",
+        Language::Pt => "pf_dora",
+        _ => return None,
+    };
+    names(app).iter().position(|n| n == wanted).map(|i| i as i32)
 }
 
 /// The speaker id for `name`, falling back to the default Voice.

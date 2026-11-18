@@ -1,0 +1,20 @@
+# The mistral.rs half of the Language Model spike (Skills slice 5b, ADR 0007), kept outside Zpeak's
+# crate so ordinary builds never fetch mistral.rs. It compiles Zpeak's summarize.rs in (src/main.rs)
+# to feed the model Quick Summarize's trimmed text exactly as the app would. It cannot link Zpeak
+# itself: mistral.rs needs serde-saphyr 0.0.16 (regex < 1.13) and laya-onnx needs regex >= 1.13.1.
+# Build with MISTRALRS_METAL_PRECOMPILE=0 unless Xcode's Metal Toolchain is installed. 0.8.1 is the
+# newest on crates.io; GitHub's v0.9.5 builds that way but its runtime-compiled kernels fail.
+[package]
+name = "summarize-llm"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+mistralrs = { version = "=0.8.1", features = ["metal"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+anyhow = "1"
+libc = "0.2"
+
+[workspace]
