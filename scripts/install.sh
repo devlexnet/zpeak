@@ -7,9 +7,10 @@
 #   scripts/install.sh --no-open    leave it closed afterwards
 #
 # Settings, permissions, downloaded models and History are kept; scripts/reset.sh clears them.
-# Builds are unsigned, so macOS may forget the Accessibility grant after an update: if Read
-# Aloud stops reading the Selection, turn Zpeak off and on again in System Settings → Privacy &
-# Security → Accessibility.
+# With the "Zpeak Local" identity from scripts/signing-identity.sh, each build is signed the same
+# way and macOS keeps the Accessibility grant. Without it builds are ad-hoc signed, and macOS
+# forgets the grant after an update: if Read Aloud stops reading the Selection, remove Zpeak and
+# add it again in System Settings → Privacy & Security → Accessibility.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,7 +23,7 @@ for arg in "$@"; do
   case $arg in
     --no-build) build=false ;;
     --no-open) open=false ;;
-    -h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $arg (try --help)" >&2; exit 1 ;;
   esac
 done
@@ -56,6 +57,10 @@ fi
 
 rm -rf "$APP"
 ditto "$BUILT" "$APP"
+# Plain signing, no hardened runtime: the bundled libraries aren't signed by the same team.
+if security find-certificate -c "Zpeak Local" >/dev/null 2>&1; then
+  codesign --force --deep --sign "Zpeak Local" "$APP"
+fi
 echo "installed $APP"
 
 if $open; then

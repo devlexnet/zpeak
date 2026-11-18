@@ -104,6 +104,8 @@ pnpm app:purge                          # also delete downloaded models (~3.6 GB
 
 `pnpm uninstall` and `pnpm install` are pnpm's own commands, hence the `app:` prefix. The scripts behind them are `scripts/install.sh` and `scripts/reset.sh` (`--help` for options).
 
+Run `scripts/signing-identity.sh` once to make a local signing identity, "Zpeak Local", in your login keychain. `pnpm app:install` then signs every build with it, so macOS keeps the Accessibility and microphone permissions across rebuilds. The first signing asks for your login password: choose Always Allow. `scripts/signing-identity.sh --remove` deletes the identity.
+
 Under `pnpm tauri dev`, macOS gives the Accessibility and microphone permissions to your terminal app. Timing lines such as `Read Aloud: first audio 320 ms after Hotkey` appear in the log, and `cargo run --release --example bench -- <wav>` times the models headless. Icons are drawn by `scripts/make-icons.py`.
 
 To run Setup from scratch:
