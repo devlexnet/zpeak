@@ -1,5 +1,5 @@
 # Builds the macOS DMG. On a tag like v0.1.0 it creates a draft GitHub Release with the DMG, its
-# SHA-256 and the version's CHANGELOG section as notes (docs/RELEASING.md); the owner checks the
+# SHA-256, the Rust crate licences and the version's CHANGELOG section as notes (docs/RELEASING.md); the owner checks the
 # draft and publishes it. Run by hand (Actions → Release → Run workflow), it only builds the DMG and
 # keeps it as a workflow artifact, to check a build before tagging.
 # Builds are unsigned (SPEC: Distribution).
@@ -98,12 +98,19 @@ jobs:
           shasum -a 256 "$dmg" | tee "$dmg.sha256"
           echo "dmg=$PWD/$dmg" >> "$GITHUB_OUTPUT"
 
-      - name: Attach the SHA-256 to the release
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+
+      - name: Crate licences
+        run: scripts/licenses.sh THIRD_PARTY_LICENSES.md
+
+      - name: Attach the SHA-256 and the licences to the release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release upload "$TAG" "${{ steps.sum.outputs.dmg }}.sha256" --clobber
+        run: gh release upload "$TAG" "${{ steps.sum.outputs.dmg }}.sha256" THIRD_PARTY_LICENSES.md --clobber
 
       # A signed statement that this workflow built the DMG from this commit, checked with
       # `gh attestation verify Zpeak_….dmg -R devlexnet/zpeak`. Free for public repositories only.

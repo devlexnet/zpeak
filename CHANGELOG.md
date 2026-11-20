@@ -4,35 +4,30 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-### Added
-
-- **Summarize**: mark text and press ⌃⌥M to hear its key sentences instead of all of it. Runs on the Mac with nothing to download. With the Language Model installed (2.5 GB), it speaks a written summary instead, starting about half a second after the Hotkey for a page.
-- **Explain**: with the Language Model installed, mark a word, a name, a sentence or a command and press ⌃⌥X to hear briefly what it is or means.
-- **Commands**: start a Dictation with "Zpeak" and the rest is carried out instead of typed: open an app or a file, change the volume, run one of your Shortcuts. Every Command asks first (Return to go ahead, Esc to cancel) and none deletes, sends or types anything. Uses Zpeak's Decision Model (290 MB), downloaded when Commands is turned on.
-- **Settings → Skills**: turn Summarize, Explain and Commands on or off, choose Short or Longer summaries, and download the local language model or the Commands model with progress and cancel. A Skill that is off has no Hotkey.
-- **Console**: "Play reads" plays the text box as written, as a Summary, Explained or Translated, and shows the result on the screen as it is spoken.
-- **Spanish and Portuguese Voices**: Read Aloud speaks Spanish and Portuguese text, and translations into them, with Kokoro's Spanish (Castilian) and Brazilian Portuguese Voices, using Zpeak's own pronunciation rules: no extra download, and names, numbers and new words are spoken too.
-- **Help → Skills**: what each Skill does and what it needs.
-- **Translate**: mark text and press ⌃⌥L to translate it between English, Spanish, French, Italian and Portuguese, on the Mac with Firefox's translation models (about 48 MB per language, downloaded on first use). Translations into English, Spanish and Portuguese are spoken; French and Italian show in the Console until Zpeak can speak them. In Dictation, "Zpeak, translate to Spanish: …" types the rest in Spanish, and the Console's Type in switch translates every Dictation.
-
-### Fixed
-
-- History's bundled SQLite is updated to 3.54, which fixes CVE-2026-119375.
-
 ## [0.1.0] - not yet released
 
-First public release, macOS (Apple Silicon) only, English only.
+First public release, for macOS on Apple Silicon. Read Aloud speaks English, Spanish and Brazilian Portuguese; Dictation understands English.
 
 ### Added
 
 - **Read Aloud**: mark text in any app and press a Hotkey to hear it with a bundled Kokoro neural Voice; press again to stop. Works in Ghostty through its selection.
+- **Spanish and Portuguese Voices**: Read Aloud speaks Spanish and Portuguese text, and translations into them, with Kokoro's Spanish (Castilian) and Brazilian Portuguese Voices, using Zpeak's own pronunciation rules: no extra download, and names, numbers and new words are spoken too.
 - **Dictation**: tap or hold a Hotkey and talk; on-device Parakeet speech recognition types the text at the cursor, after Cleanup drops filler words and repeats and applies the Vocabulary.
-- **Console**: a window in the style of 1980s broadcast gear, with Read Aloud and Dictation controls, a live waveform and level meter, Voice and microphone choice, and volume.
+- **Console**: a window in the style of 1980s broadcast gear, with Read Aloud and Dictation controls, a live waveform and level meter, Voice and microphone choice, and volume. "Play reads" plays the text box as written, as a Summary, Explained or Translated, and shows the result on the screen as it is spoken.
 - **Pronunciations**: tell Read Aloud how to say a word or name.
 - **History** (opt-in): searchable past Dictations with what Cleanup changed, retention of 7 days to forever, export to a text file.
 - **Setup**: permissions, microphone check, speech model download, and a check that each Hotkey reaches Zpeak.
-- **Help** inside the Console: getting started, FAQ, troubleshooting, Voices and models, Pronunciations, privacy and data locations.
+- **Help** inside the Console: getting started, FAQ, troubleshooting, Voices and models, what each Skill does and needs, Pronunciations, privacy and data locations.
 - Hotkeys can be any key combination or an extra mouse button.
+
+### Skills
+
+Each is optional and runs on the Mac; turn them on or off, and download their models with progress and cancel, in **Settings → Skills**. A Skill that is off has no Hotkey.
+
+- **Summarize**: mark text and press ⌃⌥M to hear its key sentences instead of all of it, with nothing to download. With the Language Model installed (2.5 GB), it speaks a written summary instead, starting about half a second after the Hotkey for a page. Short or Longer, set in Settings.
+- **Explain**: with the Language Model installed, mark a word, a name, a sentence or a command and press ⌃⌥X to hear briefly what it is or means.
+- **Translate**: mark text and press ⌃⌥L to translate it between English, Spanish, French, Italian and Portuguese, with Firefox's translation models (about 48 MB per language, downloaded on first use). Translations into English, Spanish and Portuguese are spoken; French and Italian show in the Console until Zpeak can speak them. In Dictation, "Zpeak, translate to Spanish: …" types the rest in Spanish, and the Console's Type in switch translates every Dictation.
+- **Commands**: start a Dictation with "Zpeak" and the rest is carried out instead of typed: open an app or a file, change the volume, run one of your Shortcuts. Every Command asks first (Return to go ahead, Esc to cancel) and none deletes, sends or types anything. Uses Zpeak's Decision Model (290 MB), downloaded when Commands is turned on.
 
 [Unreleased]: https://github.com/devlexnet/zpeak/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/devlexnet/zpeak/releases/tag/v0.1.0
