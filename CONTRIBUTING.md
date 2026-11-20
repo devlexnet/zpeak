@@ -22,14 +22,17 @@ cd src-tauri
 cargo fmt --check                            # rustfmt, max width 120
 cargo clippy --all-targets -- -D warnings
 cargo test --lib
+cargo deny check                             # licences, advisories, sources (cargo install cargo-deny)
 ```
+
+CI also lints the workflows with [actionlint](https://github.com/rhysd/actionlint), runs `pnpm audit`, and, once the repository is public, CodeQL. Dependabot opens grouped dependency updates weekly; a few crates are held back on purpose (see `.github/dependabot.yml`).
 
 ## Conventions
 
 - **Rust core, thin pages.** Anything fast, system-level or stateful belongs in `src-tauri/src`; the pages in `src/` show state and call commands.
 - **Speed is a feature.** Keep to the budgets in [ADR 0003](docs/adr/0003-performance-budget.md) and log a timing line (`log::info!`) for anything on a Hotkey path.
 - **Privacy.** Never log, store or send Selection, Dictation or Pronunciation text, except in History, which the user turns on.
-- **Licences.** Dependencies and models must be permissively licensed (MIT, Apache 2.0, BSD, CC-BY and similar). No GPL; this is why espeak-ng isn't used.
+- **Licences.** Dependencies and models must be permissively licensed (MIT, Apache 2.0, BSD, CC-BY and similar). No GPL; this is why espeak-ng isn't used. `src-tauri/deny.toml` lists the licences allowed for Rust crates, and CI checks every pull request against it.
 - **Tests** for logic that can be tested without the OS: text rewriting, Cleanup, storage, parsing.
 - **Help stays true.** If a change affects what users see, update the Console's Help pages (`console.html`) in the same pull request.
 - Write UI text in plain, active sentences. Errors say what happened and what to do.

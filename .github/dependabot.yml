@@ -1,0 +1,49 @@
+# Weekly version updates, one grouped pull request per ecosystem, so each round runs CI (13 minutes
+# on macOS) once rather than once per dependency. Security updates come as their own pull requests
+# as soon as an advisory is published, once they're turned on (docs/RELEASING.md).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "Actions"
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "npm"
+
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+      day: monday
+    # Held back on purpose: sherpa-onnx must match the libraries scripts/fetch-runtime.sh vendors,
+    # ort that ONNX Runtime (ADR 0006), llama-cpp-2 the measured llama.cpp (ADR 0007) and
+    # fxtranslate the measured engine (ADR 0008). Updating them is a change to measure, not a
+    # routine bump.
+    ignore:
+      - dependency-name: ort
+      - dependency-name: ort-sys
+      - dependency-name: llama-cpp-2
+      - dependency-name: fxtranslate
+      - dependency-name: sherpa-onnx
+    groups:
+      cargo:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "Cargo"

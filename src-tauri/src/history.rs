@@ -17,7 +17,7 @@ use crate::cleanup::Change;
 use crate::settings::{Retention, Store};
 
 pub const FILE: &str = "history.sqlite";
-const PAGE: usize = 50;
+const PAGE: i64 = 50;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -384,7 +384,7 @@ mod tests {
     fn pages_newest_first_without_overlap() {
         let h = filled(120);
         let first = h.page("", None);
-        assert_eq!(first.len(), PAGE);
+        assert_eq!(first.len() as i64, PAGE);
         assert_eq!(first[0].text, "note number 120");
         let second = h.page("", first.last().map(|e| e.id));
         assert_eq!(second[0].text, "note number 70");
@@ -410,7 +410,7 @@ mod tests {
     fn searches_page_too() {
         let h = filled(80);
         let first = h.page("note", None);
-        assert_eq!(first.len(), PAGE);
+        assert_eq!(first.len() as i64, PAGE);
         assert_eq!(h.page("note", first.last().map(|e| e.id)).len(), 30);
     }
 

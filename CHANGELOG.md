@@ -15,6 +15,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - **Help → Skills**: what each Skill does and what it needs.
 - **Translate**: mark text and press ⌃⌥L to translate it between English, Spanish, French, Italian and Portuguese, on the Mac with Firefox's translation models (about 48 MB per language, downloaded on first use). Translations into English, Spanish and Portuguese are spoken; French and Italian show in the Console until Zpeak can speak them. In Dictation, "Zpeak, translate to Spanish: …" types the rest in Spanish, and the Console's Type in switch translates every Dictation.
 
+### Fixed
+
+- History's bundled SQLite is updated to 3.54, which fixes CVE-2026-119375.
+
 ## [0.1.0] - not yet released
 
 First public release, macOS (Apple Silicon) only, English only.

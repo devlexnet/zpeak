@@ -1,4 +1,5 @@
-# Type checks, formatting, lints and unit tests on every pull request and push to main.
+# Type checks, formatting, lints and unit tests on every pull request and push to main, and a
+# lint of the workflows themselves.
 name: CI
 
 on:
@@ -6,15 +7,23 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request replaces the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   check:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -29,7 +38,7 @@ jobs:
 
       # The build checks that the bundled Voice exists.
       - name: Cache the bundled Voice
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: src-tauri/models
           key: models-${{ hashFiles('scripts/fetch-models.sh') }}
@@ -55,3 +64,14 @@ jobs:
       - name: tests
         working-directory: src-tauri
         run: cargo test --lib
+
+  workflows:
+    name: lint workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # actionlint, with shellcheck for the run: steps (both on GitHub's Ubuntu image).
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color
