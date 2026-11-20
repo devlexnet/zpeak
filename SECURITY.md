@@ -14,7 +14,11 @@ Only the latest release gets fixes.
 
 ## What Zpeak does with your data
 
-- Speech recognition and synthesis run on your Mac. Zpeak makes no network requests except downloading the speech model during Setup, from its upstream release, checked against a pinned SHA-256.
+- Speech recognition, synthesis and every Skill run on your Mac. Zpeak's only network requests download models, each checked against a pinned SHA-256:
+  - the speech model during Setup, from sherpa-onnx's release on GitHub;
+  - the Language Model (Summarize and Explain), from Hugging Face, when you choose to download it in Settings → Skills;
+  - the Decision Model (Commands) and the translation models (Translate), from [devlexnet/zpeak-models](https://github.com/devlexnet/zpeak-models), when you turn Commands on or first use a language.
 - Audio is never written to disk. History (off by default) is stored locally in `~/Library/Application Support/net.devlex.zpeak/history.sqlite`.
 - The log (`~/Library/Logs/net.devlex.zpeak/Zpeak.log`) holds timings and errors, never the text you read or dictate.
+- Each release lists the DMG's SHA-256, and releases from the public repository carry a GitHub build attestation (`gh attestation verify Zpeak_….dmg -R devlexnet/zpeak`).
 - Builds are not yet signed or notarised by Apple. Download Zpeak only from this repository's Releases page.

@@ -1,23 +1,29 @@
-# Builds the macOS DMG and attaches it to a draft GitHub Release.
-# Triggered by pushing a tag like v0.1.0. Builds are unsigned (SPEC: Distribution).
+# Builds the macOS DMG. On a tag like v0.1.0 it creates a draft GitHub Release with the DMG, its
+# SHA-256 and the version's CHANGELOG section as notes (docs/RELEASING.md); the owner checks the
+# draft and publishes it. Run by hand (Actions → Release → Run workflow), it only builds the DMG and
+# keeps it as a workflow artifact, to check a build before tagging.
+# Builds are unsigned (SPEC: Distribution).
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   macos:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -29,7 +35,7 @@ jobs:
           workspaces: src-tauri
 
       - name: Cache the bundled Voice
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: src-tauri/models
           key: models-${{ hashFiles('scripts/fetch-models.sh') }}
@@ -41,9 +47,68 @@ jobs:
       # llama.cpp (the Language Model, ADR 0007) builds with CMake; GitHub's macOS images include it.
       - run: cmake --version
 
-      - uses: tauri-apps/tauri-action@v0
+      # The tag's version must match the app's, or the DMG and the release would disagree.
+      - name: Release notes
+        id: notes
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          app_version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          if [[ "$version" != "$app_version" ]]; then
+            echo "::error::Tag $TAG doesn't match the app's version $app_version (src-tauri/tauri.conf.json)."
+            exit 1
+          fi
+          notes="$(awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }' CHANGELOG.md)"
+          if [[ -z "${notes//[[:space:]]/}" ]]; then
+            echo "::error::CHANGELOG.md has no section for $version."
+            exit 1
+          fi
+          {
+            echo "body<<ZPEAK_NOTES"
+            echo "$notes"
+            echo
+            echo "### Install"
+            echo
+            echo "Download the DMG, open it and drag Zpeak into Applications. Zpeak isn't signed by Apple yet, so macOS blocks the first open: go to System Settings → Privacy & Security and click **Open Anyway**."
+            echo
+            echo "Check the download against the \`.sha256\` file: \`shasum -a 256 -c Zpeak_${version}_aarch64.dmg.sha256\`."
+            echo "ZPEAK_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
+      - id: build
+        uses: tauri-apps/tauri-action@v1
         with:
-          tagName: ${{ github.ref_name }}
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: Zpeak ${{ github.ref_name }}
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
+          uploadWorkflowArtifacts: ${{ github.ref_type != 'tag' }}
           args: --bundles dmg
+
+      - name: SHA-256
+        id: sum
+        run: |
+          cd src-tauri/target/release/bundle/dmg
+          dmg="$(ls -- *.dmg)"
+          shasum -a 256 "$dmg" | tee "$dmg.sha256"
+          echo "dmg=$PWD/$dmg" >> "$GITHUB_OUTPUT"
+
+      - name: Attach the SHA-256 to the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" "${{ steps.sum.outputs.dmg }}.sha256" --clobber
+
+      # A signed statement that this workflow built the DMG from this commit, checked with
+      # `gh attestation verify Zpeak_….dmg -R devlexnet/zpeak`. Free for public repositories only.
+      - name: Build provenance
+        if: github.ref_type == 'tag' && !github.event.repository.private
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: ${{ steps.sum.outputs.dmg }}

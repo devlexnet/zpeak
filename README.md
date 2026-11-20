@@ -10,6 +10,13 @@
   <a href="docs/architecture.md">How it works</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/devlexnet/zpeak/actions/workflows/ci.yml"><img src="https://github.com/devlexnet/zpeak/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/devlexnet/zpeak/actions/workflows/dependencies.yml"><img src="https://github.com/devlexnet/zpeak/actions/workflows/dependencies.yml/badge.svg" alt="Dependencies" /></a>
+  <a href="https://github.com/devlexnet/zpeak/releases/latest"><img src="https://img.shields.io/github/v/release/devlexnet/zpeak?label=release" alt="Latest release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license" /></a>
+</p>
+
 ![The Zpeak Console reading text aloud](site/images/console-read.png)
 
 ## What it does

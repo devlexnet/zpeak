@@ -1,0 +1,15 @@
+# Sections for the release notes GitHub generates from merged pull requests, by label.
+# The notes Zpeak publishes come from CHANGELOG.md (workflows/release.yml); these are for
+# "Generate release notes" on a release page and list who contributed.
+changelog:
+  exclude:
+    labels: [skip-changelog]
+  categories:
+    - title: New
+      labels: [idea, feature]
+    - title: Fixes
+      labels: [bug]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: Other changes
+      labels: ["*"]
