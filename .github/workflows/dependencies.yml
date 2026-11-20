@@ -8,14 +8,10 @@
 name: Dependencies
 
 on:
+  # Every pull request, not only ones that change dependencies: the checks are required on main
+  # (docs/RELEASING.md), and a required check that never starts blocks the merge. Both take
+  # about 20 seconds.
   pull_request:
-    paths:
-      - "src-tauri/Cargo.toml"
-      - "src-tauri/Cargo.lock"
-      - "src-tauri/deny.toml"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/dependencies.yml"
   push:
     branches: [main]
   schedule:
