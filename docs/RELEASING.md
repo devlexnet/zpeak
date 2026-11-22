@@ -5,7 +5,6 @@
 These are done once. Items marked **(owner)** need the repository owner, because they publish something or change repository settings.
 
 - [ ] Decide the open "Decide:" items in [SPEC.md](SPEC.md#open-items), at least stable signing and the budget breaks.
-- [ ] Fill in the contact address in [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md).
 - [ ] **(owner)** Decide whether the commit history may show the author email it was written with, or should be rewritten to the GitHub noreply address first (this changes every commit hash, so only before anyone else clones it).
 - [ ] **(owner)** Make the repository public: Settings → General → Danger Zone → Change visibility.
 - [ ] **(owner)** Add a description, the website and topics (macos, text-to-speech, dictation, speech-recognition, tauri, rust, on-device) under About on the repository page.
