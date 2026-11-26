@@ -44,8 +44,7 @@ Zpeak needs macOS 13 or later on Apple Silicon.
 
 1. Download `Zpeak_<version>_aarch64.dmg` from [Releases](https://github.com/devlexnet/zpeak/releases/latest).
 2. Open it and drag **Zpeak** into **Applications**, then open it from Applications.
-3. Zpeak isn't signed by Apple yet, so macOS blocks the first open. Go to **System Settings → Privacy & Security**, find "Zpeak was blocked" and click **Open Anyway**.
-4. Setup walks you through Accessibility, the microphone, the speech model (a download of about 490 MB) and a check of each Hotkey.
+3. Setup walks you through Accessibility, the microphone, the speech model (a download of about 490 MB) and a check of each Hotkey.
 
 Zpeak lives in the menu bar. On a MacBook with a crowded menu bar, macOS hides icons behind the notch, newest first; open Zpeak again from Applications or Spotlight and the Console appears.
 
@@ -111,7 +110,7 @@ pnpm app:purge                          # also delete downloaded models (~3.6 GB
 
 `pnpm uninstall` and `pnpm install` are pnpm's own commands, hence the `app:` prefix. The scripts behind them are `scripts/install.sh` and `scripts/reset.sh` (`--help` for options).
 
-Run `scripts/signing-identity.sh` once to make a local signing identity, "Zpeak Local", in your login keychain. `pnpm app:install` then signs every build with it, so macOS keeps the Accessibility and microphone permissions across rebuilds. The first signing asks for your login password: choose Always Allow. `scripts/signing-identity.sh --remove` deletes the identity.
+`pnpm app:install` signs each build the same way, so macOS keeps the Accessibility and microphone permissions across rebuilds: with a Developer ID Application certificate if your keychain has one (as releases are signed), or else with "Zpeak Local", a local identity that `scripts/signing-identity.sh` makes once. The first signing asks for your login password: choose Always Allow. `scripts/signing-identity.sh --remove` deletes the local identity. Without either, builds are ad-hoc signed and macOS forgets the permissions after each rebuild.
 
 Under `pnpm tauri dev`, macOS gives the Accessibility and microphone permissions to your terminal app. Timing lines such as `Read Aloud: first audio 320 ms after Hotkey` appear in the log, and `cargo run --release --example bench -- <wav>` times the models headless. Icons are drawn by `scripts/make-icons.py`.
 

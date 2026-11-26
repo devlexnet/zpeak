@@ -7,10 +7,12 @@
 #   scripts/install.sh --no-open    leave it closed afterwards
 #
 # Settings, permissions, downloaded models and History are kept; scripts/reset.sh clears them.
-# With the "Zpeak Local" identity from scripts/signing-identity.sh, each build is signed the same
-# way and macOS keeps the Accessibility grant. Without it builds are ad-hoc signed, and macOS
-# forgets the grant after an update: if Read Aloud stops reading the Selection, remove Zpeak and
-# add it again in System Settings → Privacy & Security → Accessibility.
+# Each build is signed the same way, so macOS keeps the Accessibility and microphone grants: with a
+# Developer ID Application certificate from the login keychain if there is one (as releases are,
+# with the hardened runtime and src-tauri/Entitlements.plist, but not notarized), or else with the
+# "Zpeak Local" identity from scripts/signing-identity.sh. Without either, builds are ad-hoc signed
+# and macOS forgets the grants after an update: if Read Aloud stops reading the Selection, remove
+# Zpeak and add it again in System Settings → Privacy & Security → Accessibility.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,6 +30,9 @@ for arg in "$@"; do
   esac
 done
 
+# The first Developer ID Application identity in the keychain, if any.
+developer_id="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -n 1)"
+
 if $build; then
   for tool in cargo pnpm cmake; do
     if ! command -v "$tool" >/dev/null; then
@@ -39,7 +44,12 @@ if $build; then
   scripts/fetch-runtime.sh
   scripts/fetch-models.sh voice
   pnpm install --frozen-lockfile
-  pnpm tauri build --bundles app
+  if [[ -n "$developer_id" ]]; then
+    echo "signing with $developer_id"
+    APPLE_SIGNING_IDENTITY="$developer_id" pnpm tauri build --bundles app
+  else
+    pnpm tauri build --bundles app
+  fi
 fi
 
 if [[ ! -d "$BUILT" ]]; then
@@ -57,8 +67,9 @@ fi
 
 rm -rf "$APP"
 ditto "$BUILT" "$APP"
-# Plain signing, no hardened runtime: the bundled libraries aren't signed by the same team.
-if security find-certificate -c "Zpeak Local" >/dev/null 2>&1; then
+# Without a Developer ID: the local identity, plain signing (no hardened runtime, which would need
+# the entitlements and gains nothing on this Mac).
+if [[ -z "$developer_id" ]] && security find-certificate -c "Zpeak Local" >/dev/null 2>&1; then
   codesign --force --deep --sign "Zpeak Local" "$APP"
 fi
 echo "installed $APP"

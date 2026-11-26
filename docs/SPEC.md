@@ -98,7 +98,7 @@ Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 has no Mod
 ## Distribution
 
 - MIT license. A DMG on GitHub Releases is the only install channel for now; the Tauri auto-updater comes later.
-- macOS builds are unsigned at first (decided 2026-11-06), so a first open needs System Settings → Privacy & Security → Open Anyway, and an update can make macOS forget the Accessibility grant. Sign and notarize when Zpeak becomes a product.
+- Releases are signed with the maintainer's Developer ID Application certificate, with the hardened runtime, and notarized by Apple (decided 2026-11-25, replacing "unsigned at first"), so a downloaded DMG opens without Open Anyway and updates keep the Accessibility and microphone grants. The hardened runtime needs the microphone and Apple Events entitlements (`src-tauri/Entitlements.plist`). The Release workflow signs and notarizes with the certificate and an App Store Connect API key (Developer role) kept as repository secrets; local builds use the same certificate when the keychain has it, otherwise the self-signed "Zpeak Local".
 
 ## Open items
 
@@ -121,7 +121,7 @@ Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 has no Mod
 - [ ] Later: the Cleanup model pass (false starts, Vocabulary in context) through a Model Provider, with a guard that rejects output far from what was said.
 - [ ] Dictation: guard the Vocabulary's one-letter fuzzy match with an English word list, so real words are never rewritten ("locker" → "Docker").
 - [ ] Setup (first-run steps above) and the release workflow for the DMG. The user clicked through it from an installed DMG (2026-11-06): download, microphone meter (after the microphone choice fix), Hotkey check and the Try it step work. Open: a check of the latest DMG (live Hotkey recorder, mouse-button Hotkeys, transparent Listening Indicator with its idle wave, Z-with-waves icon); the release workflow has never run.
-- [ ] Decide: sign every build with one stable self-signed certificate so macOS keeps permission grants across updates. This needs a keychain certificate and a CI secret. Awaiting the user.
+- [x] Decide: stable signing. Decided 2026-11-25: Developer ID and notarization (see Distribution).
 - [ ] Decide: accept the measured budget breaks: app about 330 MB (fp32 Kokoro, ADR 0002), first audio about 320 ms, and about 0.6 s more on the first press after an idle unload. Awaiting the user.
 - [ ] Tray icon states (speaking, working).
 - [ ] Console (see Console, Voices, Pronunciations, Help and Dictation → History above). Grilled and decided 2026-11-06 and built on the `console` branch; awaiting the user's check of the DMG.
