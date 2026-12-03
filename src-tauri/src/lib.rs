@@ -42,6 +42,7 @@ const UNLOAD_AFTER: Duration = Duration::from_secs(10 * 60);
 const PRUNE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub fn run() {
+    log_panics();
     tauri::Builder::default()
         .plugin(
             tauri_plugin_log::Builder::new()
@@ -195,4 +196,19 @@ pub fn run() {
             }
             _ => {}
         });
+}
+
+/// Logs where a panic happened, so a failure on a worker thread isn't silent. Only the place:
+/// a panic message can quote what the user said or selected, which is never logged.
+fn log_panics() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current();
+        log::error!(
+            "Panic on thread {} at {}",
+            thread.name().unwrap_or("unnamed"),
+            info.location().map_or_else(|| "an unknown place".into(), ToString::to_string)
+        );
+        default(info);
+    }));
 }

@@ -17,6 +17,7 @@ const SETTLE: Duration = Duration::from_secs(3);
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let console = MenuItem::with_id(app, "console", "Open Console…", true, None::<&str>)?;
+    let paste_last = MenuItem::with_id(app, "paste-last", "Paste Last Dictation", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("Cmd+,"))?;
     let help = MenuItem::with_id(app, "help", "Help…", true, None::<&str>)?;
     let setup = MenuItem::with_id(app, "setup", "Set Up Zpeak…", true, None::<&str>)?;
@@ -25,7 +26,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let separator2 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
-        &[&console, &separator, &settings, &help, &setup, &separator2, &quit],
+        &[&console, &paste_last, &separator, &settings, &help, &setup, &separator2, &quit],
     )?;
 
     TrayIconBuilder::with_id("zpeak")
@@ -45,6 +46,10 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 if let Err(err) = crate::setup::open(app) {
                     log::error!("could not open Setup: {err}");
                 }
+            }
+            "paste-last" => {
+                let app = app.clone();
+                std::thread::spawn(move || crate::dictation::paste_last(&app));
             }
             "quit" => app.exit(0),
             _ => {}
