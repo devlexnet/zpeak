@@ -111,7 +111,7 @@ pub fn ask(app: &AppHandle, options: &[String]) {
     show(app, Show::Ask { options });
 }
 
-/// What Dictation has heard so far, shown beside the bars while listening. Never logged.
+/// What Dictation has heard so far, shown above the Listening Indicator while listening. Never logged.
 pub fn preview(app: &AppHandle, text: &str) {
     let _ = app.emit_to(LABEL, "indicator-text", text);
 }

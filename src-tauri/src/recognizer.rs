@@ -37,10 +37,12 @@ impl Recognizer {
         Ok(Self { inner })
     }
 
-    /// Transcribes mono samples in [-1, 1]; sherpa-onnx resamples to 16 kHz.
+    /// Transcribes mono samples in [-1, 1]; sherpa-onnx resamples to 16 kHz. Silence is added
+    /// after them, so a last word that ends right at the end of the audio is still finished.
     pub fn transcribe(&self, samples: &[f32], rate: u32) -> String {
         let stream = self.inner.create_stream();
         stream.accept_waveform(rate as i32, samples);
+        stream.accept_waveform(rate as i32, &vec![0.0; rate as usize * 3 / 10]);
         self.inner.decode(&stream);
         stream
             .get_result()
