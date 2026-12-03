@@ -661,14 +661,14 @@ fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early
                 early.text.push(text);
                 early.cut = cut + mid;
             }
-            type_settled(typing, early);
+            type_settled(typing, early, stop);
             if shown && !stop.load(Ordering::Relaxed) {
                 indicator::preview(&typing.app, "");
             }
             continue;
         }
         // Phrases held back while a modifier was down.
-        type_settled(typing, early);
+        type_settled(typing, early, stop);
         let wait = PREVIEW_EVERY.max(preview_took * 2);
         if previewed.elapsed() < wait || audio.len() < rate * 4 / 10 {
             continue;
@@ -725,9 +725,10 @@ fn settle_point(audio: &[f32], rate: usize) -> Option<usize> {
     Some((quietest + window / 2) * frame)
 }
 
-/// Types the settled phrases not typed yet, unless typing while talking is off, the Dictation
-/// is an Instruction, or a modifier is held (they are typed once it is released).
-fn type_settled(typing: &Typing, early: &Mutex<Early>) {
+/// Types the settled phrases not typed yet, as one paste, unless typing while talking is off,
+/// the Dictation is an Instruction, a modifier is held (they wait for its release), or Dictation
+/// is finishing or cancelled (`stop`): finishing types them itself, and Esc types nothing more.
+fn type_settled(typing: &Typing, early: &Mutex<Early>, stop: &AtomicBool) {
     if !typing.allowed {
         return;
     }
@@ -741,32 +742,42 @@ fn type_settled(typing: &Typing, early: &Mutex<Early>) {
             Live::On
         };
     }
-    while early.live == Live::On && early.typed < early.text.len() {
-        if paste::modifiers_held() {
-            return;
-        }
-        let raw = early.text[early.typed].clone();
+    if early.live != Live::On || early.typed >= early.text.len() || paste::modifiers_held() {
+        return;
+    }
+    let mut parts = Vec::new();
+    let mut changes = Vec::new();
+    for raw in &early.text[early.typed..] {
         let raw = match &typing.stop {
-            Some(phrase) => listen::strip_end(&raw, phrase).to_string(),
-            None => raw,
+            Some(phrase) => listen::strip_end(raw, phrase),
+            None => raw.as_str(),
         };
         if raw.trim().is_empty() {
-            early.typed += 1;
             continue;
         }
-        let (cleaned, changes) = cleanup::clean_with_changes(&raw, &typing.vocabulary);
-        let batch = early.batch.get_or_insert_with(paste::Batch::begin);
-        match batch.type_text(&format!("{cleaned} ")) {
-            Ok(()) => {
-                early.typed += 1;
-                early.typed_text.push(cleaned);
-                early.changes.extend(changes);
-            }
-            // The rest is typed, or rescued, when Dictation finishes.
-            Err(err) => {
-                log::warn!("Dictation: couldn't type while talking: {err}");
-                early.live = Live::Off;
-            }
+        let (cleaned, more) = cleanup::clean_with_changes(raw, &typing.vocabulary);
+        parts.push(cleaned);
+        changes.extend(more);
+    }
+    let pending = early.text.len();
+    if parts.is_empty() {
+        early.typed = pending;
+        return;
+    }
+    if stop.load(Ordering::Relaxed) {
+        return;
+    }
+    let batch = early.batch.get_or_insert_with(paste::Batch::begin);
+    match batch.type_text(&format!("{} ", parts.join(" "))) {
+        Ok(()) => {
+            early.typed = pending;
+            early.typed_text.extend(parts);
+            early.changes.extend(changes);
+        }
+        // The rest is typed, or rescued, when Dictation finishes.
+        Err(err) => {
+            log::warn!("Dictation: couldn't type while talking: {err}");
+            early.live = Live::Off;
         }
     }
 }

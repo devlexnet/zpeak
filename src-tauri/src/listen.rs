@@ -64,8 +64,15 @@ pub fn check(phrases: &[&str]) -> Result<(), String> {
         if words.len() < 2 || words.len() > 4 {
             return Err(format!("\"{phrase}\": use two to four words, so it isn't said by accident."));
         }
-        if !phrase.chars().all(|c| c.is_ascii_alphabetic() || c == ' ' || c == '\'') {
+        if !phrase.chars().all(|c| c.is_ascii_alphabetic() || " ',.!?-".contains(c)) {
             return Err(format!("\"{phrase}\": use English letters only; the listener knows English words."));
+        }
+        if let Some(word) = phrase.split_whitespace().find(|w| {
+            let known = |p: &String| VOCAB.lines().any(|l| l.split('\t').next() == Some(p.as_str()));
+            let letters: String = w.chars().filter(|c| c.is_ascii_alphabetic() || *c == '\'').collect();
+            !letters.is_empty() && !pieces(&letters.to_uppercase()).iter().all(known)
+        }) {
+            return Err(format!("\"{phrase}\": the listener can't spell \"{word}\". Try another word."));
         }
         let squashed = squash(phrase);
         if phrases[..i].iter().any(|p| squash(p) == squashed) {
@@ -112,7 +119,9 @@ fn listen(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
     let root = models::locate(app, KEYWORDS_DIR).ok_or("the keyword spotter isn't installed")?;
     let settings = app.state::<Store>().get();
     let spotter = spotter(&root.join(KEYWORDS_DIR), &settings.phrases)?;
-    let stream = spotter.create_stream();
+    let mut stream = spotter.create_stream();
+    let mut rate = 0;
+    let mut reopened = 0;
     let open = || Mic::start(settings.microphone.clone(), |_| {}, |err| log::warn!("Voice Phrases: {err}"));
     let mut mic = open();
     let mut quiet_since = Instant::now();
@@ -122,8 +131,13 @@ fn listen(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(100));
         let samples = mic.recording.drain();
         if samples.is_empty() {
-            if quiet_since.elapsed() > SILENT {
-                log::info!("Voice Phrases: the microphone sent nothing; opening it again");
+            // After a few tries, try only every half minute: there may be no microphone at all.
+            let wait = if reopened < 3 { SILENT } else { Duration::from_secs(30) };
+            if quiet_since.elapsed() > wait {
+                if reopened < 3 {
+                    log::info!("Voice Phrases: the microphone sent nothing; opening it again");
+                }
+                reopened += 1;
                 mic.stop();
                 mic = open();
                 quiet_since = Instant::now();
@@ -131,10 +145,16 @@ fn listen(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
             continue;
         }
         quiet_since = Instant::now();
+        reopened = 0;
+        // Another microphone can have another sample rate; a stream keeps its first one.
+        if mic.recording.rate() != rate {
+            rate = mic.recording.rate();
+            stream = spotter.create_stream();
+        }
         if Instant::now() < cooldown_until {
             continue;
         }
-        stream.accept_waveform(mic.recording.rate() as i32, &samples);
+        stream.accept_waveform(rate as i32, &samples);
         while spotter.is_ready(&stream) {
             spotter.decode(&stream);
             let Some(found) = spotter.get_result(&stream).filter(|r| !r.keyword.is_empty()) else {
@@ -292,6 +312,7 @@ mod tests {
         assert!(check(&["start", "Zpeak stop", "Zpeak read"]).is_err());
         assert!(check(&["Zpeak start", "Zpeak, start", "Zpeak read"]).is_err());
         assert!(check(&["Zpeak börja", "Zpeak stop", "Zpeak read"]).is_err());
+        assert!(check(&["Zpeak, let's go", "Over and out", "Read it out"]).is_ok());
     }
 
     #[test]

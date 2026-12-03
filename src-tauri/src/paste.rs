@@ -13,6 +13,8 @@ use objc2_foundation::{NSArray, NSData, NSString};
 const KEY_V: u16 = 9;
 /// Long enough for the target app to read the pasteboard before we restore it.
 const RESTORE_AFTER: Duration = Duration::from_millis(400);
+/// Between two pastes of one Batch, so the app reads the first before the clipboard changes.
+const PASTE_GAP: Duration = Duration::from_millis(250);
 
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {
@@ -40,19 +42,28 @@ pub struct Batch {
     saved: Option<Saved>,
     /// The clipboard's change count after our last paste.
     ours: Option<isize>,
+    pasted_at: Option<std::time::Instant>,
 }
 
 impl Batch {
     pub fn begin() -> Self {
-        Self { saved: None, ours: None }
+        Self {
+            saved: None,
+            ours: None,
+            pasted_at: None,
+        }
     }
 
     pub fn type_text(&mut self, text: &str) -> Result<(), String> {
         if unsafe { IsSecureEventInputEnabled() } {
             return Err("a password field has secure input on".into());
         }
+        if let Some(gap) = self.pasted_at.and_then(|at| PASTE_GAP.checked_sub(at.elapsed())) {
+            std::thread::sleep(gap);
+        }
         let board = NSPasteboard::generalPasteboard();
-        if self.saved.is_none() {
+        // Saved before the first paste, and again if the user copied something since the last.
+        if self.saved.is_none() || self.ours.is_some_and(|ours| board.changeCount() != ours) {
             self.saved = Some(Saved(save(&board)));
         }
         board.clearContents();
@@ -62,6 +73,7 @@ impl Batch {
         item.setData_forType(&NSData::new(), &NSString::from_str("org.nspasteboard.TransientType"));
         board.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(item)]));
         self.ours = Some(board.changeCount());
+        self.pasted_at = Some(std::time::Instant::now());
         press_paste()
     }
 
