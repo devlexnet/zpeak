@@ -57,6 +57,11 @@ pub fn restart(app: &AppHandle) {
     sync(app);
 }
 
+/// Whether `text` ends with the stop phrase.
+pub fn ends_with(text: &str, phrase: &str) -> bool {
+    strip_end(text, phrase).len() != text.len()
+}
+
 /// Whether the keyword spotter can listen for these phrases.
 pub fn check(phrases: &[&str]) -> Result<(), String> {
     for (i, phrase) in phrases.iter().enumerate() {
@@ -192,7 +197,10 @@ fn act(app: &AppHandle, phrase: usize) {
 /// it. Words are compared without case or punctuation, and the default Wake Word also matches
 /// as "Z peak", "Zee peak" and "Speak", which is how Parakeet writes it.
 pub fn strip_end<'a>(text: &'a str, phrase: &str) -> &'a str {
-    let wanted: Vec<String> = variants(phrase).iter().map(|v| squash(v)).collect();
+    let mut wanted: Vec<String> = ending(phrase).iter().flat_map(|p| variants(p)).map(|v| squash(&v)).collect();
+    // Parakeet writes "Zpeak end" as "Speak and".
+    let and: Vec<String> = wanted.iter().filter_map(|w| w.strip_suffix("end").map(|h| format!("{h}and"))).collect();
+    wanted.extend(and);
     let words: Vec<(usize, &str)> = text
         .split_whitespace()
         .map(|w| (w.as_ptr() as usize - text.as_ptr() as usize, w))
@@ -218,11 +226,25 @@ fn squash(s: &str) -> String {
 pub fn keywords(phrases: &[&str]) -> String {
     let mut lines = Vec::new();
     for (i, phrase) in phrases.iter().enumerate() {
-        for said in variants(phrase) {
+        let sayings = if i == 1 { ending(phrase) } else { vec![phrase.to_string()] };
+        for said in sayings.iter().flat_map(|p| variants(p)) {
             lines.push(format!("{} @{i}", pieces(&said).join(" ")));
         }
     }
     lines.join("\n")
+}
+
+/// The stop phrase and its other ways of saying it: a phrase ending in "stop", "end" or "done"
+/// takes all three, as people say "Zpeak end" as readily as "Zpeak stop".
+fn ending(phrase: &str) -> Vec<String> {
+    const ENDS: [&str; 3] = ["stop", "end", "done"];
+    let Some((head, last)) = phrase.trim().rsplit_once(' ') else {
+        return vec![phrase.to_string()];
+    };
+    if !ENDS.contains(&squash(last).as_str()) {
+        return vec![phrase.to_string()];
+    }
+    ENDS.iter().map(|end| format!("{head} {end}")).collect()
 }
 
 fn variants(phrase: &str) -> Vec<String> {
@@ -304,6 +326,21 @@ mod tests {
         assert_eq!(strip_end("Speak stop and listen to Anna.", stop), "Speak stop and listen to Anna.");
         assert_eq!(strip_end("Please don't stop.", stop), "Please don't stop.");
         assert_eq!(strip_end("We are done. Over and out.", "over and out"), "We are done.");
+        assert_eq!(strip_end("That is all. Speak end.", stop), "That is all.");
+        assert_eq!(strip_end("That is all. Speak and", stop), "That is all.");
+        assert_eq!(strip_end("That is all. Zpeak done.", stop), "That is all.");
+        assert_eq!(strip_end("We need more time to speak and", "Zpeak start"), "We need more time to speak and");
+    }
+
+    #[test]
+    fn listens_for_every_ending() {
+        let k = keywords(&["Zpeak start", "Zpeak stop", "Zpeak read"]);
+        assert_eq!(k.lines().filter(|l| l.ends_with("@1")).count(), 12);
+        for end in ["END", "DONE"] {
+            assert!(k.contains(&format!("{} @1", pieces(end).join(" "))), "{end} missing");
+        }
+        let k = keywords(&["Zpeak start", "Over and out", "Zpeak read"]);
+        assert_eq!(k.lines().filter(|l| l.ends_with("@1")).count(), 1);
     }
 
     #[test]

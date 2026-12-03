@@ -117,6 +117,8 @@ struct Typing {
     wake_word: String,
     /// The Voice Phrase that ends Dictation, removed from what is typed.
     stop: Option<String>,
+    /// Which Dictation this is, so a stop phrase heard late never ends the next one.
+    pressed_at: Instant,
 }
 
 /// Locks even after a panic elsewhere: the data is plain text, still worth keeping.
@@ -222,6 +224,7 @@ fn start(app: &AppHandle, dictation: &Dictation) -> Session {
         vocabulary: settings.vocabulary,
         wake_word: settings.wake_word,
         stop: stop_phrase(app),
+        pressed_at,
     };
     // Returns the model, so finishing uses the one it held all along: the idle unloader can't
     // take it away between the two, however long the dictation ran.
@@ -668,6 +671,9 @@ fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early
                 early.text.push(text);
                 early.cut = cut + mid;
             }
+            if typing.stop.as_ref().is_some_and(|p| listen::ends_with(&lock(early).text.last().cloned().unwrap_or_default(), p)) {
+                stop_by_voice(typing);
+            }
             type_settled(typing, early, stop);
             if shown && !stop.load(Ordering::Relaxed) {
                 indicator::preview(&typing.app, "");
@@ -688,6 +694,14 @@ fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early
         // Finishing has begun: the Indicator now shows Working.
         if stop.load(Ordering::Relaxed) {
             break;
+        }
+        // The stop phrase, then a pause: the keyword spotter may have missed it.
+        let pause = rate * 6 / 10;
+        if typing.stop.as_ref().is_some_and(|p| listen::ends_with(&words, p))
+            && audio.len() > pause
+            && !has_speech(&audio[audio.len() - pause..], rate)
+        {
+            stop_by_voice(typing);
         }
         indicator::preview(&typing.app, &words);
         shown = !words.is_empty();
@@ -719,6 +733,20 @@ fn transcribe_speech(model: &Recognizer, audio: &[f32], rate: u32) -> String {
     } else {
         String::new()
     }
+}
+
+/// Finishes this Dictation because its transcript ends with the stop phrase. From another
+/// thread: finishing waits for the decoding thread, which is the one that heard it.
+fn stop_by_voice(typing: &Typing) {
+    let (app, pressed_at) = (typing.app.clone(), typing.pressed_at);
+    std::thread::spawn(move || {
+        let dictation = app.state::<Dictation>();
+        let mut state = lock(&dictation.state);
+        if matches!(&*state, State::Recording(s) if s.pressed_at == pressed_at) {
+            log::info!("Dictation: the stop phrase is in the transcript, so finishing");
+            finish(&app, &mut state, None);
+        }
+    });
 }
 
 /// Where to settle the audio waiting to be decoded, if anywhere yet: the middle of the first
