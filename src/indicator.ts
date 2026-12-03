@@ -14,6 +14,9 @@ const SHAPE = Array.from({ length: BARS }, (_, i) => 0.45 + 0.55 * Math.sin(((i 
 const pill = document.getElementById("pill")!;
 const hint = document.getElementById("hint")!;
 const ask = document.getElementById("ask")!;
+const live = document.getElementById("live")!;
+/** How much of what Dictation has heard fits beside the bars; the newest words show. */
+const LIVE_CHARS = 46;
 const barsEl = pill.querySelector(".bars")!;
 const bars = SHAPE.map((_, i) => {
   const bar = document.createElement("span");
@@ -31,6 +34,7 @@ listen<Show>("indicator", ({ payload }) => {
   hint.textContent = payload.state === "hint" ? payload.text : "";
   ask.replaceChildren(...(payload.state === "ask" ? question(payload.options) : []));
   if (payload.state !== "listening") target = 0;
+  live.textContent = "";
   for (const bar of bars) bar.style.transform = "";
 });
 
@@ -66,6 +70,12 @@ function question(options: string[]): HTMLElement[] {
   cancel.append(keyed("esc", "Cancel"));
   return [...rows, cancel];
 }
+
+listen<string>("indicator-text", ({ payload }) => {
+  if (pill.dataset.state !== "listening") return;
+  const text = payload.trim();
+  live.textContent = text.length > LIVE_CHARS ? `…${text.slice(-LIVE_CHARS).replace(/^\S*\s/, "")}` : text;
+});
 
 listen<number>("indicator-level", ({ payload }) => {
   // Speech RMS sits around 0.01–0.2; map it onto a perceptual 0–1 range.

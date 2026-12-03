@@ -90,6 +90,21 @@ body {
   white-space: nowrap;
 }
 
+/* What Dictation has heard so far, beside the bars. */
+.live {
+  display: none;
+  color: var(--hint);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 340px;
+  opacity: 0.92;
+}
+.pill[data-state="listening"] .live:not(:empty) { display: block; }
+
 .pill[data-state="hint"] .bars { display: none; }
 .pill[data-state="hint"] .hint { display: block; }
 

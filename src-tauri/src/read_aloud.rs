@@ -132,6 +132,11 @@ pub fn pause(app: AppHandle) {
     }
 }
 
+/// Whether Read Aloud is speaking, or about to.
+pub fn playing(app: &AppHandle) -> bool {
+    app.state::<ReadAloud>().playing.lock().unwrap().is_some()
+}
+
 /// The Console's Stop.
 #[tauri::command]
 pub fn stop(app: AppHandle) {

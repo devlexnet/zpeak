@@ -59,6 +59,18 @@ pub const LANGUAGE: Archive = Archive {
     file: Some(crate::language_model::MODEL_FILE),
 };
 
+/// The keyword spotter for Voice Phrases: a 3.3M-parameter streaming Zipformer trained on
+/// GigaSpeech, from sherpa-onnx's releases. Its download starts from the Voice Phrases switch.
+pub const KEYWORDS: Archive = Archive {
+    name: "sherpa-onnx keyword spotter (GigaSpeech, 3.3M)",
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
+    sha256: "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a",
+    size: 17_626_723,
+    dir: crate::listen::KEYWORDS_DIR,
+    needs: 80_000_000,
+    file: None,
+};
+
 /// Downloads and unpacks `archive` into `root/<archive.dir>`. `on_progress`
 /// gets bytes downloaded so far; `cancel` stops it and cleans up.
 pub fn install(

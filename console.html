@@ -178,6 +178,10 @@
               <h3>Dictation</h3>
               <label class="row"><span>Microphone</span><select id="mic-all"></select></label>
               <label class="row">
+                <span>Type as I speak <span class="sub">each phrase is typed when you pause</span></span>
+                <input type="checkbox" id="type-live" />
+              </label>
+              <label class="row">
                 <span>Keep Dictation history</span>
                 <input type="checkbox" id="history-on" />
               </label>
@@ -227,6 +231,17 @@
                 <span>Commands <span class="sub">"<span class="wake-word">Zpeak</span>, open Safari" while dictating · <span id="dm-size"></span></span></span>
                 <span class="model" id="dm-control"></span>
               </div>
+              <div class="row">
+                <span>Voice Phrases <span class="sub">say a phrase instead of pressing a Hotkey · <span id="kw-size"></span></span></span>
+                <span class="model" id="kw-control"></span>
+              </div>
+              <p class="muted">While Voice Phrases are on, Zpeak listens to the microphone all the time for these phrases, on this Mac only; nothing is saved or sent. macOS shows the microphone as in use, and a Bluetooth headset may switch to its call sound.</p>
+              <form id="phrases-form">
+                <label class="row"><span>Start Dictation</span><input id="phrase-start" autocomplete="off" spellcheck="false" /></label>
+                <label class="row"><span>Finish Dictation or stop reading</span><input id="phrase-stop" autocomplete="off" spellcheck="false" /></label>
+                <label class="row"><span>Read the marked text aloud</span><input id="phrase-read" autocomplete="off" spellcheck="false" /></label>
+                <div class="row"><span class="note" id="phrases-note" role="status"></span><button type="submit">Save phrases</button></div>
+              </form>
               <label class="row">
                 <span>Translate <span class="sub" id="translate-key"></span></span>
                 <input type="checkbox" id="skill-translate" />
@@ -286,7 +301,7 @@
                   <p>Zpeak lives in the menu bar. It does two things, both from a Hotkey, in any app:</p>
                   <ul>
                     <li><b>Read Aloud</b> (<kbd data-key="read_aloud"></kbd>): mark text in any app and press the Hotkey. Press it again to stop. Mark other text and press it to switch.</li>
-                    <li><b>Dictation</b> (<kbd data-key="dictation"></kbd>): put the cursor where text should go and tap the Hotkey, talk, then tap it again. Or hold it while you talk and let go. Esc cancels.</li>
+                    <li><b>Dictation</b> (<kbd data-key="dictation"></kbd>): put the cursor where text should go and tap the Hotkey, talk, then tap it again. Or hold it while you talk and let go. Esc cancels. Each phrase is typed when you pause, and the words not typed yet show beside the bars; Esc then keeps what is already typed. Turn this off with "Type as I speak" in Settings.</li>
                   </ul>
                   <p>This window, the Console, does the same with its own text box: Play reads it, and Record dictates into it. Its text is not saved.</p>
                   <p>Skills add more: a summary or an explanation of what you mark, and Commands you speak. See Skills.</p>
@@ -307,6 +322,9 @@
                   <p>The translation models are small and fast, and they slip on rare words and idioms: read anything important before you send it.</p>
                   <h4>Commands</h4>
                   <p>Start a Dictation with "Zpeak" and the rest is carried out instead of typed: "Zpeak, open Safari", "Zpeak, volume down", "Zpeak, run Morning routine" (one of your Shortcuts). For now every Command asks first: press Return to go ahead, or Esc to cancel. Commands never delete, send or type anything.</p>
+                  <h4>Voice Phrases</h4>
+                  <p>Say "Zpeak start" to start Dictation and "Zpeak stop" to finish it, or "Zpeak read" to hear the text you marked and "Zpeak stop" to stop it. The phrase that ends a Dictation is not typed. Change the phrases in Settings → Skills: two to four English words each.</p>
+                  <p>While Voice Phrases are on, Zpeak listens to the microphone all the time, with a small model on this Mac (an 18 MB download). Nothing it hears is saved or sent, and only which phrase it heard goes in the log. macOS shows the microphone as in use while it listens.</p>
                   <h4>In the Console</h4>
                   <p>"Play reads" under the Voice sets what Play does with the text box: read it as written, as a Summary, Explained, or Translated. The result shows on the screen while it is spoken; click it to get back to your text.</p>
                   <h4>The local language model</h4>
@@ -345,7 +363,7 @@
                   <h3>Voices and models</h3>
                   <p>Read Aloud uses Kokoro (Apache 2.0), a neural voice model that ships inside Zpeak and runs on this Mac. The Voice menu offers its American English Voices: one female and one male on the panel, and all of them in Settings, best first by Kokoro's own grades. British and other languages come later.</p>
                   <p>Dictation uses NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), downloaded during Setup. It runs on this Mac too.</p>
-                  <p>Skills download their models from Settings → Skills when you turn them on. Commands use Zpeak's Decision Model, built on ModernBERT (Apache 2.0). Translate uses Mozilla's Firefox translation models (MPL 2.0), run by fxtranslate. Better summaries and Explain use Qwen3-4B-Instruct-2507 (Apache 2.0), run through llama.cpp (MIT).</p>
+                  <p>Skills download their models from Settings → Skills when you turn them on. Commands use Zpeak's Decision Model, built on ModernBERT (Apache 2.0). Translate uses Mozilla's Firefox translation models (MPL 2.0), run by fxtranslate. Better summaries and Explain use Qwen3-4B-Instruct-2507 (Apache 2.0), run through llama.cpp (MIT). Voice Phrases use sherpa-onnx's GigaSpeech keyword spotter (Apache 2.0).</p>
                   <p>All models load on first use and unload after 10 minutes unused, so the first press after a while takes a little longer: about half a second for the Voice and Dictation, about a second for the language model.</p>
                 </article>
                 <article data-page="pron" hidden>
@@ -369,7 +387,7 @@
                 </article>
                 <article data-page="privacy" hidden>
                   <h3>Privacy and data</h3>
-                  <p>Audio is never saved: Dictation's recording is thrown away once it is turned into text. What you read aloud, and its summaries and explanations, are never saved. Commands are never kept in History.</p>
+                  <p>Audio is never saved: Dictation's recording is thrown away once it is turned into text. What you read aloud, and its summaries and explanations, are never saved. Commands are never kept in History. With Voice Phrases on, the microphone is open all the time, but what it hears is only checked for the phrases and never kept.</p>
                   <p>Every Skill runs on this Mac. Nothing you mark, say or read is sent anywhere; the network is used only to download models.</p>
                   <p>History is off unless you turn it on in Settings. Then it keeps each Dictation's text, time, the app it went into, and what Cleanup changed, for as long as you choose. Pronunciations record how often each one is used.</p>
                   <p>Zpeak keeps its data here:</p>
