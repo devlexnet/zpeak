@@ -50,6 +50,21 @@ pub struct Settings {
     pub type_live: bool,
     /// What to say instead of pressing a Hotkey, when the Voice Phrases Skill is on.
     pub phrases: Phrases,
+    /// Where on the screen the Listening Indicator shows.
+    pub indicator: Place,
+}
+
+/// A corner or edge of the screen's usable area (inside the menu bar and the Dock).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Place {
+    TopLeft,
+    TopCenter,
+    TopRight,
+    BottomLeft,
+    #[default]
+    BottomCenter,
+    BottomRight,
 }
 
 /// The Voice Phrases (SPEC → Voice Phrases).
@@ -148,6 +163,7 @@ impl Default for Settings {
             translation: Translation::default(),
             type_live: true,
             phrases: Phrases::default(),
+            indicator: Place::default(),
         }
     }
 }
@@ -335,6 +351,13 @@ pub fn set_microphone(app: AppHandle, name: Option<String>) {
     app.state::<Store>().update(|s| s.microphone = name);
     // Voice Phrases listen on the chosen microphone too.
     crate::listen::restart(&app);
+}
+
+/// Moves the Listening Indicator, and shows it there for a moment.
+#[tauri::command]
+pub fn set_indicator_place(app: AppHandle, place: Place) {
+    app.state::<Store>().update(|s| s.indicator = place);
+    crate::indicator::hint(&app, "Zpeak shows here");
 }
 
 #[tauri::command]
