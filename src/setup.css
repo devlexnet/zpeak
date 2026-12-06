@@ -167,7 +167,7 @@ button {
   padding: 5px 12px;
   cursor: pointer;
 }
-button:hover:not(:disabled) { background: #18281a; }
+button:hover:not(:disabled):not([aria-disabled="true"]) { background: #18281a; }
 button.primary { border-color: var(--phosphor); }
 button:disabled { opacity: 0.45; cursor: default; }
 
@@ -328,12 +328,12 @@ footer button {
   box-shadow: 0 0 0 2px #1d1c1a, 0 4px 0 2px #1d1c1a, inset 0 1px 0 #fff8;
   transition: transform 60ms, box-shadow 60ms;
 }
-footer button:hover:not(:disabled) { background: linear-gradient(#ece7dc, #b3ada1); }
-footer button:active:not(:disabled) {
+footer button:hover:not(:disabled):not([aria-disabled="true"]) { background: linear-gradient(#ece7dc, #b3ada1); }
+footer button:active:not(:disabled):not([aria-disabled="true"]) {
   transform: translateY(3px);
   box-shadow: 0 0 0 2px #1d1c1a, 0 1px 0 2px #1d1c1a, inset 0 2px 4px #0005;
 }
-footer button:disabled { filter: brightness(0.62) saturate(0.6); opacity: 1; }
+footer button:disabled, footer button[aria-disabled="true"] { filter: brightness(0.62) saturate(0.6); opacity: 1; }
 footer #back[hidden] { visibility: hidden; display: block; }
 
 /* The Voice Phrases step's switch. */

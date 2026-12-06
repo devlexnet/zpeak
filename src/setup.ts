@@ -69,7 +69,8 @@ function render() {
   });
   $("back").hidden = step === 0;
   $<HTMLButtonElement>("next").textContent = name === "done" ? "Finish" : "Continue";
-  $<HTMLButtonElement>("next").disabled = !canContinue();
+  // Looks disabled but stays clickable: a click re-checks first (see the Continue handler).
+  $("next").setAttribute("aria-disabled", String(!canContinue()));
 
   switch (name) {
     case "welcome":
@@ -276,12 +277,21 @@ function kbd(text: string) {
 }
 
 $("next").addEventListener("click", async () => {
+  // WebKit slows the permission poll while Setup is hidden behind System Settings, so the
+  // grant may not be seen yet when the user comes back and clicks: check now, not on the
+  // next tick, so one click is enough.
+  if (!canContinue()) {
+    await refresh();
+    if (!canContinue()) return;
+  }
   if (sections[step].dataset.step === "done") return invoke("finish_setup");
   // Download in the background even if the user skipped past the model step.
   if (sections[step].dataset.step === "microphone") invoke("download_model");
   go(step + 1);
 });
 $("back").addEventListener("click", () => go(step - 1));
+// Back in Setup from System Settings or the microphone alert: show the grant at once.
+window.addEventListener("focus", () => status && refresh());
 $("ax-open").addEventListener("click", () => invoke("request_accessibility"));
 $("mic-allow").addEventListener("click", async () => {
   if (status.microphone === "denied") return invoke("open_microphone_settings");

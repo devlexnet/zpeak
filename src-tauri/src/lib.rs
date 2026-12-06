@@ -45,6 +45,19 @@ const PRUNE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 pub fn run() {
     log_panics();
     tauri::Builder::default()
+        // One Zpeak at a time: opening it again (another copy, or from Spotlight while it runs)
+        // brings the running one forward instead of a second Setup and a second set of Hotkeys.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            log::info!("Zpeak opened again; showing the running one");
+            let shown = if app.get_webview_window("setup").is_some() {
+                setup::open(app)
+            } else {
+                console::open(app, None)
+            };
+            if let Err(err) = shown {
+                log::error!("could not show Zpeak: {err}");
+            }
+        }))
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
