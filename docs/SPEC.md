@@ -14,10 +14,10 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 - **Read Aloud playback**: pressing the Hotkey again stops playback; a new Selection replaces what is playing; speed and volume (0–150 %, Zpeak's own, not the system's) are settings. The Console's Pause and Stop act on whatever is playing, including a read started by the Hotkey in another app; the Hotkey itself has no pause. No mini player: the Console is a window the user opens, never one that appears by itself.
 - **Setup**: opens on first launch and can be reopened from the Tray. Its steps:
   1. Welcome. If Zpeak is not running from /Applications, it asks the user to move it there first, because permissions and launch at login attach to the app's location.
-  2. Accessibility, granted in System Settings. Setup notices the grant itself, so there's no "I did it" button, and it explains how to re-add Zpeak when an update makes macOS forget it.
-  3. Microphone, with a live level meter.
+  2. Accessibility, granted in System Settings. macOS's prompt opens when the step does. Setup notices the grant itself and comes forward, so there's no "I did it" button, and it explains how to re-add Zpeak when an update makes macOS forget it.
+  3. Microphone, with a live level meter. macOS's microphone alert opens when the step does.
   4. Speech model download, in the background with progress.
-  5. Try it: Zpeak reads a sample aloud, the user dictates into a test box, and each Hotkey is checked to see that it really reaches Zpeak. A Hotkey that doesn't arrive can be rebound right there.
+  5. Try it: Zpeak reads a sample aloud, the user dictates into a test box, and each Hotkey that is on is checked to see that it really reaches Zpeak (a Skill that is off, such as Explain before the Language Model is installed, has no Hotkey to check). A Hotkey that doesn't arrive can be rebound right there.
   6. Done: launch at login is turned on.
 
   Read Aloud works without finishing Setup. Skills download their models when first turned on, not in Setup.
@@ -105,7 +105,7 @@ Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 has no Mod
 ## Open items
 
 **Before 0.1.0 ships** (decided by the user 2026-12-06; the branches `dictation-safety` → `voice-phrases` → `dictation-polish` → `indicator-place` → `voice-stop`, stacked on `signing`, are built and installed but not pushed):
-- [ ] Setup wizard: Continue needs two clicks; the Accessibility and Microphone prompts don't open by themselves; the Hotkey check doesn't register in Setup.
+- [ ] Setup wizard: Continue needs two clicks; the Accessibility and Microphone prompts don't open by themselves; the Hotkey check doesn't register in Setup. Fixed 2026-12-06 on `setup-fixes`, awaiting the user's check: the first click on an inactive Setup window now presses the button; the prompts open when their step does; the Hotkey check waited for Explain, which has no Hotkey until the Language Model is installed, and now lists only the Hotkeys that are on.
 - [ ] Dictation Vocabulary: guard the one-letter fuzzy match with an English word list (below).
 - [ ] The blue-wave lost Dictation: find the cause. Since `dictation-safety` Zpeak tells the user, rescues the text to the clipboard and offers Paste Last Dictation, and logs each stage; the trigger is still unknown.
 - [ ] The Mail Command fills the To field, which needs Contacts access (ask only when a name is said).

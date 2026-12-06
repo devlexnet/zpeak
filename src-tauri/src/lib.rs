@@ -86,6 +86,8 @@ pub fn run() {
             mouse::record_mouse,
             setup::setup_status,
             setup::request_accessibility,
+            setup::prompt_accessibility,
+            setup::focus_setup,
             setup::open_microphone_settings,
             setup::request_microphone,
             setup::mic_test,

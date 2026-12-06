@@ -212,21 +212,40 @@ async function setPhrases(on: boolean) {
   renderPhrases(next);
 }
 
+/** Permissions Setup has asked for by itself, so going Back doesn't ask again. */
+const asked = new Set<"accessibility" | "microphone">();
+
 // Steps start and stop what they need as they are entered and left.
 async function enter(name: string | undefined) {
   clearInterval(poll);
   stopRecording?.();
   stopRecording = undefined;
-  await invoke("mic_test", { on: name === "microphone" && status.microphone === "granted" });
   await invoke("hotkey_test", { on: name === "hotkeys" });
+  await invoke("mic_test", { on: name === "microphone" && status.microphone === "granted" });
+  // Ask by themselves when the step opens. The microphone alert is not awaited: the poll
+  // below notices the answer, even if the user has moved on.
+  if (name === "accessibility" && !status.accessibility && !asked.has(name)) {
+    asked.add(name);
+    invoke("prompt_accessibility");
+  }
+  if (name === "microphone" && status.microphone === "undetermined" && !asked.has(name)) {
+    asked.add(name);
+    invoke("request_microphone");
+  }
   if (name === "accessibility" || name === "microphone") {
     // macOS has no permission-change event, so watch for the grant.
     poll = window.setInterval(async () => {
       const before = status;
       await refresh();
-      if (name === "microphone" && before.microphone !== "granted" && status.microphone === "granted") {
-        await invoke("mic_test", { on: true });
-      }
+      if (sections[step].dataset.step !== name) return;
+      const granted =
+        name === "accessibility"
+          ? !before.accessibility && status.accessibility
+          : before.microphone !== "granted" && status.microphone === "granted";
+      if (!granted) return;
+      // Back from System Settings or the alert: Setup comes forward, ready for Continue.
+      invoke("focus_setup");
+      if (name === "microphone") await invoke("mic_test", { on: true });
     }, 1000);
   }
   if (name === "model") await invoke("download_model");

@@ -7,13 +7,13 @@ use std::time::{Duration, Instant};
 use objc2::runtime::Bool;
 use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaTypeAudio};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::download::{self, PARAKEET};
 use crate::mic::Mic;
 use crate::settings::{Store, Target};
-use crate::{models, read_aloud, selection};
+use crate::{models, read_aloud, selection, skills};
 
 const LABEL: &str = "setup";
 const SAMPLE: &str = "Hi, I'm Zpeak. Mark text in any app and I'll read it to you.";
@@ -54,6 +54,9 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         .title("Set up Zpeak")
         .inner_size(560.0, 560.0)
         .resizable(false)
+        // Setup sends the user to System Settings and the microphone alert; coming back, the
+        // first click must press the button, not only bring the window forward.
+        .accept_first_mouse(true)
         .center();
     // Its own dark title bar, like the Console's.
     #[cfg(target_os = "macos")]
@@ -61,6 +64,14 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
     let window = builder.build()?;
+    // Closing Setup midway must give the Hotkeys back and close the microphone.
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::Destroyed = event {
+            mic_test(handle.clone(), false);
+            hotkey_test(false);
+        }
+    });
     // An Accessory app is not activated by showing a window; Dictation's test
     // pastes into this window, so it must become the key window.
     app.show()?;
@@ -87,7 +98,15 @@ pub fn setup_status(app: AppHandle) -> Status {
         model: model_status(&app),
         model_name: PARAKEET.name,
         model_size: PARAKEET.size,
-        hotkeys: app.state::<Store>().get().hotkeys,
+        // Only the Hotkeys that are registered: a Skill that is off (Explain before the
+        // Language Model is installed) has none, so Setup would wait for it forever.
+        hotkeys: app
+            .state::<Store>()
+            .get()
+            .hotkeys
+            .into_iter()
+            .filter(|(target, _)| skills::target_on(&app, *target))
+            .collect(),
     }
 }
 
@@ -96,6 +115,22 @@ pub fn setup_status(app: AppHandle) -> Status {
 pub fn request_accessibility() {
     selection::trusted(true);
     open_pane("Privacy_Accessibility");
+}
+
+/// Shows only macOS's Accessibility prompt (it has its own button to System Settings), as
+/// Setup does when the step opens.
+#[tauri::command]
+pub fn prompt_accessibility() {
+    selection::trusted(true);
+}
+
+/// Brings Setup forward once a permission is granted in System Settings.
+#[tauri::command]
+pub fn focus_setup(app: AppHandle) {
+    if let Some(window) = app.get_webview_window(LABEL) {
+        let _ = app.show();
+        let _ = window.set_focus();
+    }
 }
 
 #[tauri::command]
