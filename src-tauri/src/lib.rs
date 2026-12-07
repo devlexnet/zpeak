@@ -93,6 +93,7 @@ pub fn run() {
             settings::microphones,
             settings::set_microphone,
             settings::set_type_live,
+            settings::set_read_copied,
             settings::set_indicator_place,
             settings::set_phrases,
             hotkey::set_hotkey,
@@ -155,6 +156,7 @@ pub fn run() {
             indicator::create(app.handle())?;
             hotkey::register_all(app.handle());
             mouse::start(app.handle().clone());
+            selection::watch_clipboard();
             listen::sync(app.handle());
 
             // Setup asks for Accessibility; prompting here would cover its window.

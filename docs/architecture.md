@@ -79,7 +79,7 @@ sequenceDiagram
     HK->>RA: stop
 ```
 
-- **No Selection** shows a hint and does nothing; the clipboard is never read.
+- **No Selection** shows a hint and does nothing; the clipboard is never read unless the user turned on Read what I just copied (a copy from the last 10 seconds).
 - The first sentence is cut short so the first audio comes sooner ([ADR 0003](adr/0003-performance-budget.md)).
 - Kokoro skips words missing from its lexicon, so `pronounce::respell` spells out numbers, splits "GitHub" into "Git Hub" and spells what is left ([ADR 0002](adr/0002-bundled-neural-voices.md)). The user's Pronunciations run before that, on the text as written.
 

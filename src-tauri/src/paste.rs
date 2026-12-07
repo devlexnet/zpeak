@@ -73,6 +73,7 @@ impl Batch {
         item.setData_forType(&NSData::new(), &NSString::from_str("org.nspasteboard.TransientType"));
         board.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(item)]));
         self.ours = Some(board.changeCount());
+        crate::selection::ours(board.changeCount());
         self.pasted_at = Some(std::time::Instant::now());
         press_paste()
     }
@@ -89,6 +90,7 @@ impl Batch {
             // Something else wrote to the clipboard meanwhile: leave it alone.
             if board.changeCount() == ours {
                 restore(&board, saved.0);
+                crate::selection::ours(board.changeCount());
             }
         });
     }

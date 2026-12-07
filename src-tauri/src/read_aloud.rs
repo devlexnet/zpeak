@@ -88,7 +88,15 @@ pub fn trigger(app: &AppHandle, skill: Skill) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(err) = run(&app, started, selection::capture(), skill, None) {
+        let read_copied = app.state::<Store>().get().read_copied;
+        let text = selection::capture().or_else(|| {
+            let copied = read_copied.then(selection::recent_copy).flatten();
+            if copied.is_some() {
+                log::info!("Read Aloud: nothing marked; reading what was just copied");
+            }
+            copied
+        });
+        if let Err(err) = run(&app, started, text, skill, None) {
             log::error!("Read Aloud: {err}");
         }
     });
