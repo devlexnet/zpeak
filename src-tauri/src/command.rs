@@ -255,6 +255,37 @@ fn is_app(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "app")
 }
 
+/// Who a Mail Instruction writes to: the words after "to" ("new email to Anna Berg"), or after
+/// "email" used as a verb ("email Bob"), up to what the email is about. None without a name.
+pub fn recipient(instruction: &str) -> Option<String> {
+    const MAIL: &[&str] = &["email", "e-mail", "mail", "message"];
+    const NOT_A_NAME: &[&str] = &["a", "an", "the", "new", "to", "message", "in", "please", "now", "me"];
+    const ENDS: &[&str] = &[
+        "about", "saying", "that", "with", "regarding", "re", "and", "telling", "asking", "in", "on", "for", "please",
+        "now",
+    ];
+    let words: Vec<&str> = instruction
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| matches!(c, ',' | '.' | '?' | '!' | '"' | '“' | '”' | ':')))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let lower: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+    let mail = lower.iter().position(|w| MAIL.contains(&w.as_str()))?;
+    let start = match lower[mail + 1..].iter().position(|w| w == "to") {
+        Some(to) => mail + 1 + to + 1,
+        // "email Bob": the verb, straight before a name.
+        None if lower.get(mail + 1).is_some_and(|w| !NOT_A_NAME.contains(&w.as_str())) => mail + 1,
+        None => return None,
+    };
+    let name: Vec<&str> = words[start..]
+        .iter()
+        .zip(&lower[start..])
+        .take_while(|(_, l)| !ENDS.contains(&l.as_str()))
+        .map(|(w, _)| *w)
+        .collect();
+    (!name.is_empty()).then(|| name.join(" "))
+}
+
 /// The words of an Instruction that name its target: "can you open the Downloads folder"
 /// gives "Downloads".
 pub fn target_words(instruction: &str) -> String {
@@ -515,6 +546,24 @@ fn encode(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn finds_who_an_email_is_to() {
+        assert_eq!(recipient("new email to Anna").as_deref(), Some("Anna"));
+        assert_eq!(recipient("write an email to John Smith please").as_deref(), Some("John Smith"));
+        assert_eq!(recipient("send a mail to Sarah about lunch").as_deref(), Some("Sarah"));
+        assert_eq!(recipient("compose email to Kari Nordmann saying hi").as_deref(), Some("Kari Nordmann"));
+        assert_eq!(recipient("Email Bob.").as_deref(), Some("Bob"));
+        assert_eq!(recipient("new message to mom").as_deref(), Some("mom"));
+    }
+
+    #[test]
+    fn an_email_to_nobody_has_no_recipient() {
+        assert_eq!(recipient("start a new email"), None);
+        assert_eq!(recipient("open a new email in Mail"), None);
+        assert_eq!(recipient("email"), None);
+        assert_eq!(recipient("write a new email please"), None);
+    }
+
     use super::*;
 
     fn app(name: &str) -> App {

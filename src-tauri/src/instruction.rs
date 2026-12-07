@@ -235,7 +235,24 @@ fn resolve(operation: &str, instruction: &str, apps: &[command::App], shortcuts:
             .into_iter()
             .map(|p| Action::Control(Control::ShowInFinder(p)))
             .collect(),
-        "mail_new" => control(Control::NewMail),
+        "mail_new" => match command::recipient(instruction) {
+            None => control(Control::NewMail(None)),
+            // Contacts is asked only now that a name was said.
+            Some(name) => match crate::contacts::find(&name, 3) {
+                Ok(found) if !found.is_empty() => found
+                    .into_iter()
+                    .map(|to| Action::Control(Control::NewMail(Some(to))))
+                    .collect(),
+                Ok(_) => {
+                    log::info!("Mail: no contact with an email address matches the name said");
+                    control(Control::NewMail(None))
+                }
+                Err(err) => {
+                    log::warn!("Mail: {err}; the To field stays empty");
+                    control(Control::NewMail(None))
+                }
+            },
+        },
         // Translate comes in slice 4.
         _ => Vec::new(),
     }

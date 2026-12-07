@@ -10,5 +10,8 @@
   <!-- Commands that act on other apps -->
   <key>com.apple.security.automation.apple-events</key>
   <true/>
+  <!-- The Mail Command's To field -->
+  <key>com.apple.security.personal-information.addressbook</key>
+  <true/>
 </dict>
 </plist>

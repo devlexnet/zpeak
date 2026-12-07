@@ -48,7 +48,8 @@ pub enum Control {
     NewTab(Browser),
     FinderWindow,
     ShowInFinder(PathBuf),
-    NewMail,
+    /// A new message in Mail, addressed when the Instruction named someone in Contacts.
+    NewMail(Option<crate::contacts::Recipient>),
 }
 
 impl Player {
@@ -85,7 +86,8 @@ impl Control {
             Control::NewTab(browser) => format!("Open a new {} tab", browser.app()),
             Control::FinderWindow => "Open a new Finder window".into(),
             Control::ShowInFinder(path) => format!("Show {} in Finder", name(path)),
-            Control::NewMail => "Start a new email in Mail".into(),
+            Control::NewMail(None) => "Start a new email in Mail".into(),
+            Control::NewMail(Some(to)) => format!("Start a new email to {} ({})", to.name, to.address),
         }
     }
 
@@ -104,7 +106,8 @@ impl Control {
             Control::NewTab(_) => "New tab".into(),
             Control::FinderWindow => "New Finder window".into(),
             Control::ShowInFinder(path) => format!("Showing {}…", name(path)),
-            Control::NewMail => "New email".into(),
+            Control::NewMail(None) => "New email".into(),
+            Control::NewMail(Some(to)) => format!("New email to {}", to.name),
         }
     }
 
@@ -117,7 +120,7 @@ impl Control {
             Control::Media(..) => "playback",
             Control::NewTab(_) => "new tab",
             Control::FinderWindow | Control::ShowInFinder(_) => "Finder",
-            Control::NewMail => "new email",
+            Control::NewMail(_) => "new email",
         }
     }
 
@@ -170,10 +173,7 @@ impl Control {
                     .map_err(|e| allow(e, "Finder"))
             }
             Control::ShowInFinder(path) => status(Process::new("/usr/bin/open").arg("-R").arg(path)),
-            Control::NewMail => script(
-                "tell application \"Mail\"\n activate\n make new outgoing message with properties {visible:true}\nend tell",
-            )
-            .map_err(|e| allow(e, "Mail")),
+            Control::NewMail(to) => script(&new_mail(to.as_ref())).map_err(|e| allow(e, "Mail")),
         }
     }
 }
@@ -218,6 +218,25 @@ pub fn running(app: &str) -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// The AppleScript for a new Mail message, with its To field filled when there is a recipient.
+fn new_mail(to: Option<&crate::contacts::Recipient>) -> String {
+    let recipient = to.map_or(String::new(), |to| {
+        format!(
+            "\n tell m to make new to recipient at end of to recipients with properties {{name:{}, address:{}}}",
+            quoted(&to.name),
+            quoted(&to.address)
+        )
+    });
+    format!(
+        "tell application \"Mail\"\n activate\n set m to make new outgoing message with properties {{visible:true}}{recipient}\nend tell"
+    )
+}
+
+/// `text` as an AppleScript string literal.
+fn quoted(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
 fn script(source: &str) -> Result<(), String> {
     let out = Process::new("/usr/bin/osascript")
         .arg("-e")
@@ -256,6 +275,17 @@ fn name(path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_new_mail_fills_the_to_field_with_a_quoted_recipient() {
+        let to = crate::contacts::Recipient {
+            name: "Anna \"Ace\" Berg".into(),
+            address: "anna@example.com".into(),
+        };
+        let script = super::new_mail(Some(&to));
+        assert!(script.contains(r#"{name:"Anna \"Ace\" Berg", address:"anna@example.com"}"#), "{script}");
+        assert!(!super::new_mail(None).contains("recipient"));
+    }
+
     use super::*;
 
     #[test]
