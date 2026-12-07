@@ -1,10 +1,11 @@
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
-    tray::TrayIconBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle,
 };
 
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
 use objc2::MainThreadMarker;
@@ -30,11 +31,23 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     )?;
 
     TrayIconBuilder::with_id("zpeak")
-        .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
+        .icon(Image::from_bytes(IDLE)?)
         .icon_as_template(true)
         .tooltip("Zpeak")
         .menu(&menu)
         .show_menu_on_left_click(true)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                if matches!(current(), State::Speaking | State::Thinking) {
+                    crate::read_aloud::stop(tray.app_handle().clone());
+                }
+            }
+        })
         .on_menu_event(|app, event| match event.id.as_ref() {
             id @ ("console" | "settings" | "help") => {
                 let view = (id != "console").then_some(id);
@@ -89,4 +102,89 @@ pub fn check_hidden(app: &AppHandle) {
             }
         });
     });
+}
+
+/// What the Tray icon shows (SPEC → Tray icon).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum State {
+    Idle = 0,
+    /// Read Aloud is speaking: the speed lines pulse, and a click stops it.
+    Speaking = 1,
+    /// Dictation is finishing: dots fill in.
+    Working = 2,
+    /// A Skill is thinking before Read Aloud speaks: dots fill in, and a click stops it.
+    Thinking = 3,
+}
+
+static STATE: AtomicU8 = AtomicU8::new(State::Idle as u8);
+static ANIMATING: AtomicBool = AtomicBool::new(false);
+
+const IDLE: &[u8] = include_bytes!("../icons/tray.png");
+const SPEAKING: [&[u8]; 4] = [
+    include_bytes!("../icons/tray-speaking-0.png"),
+    include_bytes!("../icons/tray-speaking-1.png"),
+    include_bytes!("../icons/tray-speaking-2.png"),
+    include_bytes!("../icons/tray-speaking-3.png"),
+];
+const WORKING: [&[u8]; 4] = [
+    include_bytes!("../icons/tray-working-0.png"),
+    include_bytes!("../icons/tray-working-1.png"),
+    include_bytes!("../icons/tray-working-2.png"),
+    include_bytes!("../icons/tray-working-3.png"),
+];
+
+fn current() -> State {
+    match STATE.load(Ordering::Relaxed) {
+        1 => State::Speaking,
+        2 => State::Working,
+        3 => State::Thinking,
+        _ => State::Idle,
+    }
+}
+
+/// Shows `state` on the Tray icon. While Read Aloud speaks or a Skill thinks, a left click stops
+/// it instead of opening the menu (a right click still opens it).
+pub fn show(app: &AppHandle, state: State) {
+    if STATE.swap(state as u8, Ordering::Relaxed) == state as u8 {
+        return;
+    }
+    if let Some(tray) = app.tray_by_id("zpeak") {
+        let stops = matches!(state, State::Speaking | State::Thinking);
+        let _ = tray.set_show_menu_on_left_click(!stops);
+        let _ = tray.set_tooltip(Some(if stops { "Zpeak: click to stop" } else { "Zpeak" }));
+    }
+    if state != State::Idle && !ANIMATING.swap(true, Ordering::Relaxed) {
+        let app = app.clone();
+        std::thread::spawn(move || animate(&app));
+    }
+}
+
+/// Cycles the current state's frames until Zpeak is idle again, then puts the plain icon back.
+fn animate(app: &AppHandle) {
+    let mut frame = 0;
+    loop {
+        let (frames, every) = match current() {
+            State::Speaking => (&SPEAKING, Duration::from_millis(160)),
+            State::Working | State::Thinking => (&WORKING, Duration::from_millis(280)),
+            State::Idle => {
+                set_icon(app, IDLE);
+                ANIMATING.store(false, Ordering::Relaxed);
+                // Busy again between the check and the flag: keep going, unless another took over.
+                if current() == State::Idle || ANIMATING.swap(true, Ordering::Relaxed) {
+                    return;
+                }
+                continue;
+            }
+        };
+        set_icon(app, frames[frame % frames.len()]);
+        frame += 1;
+        std::thread::sleep(every);
+    }
+}
+
+fn set_icon(app: &AppHandle, png: &[u8]) {
+    if let (Some(tray), Ok(image)) = (app.tray_by_id("zpeak"), Image::from_bytes(png)) {
+        let _ = tray.set_icon_with_as_template(Some(image), true);
+    }
 }

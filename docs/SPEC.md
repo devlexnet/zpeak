@@ -22,7 +22,7 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
 
   Read Aloud works without finishing Setup. Skills download their models when first turned on, not in Setup.
 - **Voices tab**: lists downloadable languages and Voices with a sample, a size, a license and a download button.
-- **Tray icon**: idle, speaking (click to stop) and working (a Skill is thinking). Launch at login is on by default.
+- **Tray icon**: idle, speaking (click to stop) and working (a Skill is thinking). Built 2026-12-07: while speaking, the Z's speed lines pulse like a level meter; while a Skill thinks or Dictation finishes, three dots fill in where the speed lines were. While Read Aloud speaks or a Skill thinks, a left click stops it and a right click still opens the menu. Frames come from `scripts/make-icons.py`. Launch at login is on by default.
 - **Tray menu**: Open Console… · Settings… · Help… · Set Up Zpeak… · Quit Zpeak. Settings… and Help… open the Console on that view.
 - **Nothing about Selections or results is stored**, with or without History; History records Dictation only.
 
@@ -109,7 +109,7 @@ Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 has no Mod
 - [ ] Dictation Vocabulary: guard the one-letter fuzzy match with an English word list (below). Built 2026-12-07 on `vocab-guard`: the word list is Kokoro's US lexicon, already bundled (about 180,000 words, loaded at the first near miss and dropped after ten idle minutes like the models), awaiting the user's check.
 - [ ] The blue-wave lost Dictation: find the cause. Since `dictation-safety` Zpeak tells the user, rescues the text to the clipboard and offers Paste Last Dictation, and logs each stage; the trigger is still unknown.
 - [ ] The Mail Command fills the To field, which needs Contacts access (ask only when a name is said).
-- [ ] Tray icon states (below).
+- [ ] Tray icon states (below). Built 2026-12-07 on `tray-states`, awaiting the user's check.
 - [ ] Voices tab with downloads, and British Voices (below).
 - [ ] French and Italian speech for Translate (slice 4).
 - [ ] The Tauri auto-updater (Distribution).

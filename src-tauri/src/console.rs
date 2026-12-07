@@ -61,6 +61,14 @@ pub fn open(app: &AppHandle, view: Option<&str>) -> tauri::Result<()> {
 
 pub fn status(app: &AppHandle, status: Status) {
     let _ = app.emit_to(LABEL, "console-status", status);
+    crate::tray::show(
+        app,
+        match status {
+            Status::Ready | Status::Listening => crate::tray::State::Idle,
+            Status::Speaking | Status::Paused => crate::tray::State::Speaking,
+            Status::Working => crate::tray::State::Working,
+        },
+    );
 }
 
 /// A Skill's result for the Console screen ("Summary", its text so far), or None to clear it.
