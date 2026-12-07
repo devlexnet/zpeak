@@ -3,11 +3,17 @@
 //! terminals that draw their own selection) and the clipboard changed in the last few seconds.
 
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use core_foundation::base::{CFType, CFTypeRef, TCFType};
 use core_foundation::boolean::CFBoolean;
 use core_foundation::dictionary::CFDictionary;
 use core_foundation::string::{CFString, CFStringRef};
+use objc2::rc::Retained;
+use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+use objc2_foundation::NSString;
 
 type AXUIElementRef = *const c_void;
 type AXError = i32;
@@ -55,28 +61,31 @@ pub fn frontmost() -> Option<(i32, String, String)> {
     Some((app.processIdentifier(), name, bundle))
 }
 
-/// The marked text in the frontmost app, or None when nothing is marked.
+/// The marked text in the frontmost app, or None when nothing is marked. With "Read what I just
+/// copied" on, a copy from the last few seconds stands in for an empty Selection.
 pub fn capture() -> Option<String> {
     let (pid, name, bundle) = frontmost()?;
     if bundle == GHOSTTY {
-        return ghostty_selection();
+        return recent_copy(true).or_else(ghostty_selection);
     }
+    marked(pid, &name).or_else(|| recent_copy(false))
+}
+
+fn marked(pid: i32, name: &str) -> Option<String> {
     let app = owned(unsafe { AXUIElementCreateApplication(pid) })?;
     unsafe { AXUIElementSetMessagingTimeout(app.as_CFTypeRef(), 0.25) };
     // Electron and Chromium apps build their accessibility tree only on request.
     enable_manual_accessibility(&app);
-    let text = selected_text(&app, &name).or_else(|| {
-        std::thread::sleep(std::time::Duration::from_millis(60));
-        selected_text(&app, &name)
+    let text = selected_text(&app, name).or_else(|| {
+        std::thread::sleep(Duration::from_millis(60));
+        selected_text(&app, name)
     })?;
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
 }
 
 fn ghostty_selection() -> Option<String> {
-    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
-    let board = NSPasteboard::pasteboardWithName(&objc2_foundation::NSString::from_str(GHOSTTY_SELECTION));
-    let text = board.stringForType(unsafe { NSPasteboardTypeString })?.to_string();
+    let text = ghostty_board().stringForType(unsafe { NSPasteboardTypeString })?.to_string();
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
 }
@@ -150,33 +159,83 @@ fn owned(ptr: CFTypeRef) -> Option<CFType> {
 }
 
 /// How recent a copy must be for "Read what I just copied".
-pub const RECENT_COPY: std::time::Duration = std::time::Duration::from_secs(10);
-const WATCH_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+pub const RECENT_COPY: Duration = Duration::from_secs(10);
+const WATCH_EVERY: Duration = Duration::from_millis(250);
 
-/// When the clipboard last changed, as Zpeak saw it. Only the change count is read here, never
-/// the contents, until Read Aloud asks for a recent copy.
-#[derive(Default)]
+/// What the watcher knows of one pasteboard.
+#[derive(Clone, Copy, Default)]
+struct Seen {
+    /// The change count last seen, and when it was first seen changing (None for the count the
+    /// watcher started with). None before the first look.
+    last: Option<(isize, Option<Instant>)>,
+}
+
+impl Seen {
+    fn look(&mut self, count: isize) {
+        self.last = match self.last {
+            Some((seen, at)) if seen == count => Some((seen, at)),
+            None => Some((count, None)),
+            Some(_) => Some((count, Some(Instant::now()))),
+        };
+    }
+
+    /// When the pasteboard, now at `count`, last changed: a change since the watcher last looked
+    /// is "now"; one from before the watcher started is unknown (None).
+    fn changed_at(&self, count: isize) -> Option<Instant> {
+        match self.last {
+            Some((seen, at)) if seen == count => at,
+            Some(_) => Some(Instant::now()),
+            None => None,
+        }
+    }
+}
+
+/// Watches the clipboard and Ghostty's selection pasteboard while "Read what I just copied" is
+/// on. Only change counts are read here, never contents, until Read Aloud asks.
+#[derive(Clone, Copy, Default)]
 struct Watch {
-    /// The change count last seen and when it was first seen changing (None for the count at launch).
-    seen: Option<(isize, Option<std::time::Instant>)>,
-    /// The change count after Zpeak's own last write (a paste or putting the clipboard back).
+    clipboard: Seen,
+    ghostty: Seen,
+    /// The clipboard's change count after Zpeak's own last write (a paste, or putting it back).
     ours: Option<isize>,
 }
 
-static WATCH: std::sync::Mutex<Watch> = std::sync::Mutex::new(Watch { seen: None, ours: None });
+static WATCH: Mutex<Watch> = Mutex::new(Watch {
+    clipboard: Seen { last: None },
+    ghostty: Seen { last: None },
+    ours: None,
+});
+static WATCHING: AtomicBool = AtomicBool::new(false);
 
-/// Notes when the clipboard changes, for "Read what I just copied".
-pub fn watch_clipboard() {
-    std::thread::spawn(|| loop {
-        let count = objc2_app_kit::NSPasteboard::generalPasteboard().changeCount();
-        let mut watch = WATCH.lock().unwrap();
-        match watch.seen {
-            Some((seen, _)) if seen == count => {}
-            None => watch.seen = Some((count, None)),
-            Some(_) => watch.seen = Some((count, Some(std::time::Instant::now()))),
+fn ghostty_board() -> Retained<NSPasteboard> {
+    NSPasteboard::pasteboardWithName(&NSString::from_str(GHOSTTY_SELECTION))
+}
+
+/// Starts or stops watching, to follow the "Read what I just copied" setting. Off costs nothing.
+pub fn watch_clipboard(on: bool) {
+    if !on {
+        WATCHING.store(false, Ordering::Relaxed);
+        return;
+    }
+    if WATCHING.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    std::thread::spawn(|| {
+        // Forget what an earlier watch saw: a copy from before it was turned on isn't recent.
+        {
+            let mut watch = WATCH.lock().unwrap();
+            watch.clipboard = Seen::default();
+            watch.ghostty = Seen::default();
         }
-        drop(watch);
-        std::thread::sleep(WATCH_EVERY);
+        while WATCHING.load(Ordering::Relaxed) {
+            let clipboard = NSPasteboard::generalPasteboard().changeCount();
+            let ghostty = ghostty_board().changeCount();
+            let mut watch = WATCH.lock().unwrap();
+            watch.clipboard.look(clipboard);
+            watch.ghostty.look(ghostty);
+            drop(watch);
+            std::thread::sleep(WATCH_EVERY);
+        }
     });
 }
 
@@ -185,70 +244,101 @@ pub fn ours(count: isize) {
     WATCH.lock().unwrap().ours = Some(count);
 }
 
-/// Whether the clipboard holds something the user copied within `window`.
-fn copied_recently(now: isize, watch: &Watch, window: std::time::Duration) -> bool {
-    if watch.ours == Some(now) {
+/// Whether to read the clipboard: the user copied to it within `window`, and (in Ghostty) more
+/// recently than Ghostty's own selection changed, which otherwise keeps an old selection.
+fn read_clipboard(watch: &Watch, clipboard: isize, ghostty: Option<isize>, window: Duration) -> bool {
+    if watch.ours == Some(clipboard) {
         return false;
     }
-    match watch.seen {
-        // Seen changing, and not since: recent if it changed within the window.
-        Some((seen, Some(at))) if seen == now => at.elapsed() < window,
-        // The count at launch, unchanged since.
-        Some((seen, None)) if seen == now => false,
-        // Changed since the watcher last looked, so within the last moment.
-        Some(_) => true,
-        // Not watching.
-        None => false,
+    let Some(copied) = watch.clipboard.changed_at(clipboard) else {
+        return false;
+    };
+    if copied.elapsed() >= window {
+        return false;
+    }
+    match ghostty.and_then(|count| watch.ghostty.changed_at(count)) {
+        Some(selected) => copied > selected,
+        None => true,
     }
 }
 
-/// The text on the clipboard, when the user copied it within the last few seconds.
-pub fn recent_copy() -> Option<String> {
-    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+/// The clipboard's text, when "Read what I just copied" is on and the user just copied it.
+/// `in_ghostty` also weighs Ghostty's selection pasteboard.
+fn recent_copy(in_ghostty: bool) -> Option<String> {
+    if !WATCHING.load(Ordering::Relaxed) {
+        return None;
+    }
     let board = NSPasteboard::generalPasteboard();
-    if !copied_recently(board.changeCount(), &WATCH.lock().unwrap(), RECENT_COPY) {
+    let ghostty = in_ghostty.then(|| ghostty_board().changeCount());
+    if !read_clipboard(&WATCH.lock().unwrap(), board.changeCount(), ghostty, RECENT_COPY) {
         return None;
     }
     let text = board.stringForType(unsafe { NSPasteboardTypeString })?.to_string();
     let text = text.trim();
-    (!text.is_empty()).then(|| text.to_owned())
+    if text.is_empty() {
+        return None;
+    }
+    log::info!("Selection: reading what was just copied");
+    Some(text.to_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, Instant};
 
     const WINDOW: Duration = Duration::from_secs(10);
 
-    fn watch(seen: Option<(isize, Option<Instant>)>, ours: Option<isize>) -> Watch {
-        Watch { seen, ours }
+    fn seen(count: isize, at: Option<Instant>) -> Seen {
+        Seen {
+            last: Some((count, at)),
+        }
+    }
+
+    fn watch(clipboard: Seen, ghostty: Seen, ours: Option<isize>) -> Watch {
+        Watch { clipboard, ghostty, ours }
+    }
+
+    fn ago(secs: u64) -> Option<Instant> {
+        Some(Instant::now() - Duration::from_secs(secs))
     }
 
     #[test]
-    fn a_copy_seen_a_moment_ago_is_recent() {
-        assert!(copied_recently(5, &watch(Some((5, Some(Instant::now()))), None), WINDOW));
+    fn a_copy_seen_a_moment_ago_is_read() {
+        assert!(read_clipboard(&watch(seen(5, ago(1)), Seen::default(), None), 5, None, WINDOW));
     }
 
     #[test]
-    fn an_old_copy_is_not_recent() {
-        let long_ago = Instant::now() - Duration::from_secs(30);
-        assert!(!copied_recently(5, &watch(Some((5, Some(long_ago))), None), WINDOW));
+    fn an_old_copy_is_not_read() {
+        assert!(!read_clipboard(&watch(seen(5, ago(30)), Seen::default(), None), 5, None, WINDOW));
     }
 
     #[test]
-    fn the_clipboard_as_it_was_at_launch_is_not_recent() {
-        assert!(!copied_recently(5, &watch(Some((5, None)), None), WINDOW));
+    fn the_clipboard_from_before_the_watch_is_not_read() {
+        assert!(!read_clipboard(&watch(seen(5, None), Seen::default(), None), 5, None, WINDOW));
     }
 
     #[test]
-    fn a_change_the_watcher_has_not_seen_yet_is_recent() {
-        assert!(copied_recently(6, &watch(Some((5, None)), None), WINDOW));
+    fn a_change_the_watcher_has_not_seen_yet_is_read() {
+        assert!(read_clipboard(&watch(seen(5, None), Seen::default(), None), 6, None, WINDOW));
     }
 
     #[test]
     fn zpeaks_own_paste_or_restore_is_not_a_copy() {
-        assert!(!copied_recently(7, &watch(Some((7, Some(Instant::now()))), Some(7)), WINDOW));
-        assert!(!copied_recently(7, &watch(Some((5, None)), Some(7)), WINDOW));
+        assert!(!read_clipboard(&watch(seen(7, ago(1)), Seen::default(), Some(7)), 7, None, WINDOW));
+        assert!(!read_clipboard(&watch(seen(5, None), Seen::default(), Some(7)), 7, None, WINDOW));
+    }
+
+    #[test]
+    fn in_ghostty_a_fresh_copy_beats_an_old_selection() {
+        let w = watch(seen(5, ago(2)), seen(9, ago(60)), None);
+        assert!(read_clipboard(&w, 5, Some(9), WINDOW));
+        let w = watch(seen(5, ago(2)), seen(9, None), None);
+        assert!(read_clipboard(&w, 5, Some(9), WINDOW));
+    }
+
+    #[test]
+    fn in_ghostty_a_newer_selection_beats_the_copy() {
+        let w = watch(seen(5, ago(5)), seen(9, ago(1)), None);
+        assert!(!read_clipboard(&w, 5, Some(9), WINDOW));
     }
 }

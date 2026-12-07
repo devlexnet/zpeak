@@ -367,6 +367,7 @@ pub fn set_indicator_place(app: AppHandle, place: Place) {
 #[tauri::command]
 pub fn set_read_copied(store: tauri::State<'_, Store>, on: bool) {
     store.update(|s| s.read_copied = on);
+    crate::selection::watch_clipboard(on);
 }
 
 #[tauri::command]
