@@ -1,3 +1,4 @@
+pub mod british;
 mod cache;
 pub mod cleanup;
 pub mod command;
@@ -95,6 +96,7 @@ pub fn run() {
             settings::set_microphone,
             settings::set_type_live,
             settings::set_read_copied,
+            voices::voice_catalog,
             settings::set_indicator_place,
             settings::set_phrases,
             hotkey::set_hotkey,

@@ -36,6 +36,7 @@
       "models/kokoro-multi-lang-v1_0/voices.bin": "models/kokoro-multi-lang-v1_0/voices.bin",
       "models/kokoro-multi-lang-v1_0/tokens.txt": "models/kokoro-multi-lang-v1_0/tokens.txt",
       "models/kokoro-multi-lang-v1_0/lexicon-us-en.txt": "models/kokoro-multi-lang-v1_0/lexicon-us-en.txt",
+      "models/kokoro-multi-lang-v1_0/lexicon-gb-en.txt": "models/kokoro-multi-lang-v1_0/lexicon-gb-en.txt",
       "models/kokoro-multi-lang-v1_0/LICENSE": "models/kokoro-multi-lang-v1_0/LICENSE"
     }
   }

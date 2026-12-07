@@ -25,6 +25,8 @@ First public release, for macOS on Apple Silicon. Read Aloud speaks English, Spa
 - **Voice Phrases** (opt-in): say "Zpeak start" and "Zpeak stop" (or "end", or "done") to start and finish Dictation, "Zpeak read" to hear the marked text and "Zpeak stop" to stop it. The phrases can be changed. A small on-device keyword spotter (18 MB download) listens while it is on. Setup offers it in its own step and ticks off each phrase as it hears it, with a practice box for the dictated words.
 - The menu-bar icon shows what Zpeak is doing: its speed lines pulse while it speaks, and dots fill in while a Skill thinks or Dictation finishes. Click it to stop speaking.
 - The Vocabulary's fix for one-letter slips never rewrites a real English word: with "Docker" in the Vocabulary, "locker" stays "locker".
+- **British Voices**: four female and four male British English Voices, reading with British pronunciation from Kokoro's British lexicon, in the one bundled model.
+- **Voices** in the Console lists every Voice by language with a sample, and lets you choose your English Voice.
 - **Read what I just copied** (opt-in, Settings → Read Aloud): when nothing is marked, Read Aloud reads what you copied in the last 10 seconds, for terminal programs such as herdr or tmux that copy their own selection.
 - Dictation never drops what you said without saying so. Text it can't type goes on the clipboard, with a hint. If the microphone stops sending sound, Dictation finishes with what it heard. **Paste Last Dictation** in the menu types the last Dictation again; it's kept in memory only, even with History off.
 

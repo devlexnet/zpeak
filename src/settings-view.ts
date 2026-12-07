@@ -123,8 +123,8 @@ async function saveVocabulary(words: string[]) {
 /** Fills a Voice menu. `all` lists every Voice; otherwise the panel's pair plus the current one. */
 export function fillVoices(select: HTMLSelectElement, voices: VoiceInfo[], all: boolean) {
   const shown = voices.filter((v) => all || v.panel || v.name === settings.voice);
-  // The panel shows "English (American) Male", without Settings' rank number.
-  const label = (v: VoiceInfo) => (all || !v.panel ? v.label : v.label.replace(/ \d+$/, ""));
+  // The panel shows "English (American) Male", without Settings' rank number, which wouldn't fit.
+  const label = (v: VoiceInfo) => (all ? v.label : v.label.replace(/ \d+$/, ""));
   select.replaceChildren(...shown.map((v) => new Option(label(v), v.name)));
   select.value = settings.voice;
 }

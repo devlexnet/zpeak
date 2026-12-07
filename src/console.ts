@@ -6,12 +6,13 @@ import { pretty, type Target } from "./keys";
 import { microphonePicker } from "./microphones";
 import { initHistory, refreshHistory } from "./history-view";
 import { initPronunciations, renderPronunciations } from "./pronunciations-view";
+import { renderVoices } from "./voices-view";
 import { $, chooseVoice, fillVoices, initSettings, reload, settings, type VoiceInfo } from "./settings-view";
 import { clearResult, initSkills, readAs } from "./skills-view";
 import "./selection";
 
 type Status = "ready" | "speaking" | "paused" | "listening" | "working";
-type View = "panel" | "history" | "pronunciations" | "settings" | "help";
+type View = "panel" | "history" | "pronunciations" | "voices" | "settings" | "help";
 
 const READOUT: Record<Status, string> = {
   ready: "Ready",
@@ -31,6 +32,7 @@ function show(view: View) {
   }
   if (view === "history") refreshHistory();
   if (view === "pronunciations") renderPronunciations();
+  if (view === "voices") renderVoices();
   if (view === "panel") tape.focus();
 }
 

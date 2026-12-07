@@ -21,7 +21,7 @@ Product decisions settled in the design grilling (2026-10-30 → 2026-11-01). Vo
   6. Done: launch at login is turned on.
 
   Read Aloud works without finishing Setup. Skills download their models when first turned on, not in Setup.
-- **Voices tab**: lists downloadable languages and Voices with a sample, a size, a license and a download button.
+- **Voices tab**: lists downloadable languages and Voices with a sample, a size, a license and a download button. Built 2026-12-07 as the Console's Voices view: every Voice by language (English American and British to choose from; Spanish and Portuguese, which follow the chosen Voice's gender), each with ▶ and Use. All of them come with Zpeak in the one Kokoro model, so there is nothing to download yet; the download button waits for a Voice that doesn't ship (open question for the user).
 - **Tray icon**: idle, speaking (click to stop) and working (a Skill is thinking). Built 2026-12-07: while speaking, the Z's speed lines pulse like a level meter; while a Skill thinks or Dictation finishes, three dots fill in where the speed lines were. While Read Aloud speaks or a Skill thinks, a left click stops it and a right click still opens the menu. Frames come from `scripts/make-icons.py`. Launch at login is on by default.
 - **Tray menu**: Open Console… · Settings… · Help… · Set Up Zpeak… · Quit Zpeak. Settings… and Help… open the Console on that view.
 - **Nothing about Selections or results is stored**, with or without History; History records Dictation only.
@@ -43,7 +43,7 @@ Decided 2026-11-06. Zpeak's one window, after the user's reference image of 1980
 
 - **Choices**: only Voices Kokoro really has. The Console offers English (American) Female, af_heart and the default, and English (American) Male, am_michael. Settings lists every American Voice by Kokoro's own grade as "English (American) Female 1…11" and "Male 1…9" (Kokoro's Santa Voice is left out). Kokoro's own names are never shown. A ▶ next to each Voice menu plays a short sample in the chosen Voice.
 - **Default**: af_heart. The brief asked for a male default, but after hearing every male Voice the user kept af_heart, which Kokoro grades well above them (2026-11-06).
-- **British Voices** need Kokoro's British lexicon, which is not yet bundled; they come later with the Voices tab. There is no Norwegian Kokoro Voice.
+- **British Voices** (built 2026-12-07): Kokoro's British lexicon (misaki's GB dictionary, 6 MB) is bundled beside the US one. A British Voice (listed as "English (British) Female 1…4" and "Male 1…4") reads English through the phoneme path the Spanish rules use: Zpeak respells the text against the British lexicon (numbers, acronyms and unknown words as for American) and hands Kokoro the British phonemes, so the one loaded model serves both and no second 325 MB model is loaded. The lexicon is read at the first British sentence and dropped with the Voice when idle. Measured headless (`examples/british.rs`): Parakeet heard 96 % of the words back from Emma and George (98 % for the American Heart). There is no Norwegian Kokoro Voice.
 - The chosen Voice is stored by name, so a model update that reorders speakers keeps the user's choice.
 
 ## Pronunciations
@@ -110,7 +110,7 @@ Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 has no Mod
 - [ ] The blue-wave lost Dictation: find the cause. Since `dictation-safety` Zpeak tells the user, rescues the text to the clipboard and offers Paste Last Dictation, and logs each stage; the trigger is still unknown.
 - [ ] The Mail Command fills the To field, which needs Contacts access (ask only when a name is said).
 - [ ] Tray icon states (below). Built 2026-12-07 on `tray-states`, awaiting the user's check.
-- [ ] Voices tab with downloads, and British Voices (below).
+- [ ] Voices tab with downloads, and British Voices (below). Built 2026-12-07 on `british-voices`, awaiting the user's check; what a download button should fetch is still open.
 - [ ] French and Italian speech for Translate (slice 4).
 - [ ] The Tauri auto-updater (Distribution).
 - [ ] A setting for terminals that draw their own selection (herdr, tmux mouse mode): read the clipboard when it changed in the last few seconds and the Selection is empty. Off by default (decided by the user 2026-12-07). Built 2026-12-07 on `terminal-clipboard`: Settings → Read Aloud → Read what I just copied (10 seconds), awaiting the user's check.

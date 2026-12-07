@@ -5,6 +5,7 @@ use std::path::Path;
 
 use sherpa_onnx::{GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig, OfflineTtsModelConfig};
 
+use crate::british;
 use crate::pronounce;
 use crate::spoken::{self, Rules};
 
@@ -20,6 +21,10 @@ const MAX_PHONEMES: usize = 400;
 pub struct Voice {
     tts: OfflineTts,
     lexicon: HashSet<String>,
+    /// Kokoro's folder, for the British lexicon.
+    dir: std::path::PathBuf,
+    /// Read at the first British sentence, and dropped with the Voice when idle.
+    british: std::sync::OnceLock<Result<british::Lexicon, String>>,
     /// The phonemes Kokoro knows; others are dropped before it sees them.
     tokens: HashSet<char>,
 }
@@ -60,7 +65,13 @@ impl Voice {
                 chars.next().filter(|_| chars.next().is_none())
             })
             .collect();
-        Ok(Self { tts, lexicon, tokens })
+        Ok(Self {
+            tts,
+            lexicon,
+            dir,
+            british: std::sync::OnceLock::new(),
+            tokens,
+        })
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -107,27 +118,62 @@ impl Voice {
     {
         for chunk in chunks(text) {
             for sentence in spoken::sentences(&chunk, rules) {
-                let known: Vec<char> = sentence.chars().filter(|c| self.tokens.contains(c)).collect();
-                for piece in pieces(&known) {
-                    let config = GenerationConfig {
-                        sid: speaker,
-                        speed,
-                        phoneme_codepoints: Some(vec![piece.iter().map(|&c| c as i32).collect()]),
-                        ..Default::default()
-                    };
-                    let Some(audio) = self
-                        .tts
-                        .generate_with_config("", &config, None::<fn(&[f32], f32) -> bool>)
-                    else {
-                        log::error!("Read Aloud: Kokoro could not speak a sentence");
-                        continue;
-                    };
-                    if !on_audio(audio.samples()) {
-                        return;
-                    }
+                if !self.speak_phonemes(&sentence, speaker, speed, &mut on_audio) {
+                    return;
                 }
             }
         }
+    }
+
+    /// Speaks English `text` with a British Voice: British phonemes from Kokoro's British
+    /// lexicon, through the one loaded model.
+    pub fn speak_british<F>(&self, lexicon: &british::Lexicon, text: &str, speaker: i32, speed: f32, mut on_audio: F)
+    where
+        F: FnMut(&[f32]) -> bool + 'static,
+    {
+        for chunk in chunks(text) {
+            let spoken = pronounce::respell(&chunk, |w| lexicon.contains(w));
+            for sentence in lexicon.sentences(&spoken) {
+                if !self.speak_phonemes(&sentence, speaker, speed, &mut on_audio) {
+                    return;
+                }
+            }
+        }
+    }
+
+    /// The British lexicon, read the first time a British Voice speaks.
+    pub fn british(&self) -> Result<&british::Lexicon, String> {
+        self.british
+            .get_or_init(|| british::Lexicon::load(&self.dir))
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
+    /// Speaks one sentence of phonemes, cut to Kokoro's limit. False once `on_audio` asks to stop.
+    fn speak_phonemes<F>(&self, sentence: &str, speaker: i32, speed: f32, on_audio: &mut F) -> bool
+    where
+        F: FnMut(&[f32]) -> bool,
+    {
+        let known: Vec<char> = sentence.chars().filter(|c| self.tokens.contains(c)).collect();
+        for piece in pieces(&known) {
+            let config = GenerationConfig {
+                sid: speaker,
+                speed,
+                phoneme_codepoints: Some(vec![piece.iter().map(|&c| c as i32).collect()]),
+                ..Default::default()
+            };
+            let Some(audio) = self
+                .tts
+                .generate_with_config("", &config, None::<fn(&[f32], f32) -> bool>)
+            else {
+                log::error!("Read Aloud: Kokoro could not speak a sentence");
+                continue;
+            };
+            if !on_audio(audio.samples()) {
+                return false;
+            }
+        }
+        true
     }
 }
 
