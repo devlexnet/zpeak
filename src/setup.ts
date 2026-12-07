@@ -194,6 +194,36 @@ interface Skills {
   downloading: { model: unknown; read: number; total: number }[];
 }
 
+type PhraseName = "start" | "stop" | "read";
+const PHRASE_ROWS: [PhraseName, string][] = [
+  ["start", "Starts Dictation"],
+  ["stop", "Finishes it"],
+  ["read", "Reads marked text"],
+];
+/** The user's phrases, and which of them Setup has heard. */
+let phrases: Record<PhraseName, string> | undefined;
+const heardPhrases = new Set<PhraseName>();
+
+function renderPhraseRows() {
+  if (!phrases) return;
+  $("phrase-rows").replaceChildren(
+    ...PHRASE_ROWS.map(([name, what]) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const said = document.createElement("b");
+      said.textContent = `"${phrases![name]}"`;
+      const state = document.createElement("span");
+      state.className = "check";
+      state.dataset.ok = String(heardPhrases.has(name));
+      state.textContent = heardPhrases.has(name) ? "✓ Heard" : "Say it";
+      row.append(label(what), said, state);
+      return row;
+    }),
+  );
+  $<HTMLTextAreaElement>("phrases-box").placeholder =
+    `Say "${phrases.start}", then a sentence, then "${phrases.stop}". Mark words here and say "${phrases.read}".`;
+}
+
 function renderPhrases(skills: Skills) {
   const box = $<HTMLInputElement>("phrases-on");
   const on = skills.switches.voice_phrases;
@@ -201,9 +231,21 @@ function renderPhrases(skills: Skills) {
   const download = skills.downloading.find((d) => d.model === "keywords");
   const line = $("phrases-line");
   if (download) setStatus(line, false, `Downloading… ${mb(download.read)} of ${mb(download.total)}`);
-  else if (on && skills.keywords_installed) setStatus(line, true, 'Listening. Try "Zpeak start" now.');
+  else if (on && skills.keywords_installed) {
+    setStatus(
+      line,
+      true,
+      heardPhrases.size === PHRASE_ROWS.length ? "All Voice Phrases work." : "Listening. Say each phrase below.",
+    );
+  }
   else if (on) setStatus(line, false, "Couldn't download. Turn it off and on to try again.");
   else line.textContent = "";
+  const listening = on && skills.keywords_installed && !download;
+  const wasHidden = $("phrases-try").hidden;
+  $("phrases-try").hidden = !listening;
+  renderPhraseRows();
+  // Dictation types into the focused field, so the words land in the practice box.
+  if (listening && wasHidden) $("phrases-box").focus();
 }
 
 async function setPhrases(on: boolean) {
@@ -255,7 +297,10 @@ async function enter(name: string | undefined) {
     armHotkeyTimer();
   }
   if (name === "try") $("try-box").focus();
-  if (name === "phrases") renderPhrases(await invoke<Skills>("skills_status"));
+  if (name === "phrases") {
+    phrases = (await invoke<{ phrases: Record<PhraseName, string> }>("get_settings")).phrases;
+    renderPhrases(await invoke<Skills>("skills_status"));
+  }
 }
 
 async function go(to: number) {
@@ -303,6 +348,10 @@ $("model-retry").addEventListener("click", () => invoke("download_model"));
 $<HTMLInputElement>("phrases-on").addEventListener("change", (e) => setPhrases((e.target as HTMLInputElement).checked));
 listen<Skills>("skills-changed", ({ payload }) => {
   if (sections[step].dataset.step === "phrases") renderPhrases(payload);
+});
+listen<PhraseName>("phrase-heard", async ({ payload }) => {
+  heardPhrases.add(payload);
+  if (sections[step].dataset.step === "phrases") renderPhrases(await invoke<Skills>("skills_status"));
 });
 $("try-sample").addEventListener("click", () => invoke("speak_sample"));
 

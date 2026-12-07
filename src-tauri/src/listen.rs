@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use sherpa_onnx::{KeywordSpotter, KeywordSpotterConfig, OnlineModelConfig, OnlineTransducerModelConfig};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::mic::Mic;
 use crate::settings::{Phrases, Store};
@@ -179,6 +179,8 @@ fn act(app: &AppHandle, phrase: usize) {
     let reading = read_aloud::playing(app);
     let name = ["start", "stop", "read"].get(phrase).copied().unwrap_or("unknown");
     log::info!("Voice Phrases: heard {name} (dictating: {dictating}, reading: {reading})");
+    // Setup ticks off each phrase as it is heard.
+    let _ = app.emit("phrase-heard", name);
     match phrase {
         0 if !dictating => {
             if reading {

@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::cache::Cached;
 use crate::cleanup::Change;
@@ -744,6 +744,7 @@ fn stop_by_voice(typing: &Typing) {
         let mut state = lock(&dictation.state);
         if matches!(&*state, State::Recording(s) if s.pressed_at == pressed_at) {
             log::info!("Dictation: the stop phrase is in the transcript, so finishing");
+            let _ = app.emit("phrase-heard", "stop");
             finish(&app, &mut state, None);
         }
     });
