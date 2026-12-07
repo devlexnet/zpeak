@@ -32,6 +32,7 @@ pub mod translate;
 mod tray;
 pub mod voice;
 mod voices;
+mod words;
 
 use std::time::Duration;
 
@@ -157,6 +158,7 @@ pub fn run() {
             hotkey::register_all(app.handle());
             mouse::start(app.handle().clone());
             selection::watch_clipboard(app.state::<settings::Store>().get().read_copied);
+            words::init(app.handle());
             listen::sync(app.handle());
 
             // Setup asks for Accessibility; prompting here would cover its window.

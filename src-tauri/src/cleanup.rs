@@ -65,11 +65,17 @@ pub fn clean(raw: &str, vocabulary: &[String]) -> String {
 
 /// Cleans `raw` and lists what was changed.
 pub fn clean_with_changes(raw: &str, vocabulary: &[String]) -> (String, Vec<Change>) {
+    clean_with_words(raw, vocabulary, &crate::words::is_word)
+}
+
+/// As `clean_with_changes`, with `is_word` telling which words are real English words: those are
+/// never taken for a one-letter slip of a Vocabulary entry ("locker" stays, not "Docker").
+pub fn clean_with_words(raw: &str, vocabulary: &[String], is_word: &dyn Fn(&str) -> bool) -> (String, Vec<Change>) {
     let mut changes = Vec::new();
     let mut tokens: Vec<Token> = raw.split_whitespace().map(Token::parse).collect();
     tokens = drop_fillers(tokens, &mut changes);
     tokens = drop_stutters(tokens, &mut changes);
-    tokens = apply_vocabulary(tokens, vocabulary, &mut changes);
+    tokens = apply_vocabulary(tokens, vocabulary, is_word, &mut changes);
     (render(&tokens), changes)
 }
 
@@ -109,7 +115,12 @@ fn drop_stutters(tokens: Vec<Token>, changes: &mut Vec<Change>) -> Vec<Token> {
     out
 }
 
-fn apply_vocabulary(mut tokens: Vec<Token>, vocabulary: &[String], changes: &mut Vec<Change>) -> Vec<Token> {
+fn apply_vocabulary(
+    mut tokens: Vec<Token>,
+    vocabulary: &[String],
+    is_word: &dyn Fn(&str) -> bool,
+    changes: &mut Vec<Change>,
+) -> Vec<Token> {
     for entry in vocabulary {
         let entry = entry.trim();
         let parts: Vec<&str> = entry.split_whitespace().collect();
@@ -129,7 +140,7 @@ fn apply_vocabulary(mut tokens: Vec<Token>, vocabulary: &[String], changes: &mut
             let mut joined = String::new();
             for (n, t) in tokens[i..].iter().take(parts.len().max(3)).enumerate() {
                 joined.push_str(&t.key());
-                if joined == squashed || (n == 0 && close(&joined, &squashed)) {
+                if joined == squashed || (n == 0 && close(&joined, &squashed) && !is_word(&joined)) {
                     matched = n + 1;
                     break;
                 }
@@ -160,7 +171,8 @@ fn apply_vocabulary(mut tokens: Vec<Token>, vocabulary: &[String], changes: &mut
     tokens
 }
 
-/// One typo away, for long words only, so short common words never get replaced.
+/// One typo away, for long words only, so short common words never get replaced. Real words are
+/// guarded by the caller.
 fn close(heard: &str, entry: &str) -> bool {
     entry.chars().count() >= 6 && heard != entry && edit_distance(heard, entry) <= 1
 }
@@ -286,6 +298,17 @@ mod tests {
             "Deploy to Kubernetes"
         );
         assert_eq!(clean("I ate a steak", &["Zpeak".into()]), "I ate a steak");
+    }
+
+    #[test]
+    fn vocabulary_never_rewrites_a_real_word() {
+        let english = |w: &str| ["locker", "put", "it", "in", "the"].contains(&w);
+        let docker = ["Docker".to_owned()];
+        assert_eq!(
+            clean_with_words("put it in the locker", &docker, &english).0,
+            "Put it in the locker"
+        );
+        assert_eq!(clean_with_words("run it in dockr", &docker, &english).0, "Run it in Docker");
     }
 
     #[test]
