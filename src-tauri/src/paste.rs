@@ -15,6 +15,8 @@ const KEY_V: u16 = 9;
 const RESTORE_AFTER: Duration = Duration::from_millis(400);
 /// Between two pastes of one Batch, so the app reads the first before the clipboard changes.
 const PASTE_GAP: Duration = Duration::from_millis(250);
+/// How long a paste waits for ⌃, ⌥, ⇧ and ⌘ to be let go before the text goes on the clipboard.
+const KEYS_UP_WITHIN: Duration = Duration::from_secs(3);
 
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {
@@ -57,6 +59,15 @@ impl Batch {
     pub fn type_text(&mut self, text: &str) -> Result<(), String> {
         if unsafe { IsSecureEventInputEnabled() } {
             return Err("a password field has secure input on".into());
+        }
+        // A modifier still down from the Hotkey (⌃⌥ after letting go of S) would turn ⌘V into
+        // ⌃⌥⌘V, which a window manager or the app takes, and the text would vanish unnoticed.
+        match wait_for_release(modifiers_held, KEYS_UP_WITHIN, Duration::from_millis(20)) {
+            Some(waited) if waited >= Duration::from_millis(20) => {
+                log::info!("Paste: waited {} ms for modifier keys to be let go", waited.as_millis());
+            }
+            Some(_) => {}
+            None => return Err("a modifier key was held down".into()),
         }
         if let Some(gap) = self.pasted_at.and_then(|at| PASTE_GAP.checked_sub(at.elapsed())) {
             std::thread::sleep(gap);
@@ -109,6 +120,18 @@ pub fn modifiers_held() -> bool {
     // Left and right ⌘, ⇧, ⌥ and ⌃.
     const KEYS: [u16; 8] = [0x37, 0x36, 0x38, 0x3C, 0x3A, 0x3D, 0x3B, 0x3E];
     KEYS.iter().any(|&key| unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, key) })
+}
+
+/// Waits while `held` says a key is down; how long it waited, or None if it gave up.
+fn wait_for_release(held: impl Fn() -> bool, within: Duration, poll: Duration) -> Option<Duration> {
+    let started = std::time::Instant::now();
+    while held() {
+        if started.elapsed() >= within {
+            return None;
+        }
+        std::thread::sleep(poll);
+    }
+    Some(started.elapsed())
 }
 
 type Items = Vec<Vec<(Retained<NSString>, Retained<NSData>)>>;
@@ -165,4 +188,26 @@ pub fn press(key: u16, flags: CGEventFlags) -> Result<(), String> {
         event.post(CGEventTapLocation::HID);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn waits_until_the_keys_are_let_go() {
+        let polls = Cell::new(0);
+        let held = || {
+            polls.set(polls.get() + 1);
+            polls.get() < 3
+        };
+        assert!(wait_for_release(held, Duration::from_secs(1), Duration::from_millis(1)).is_some());
+        assert_eq!(polls.get(), 3);
+    }
+
+    #[test]
+    fn gives_up_when_a_key_stays_down() {
+        assert!(wait_for_release(|| true, Duration::from_millis(20), Duration::from_millis(1)).is_none());
+    }
 }
