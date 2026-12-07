@@ -1,5 +1,6 @@
 use tauri::{
     image::Image,
+    Manager,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle,
@@ -29,6 +30,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         app,
         &[&console, &paste_last, &separator, &settings, &help, &setup, &separator2, &quit],
     )?;
+    app.manage(TrayMenu(menu.clone()));
 
     TrayIconBuilder::with_id("zpeak")
         .icon(Image::from_bytes(IDLE)?)
@@ -64,6 +66,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 let app = app.clone();
                 std::thread::spawn(move || crate::dictation::paste_last(&app));
             }
+            "update" => crate::updater::install(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -196,5 +199,25 @@ fn animate(app: &AppHandle) {
 fn set_icon(app: &AppHandle, png: &[u8]) {
     if let (Some(tray), Ok(image)) = (app.tray_by_id("zpeak"), Image::from_bytes(png)) {
         let _ = tray.set_icon_with_as_template(Some(image), true);
+    }
+}
+
+/// The Tray's menu, to add the Update item to when an update is found.
+struct TrayMenu(Menu<tauri::Wry>);
+
+/// Puts "Update to Zpeak <version>" at the top of the Tray menu, or renames it for a newer one.
+pub fn offer_update(app: &AppHandle, version: &str) {
+    let text = format!("Update to Zpeak {version}…");
+    let menu = &app.state::<TrayMenu>().0;
+    if let Some(item) = menu.get("update").and_then(|i| i.as_menuitem().cloned()) {
+        let _ = item.set_text(text);
+        return;
+    }
+    let added = MenuItem::with_id(app, "update", text, true, None::<&str>)
+        .and_then(|item| menu.insert(&item, 0))
+        .and_then(|_| PredefinedMenuItem::separator(app))
+        .and_then(|sep| menu.insert(&sep, 1));
+    if let Err(err) = added {
+        log::error!("Tray: could not add the Update item: {err}");
     }
 }

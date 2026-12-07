@@ -21,6 +21,7 @@ export interface Settings {
   retention: "week" | "month" | "year" | "forever";
   type_live: boolean;
   read_copied: boolean;
+  check_updates: boolean;
   phrases: Phrases;
   indicator: string;
 }
@@ -194,6 +195,12 @@ export function initSettings(voices: VoiceInfo[]) {
     await reload();
   });
 
+  const checkUpdates = $<HTMLInputElement>("check-updates");
+  checkUpdates.addEventListener("change", async () => {
+    await invoke("set_check_updates", { on: checkUpdates.checked });
+    await reload();
+  });
+
   const readCopied = $<HTMLInputElement>("read-copied");
   readCopied.addEventListener("change", async () => {
     await invoke("set_read_copied", { on: readCopied.checked });
@@ -215,6 +222,7 @@ export function initSettings(voices: VoiceInfo[]) {
     historyOn.checked = settings.history;
     typeLive.checked = settings.type_live;
     readCopied.checked = settings.read_copied;
+    checkUpdates.checked = settings.check_updates;
     place.value = settings.indicator;
     if (settings.history) $("history-off-confirm").hidden = true;
     retention.value = settings.retention;

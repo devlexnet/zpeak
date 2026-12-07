@@ -90,6 +90,21 @@ jobs:
           printf '%s\n' "$KEY" > "$path"
           echo "APPLE_API_KEY_PATH=$path" >> "$GITHUB_ENV"
 
+      # With the updater's signing key (docs/RELEASING.md), also builds the signed update archive
+      # (Zpeak.app.tar.gz and its .sig) and latest.json, which the installed app checks daily.
+      # Without the key, only the DMG: tauri build refuses updater artifacts it can't sign.
+      - name: Updater artifacts
+        id: updater
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [[ -n "$KEY" ]]; then
+            echo "args=--bundles app,dmg --config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No TAURI_SIGNING_PRIVATE_KEY secret: building the DMG without an update."
+            echo "args=--bundles dmg" >> "$GITHUB_OUTPUT"
+          fi
+
       # Imports the certificate into a temporary keychain, signs with the hardened runtime and
       # src-tauri/Entitlements.plist, then notarizes and staples the app.
       - id: build
@@ -101,13 +116,15 @@ jobs:
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           APPLE_API_KEY: ${{ vars.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: Zpeak ${{ github.ref_name }}
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           uploadWorkflowArtifacts: ${{ github.ref_type != 'tag' }}
-          args: --bundles dmg
+          args: ${{ steps.updater.outputs.args }}
 
       - name: SHA-256
         id: sum

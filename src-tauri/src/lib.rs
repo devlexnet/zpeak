@@ -33,6 +33,7 @@ pub mod spoken;
 pub mod summarize;
 pub mod translate;
 mod tray;
+mod updater;
 pub mod voice;
 mod voices;
 mod words;
@@ -48,7 +49,8 @@ const PRUNE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub fn run() {
     log_panics();
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let builder = tauri::Builder::default()
         // One Zpeak at a time: opening it again (another copy, or from Spotlight while it runs)
         // brings the running one forward instead of a second Setup and a second set of Hotkeys.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -80,7 +82,12 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
-        .plugin(hotkey::plugin())
+        .plugin(hotkey::plugin());
+    let builder = match updater::plugin(context.config()) {
+        Some(plugin) => builder.plugin(plugin),
+        None => builder,
+    };
+    builder
         .manage(hotkey::Bindings::default())
         .manage(dictation::Dictation::default())
         .manage(listen::Listener::default())
@@ -98,6 +105,7 @@ pub fn run() {
             settings::set_microphone,
             settings::set_type_live,
             settings::set_read_copied,
+            settings::set_check_updates,
             voices::voice_catalog,
             settings::set_indicator_place,
             settings::set_phrases,
@@ -163,6 +171,7 @@ pub fn run() {
             mouse::start(app.handle().clone());
             selection::watch_clipboard(app.state::<settings::Store>().get().read_copied);
             words::init(app.handle());
+            updater::start(app.handle());
             listen::sync(app.handle());
 
             // Setup asks for Accessibility; prompting here would cover its window.
@@ -210,7 +219,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("failed to build Zpeak")
         .run(|app, event| match event {
             // Closing the Console must not quit: Zpeak lives in the Tray. Only Quit

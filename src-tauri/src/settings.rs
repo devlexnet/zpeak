@@ -55,6 +55,8 @@ pub struct Settings {
     /// Read Aloud reads what was copied in the last few seconds when nothing is marked, for
     /// terminals that draw their own selection (herdr, tmux mouse mode). Off: never the clipboard.
     pub read_copied: bool,
+    /// Check GitHub for a newer Zpeak once a day (only in builds with the updater key).
+    pub check_updates: bool,
 }
 
 /// A corner or edge of the screen's usable area (inside the menu bar and the Dock).
@@ -168,6 +170,7 @@ impl Default for Settings {
             phrases: Phrases::default(),
             indicator: Place::default(),
             read_copied: false,
+            check_updates: true,
         }
     }
 }
@@ -362,6 +365,11 @@ pub fn set_microphone(app: AppHandle, name: Option<String>) {
 pub fn set_indicator_place(app: AppHandle, place: Place) {
     app.state::<Store>().update(|s| s.indicator = place);
     crate::indicator::hint(&app, "Zpeak shows here");
+}
+
+#[tauri::command]
+pub fn set_check_updates(store: tauri::State<'_, Store>, on: bool) {
+    store.update(|s| s.check_updates = on);
 }
 
 #[tauri::command]
