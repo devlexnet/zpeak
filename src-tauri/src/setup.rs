@@ -110,10 +110,10 @@ pub fn setup_status(app: AppHandle) -> Status {
     }
 }
 
-/// Shows macOS's own Accessibility prompt and the matching settings pane.
+/// Opens the Accessibility settings pane, for the user who closed the prompt Setup showed when
+/// the step opened; showing the prompt again as well would put two windows in front of them.
 #[tauri::command]
 pub fn request_accessibility() {
-    selection::trusted(true);
     open_pane("Privacy_Accessibility");
 }
 
