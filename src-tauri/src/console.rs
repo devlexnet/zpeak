@@ -65,7 +65,8 @@ pub fn status(app: &AppHandle, status: Status) {
         app,
         match status {
             Status::Ready | Status::Listening => crate::tray::State::Idle,
-            Status::Speaking | Status::Paused => crate::tray::State::Speaking,
+            Status::Speaking => crate::tray::State::Speaking,
+            Status::Paused => crate::tray::State::Paused,
             Status::Working => crate::tray::State::Working,
         },
     );

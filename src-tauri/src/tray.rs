@@ -43,7 +43,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 ..
             } = event
             {
-                if matches!(current(), State::Speaking | State::Thinking) {
+                if matches!(current(), State::Speaking | State::Thinking | State::Paused) {
                     crate::read_aloud::stop(tray.app_handle().clone());
                 }
             }
@@ -115,6 +115,8 @@ pub enum State {
     Working = 2,
     /// A Skill is thinking before Read Aloud speaks: dots fill in, and a click stops it.
     Thinking = 3,
+    /// Read Aloud is paused: the speed lines stand still, and a click stops it.
+    Paused = 4,
 }
 
 static STATE: AtomicU8 = AtomicU8::new(State::Idle as u8);
@@ -139,6 +141,7 @@ fn current() -> State {
         1 => State::Speaking,
         2 => State::Working,
         3 => State::Thinking,
+        4 => State::Paused,
         _ => State::Idle,
     }
 }
@@ -150,7 +153,7 @@ pub fn show(app: &AppHandle, state: State) {
         return;
     }
     if let Some(tray) = app.tray_by_id("zpeak") {
-        let stops = matches!(state, State::Speaking | State::Thinking);
+        let stops = matches!(state, State::Speaking | State::Thinking | State::Paused);
         let _ = tray.set_show_menu_on_left_click(!stops);
         let _ = tray.set_tooltip(Some(if stops { "Zpeak: click to stop" } else { "Zpeak" }));
     }
@@ -163,12 +166,15 @@ pub fn show(app: &AppHandle, state: State) {
 /// Cycles the current state's frames until Zpeak is idle again, then puts the plain icon back.
 fn animate(app: &AppHandle) {
     let mut frame = 0;
+    let mut shown: Option<&[u8]> = None;
     loop {
         let (frames, every) = match current() {
-            State::Speaking => (&SPEAKING, Duration::from_millis(160)),
-            State::Working | State::Thinking => (&WORKING, Duration::from_millis(280)),
+            State::Speaking => (&SPEAKING[..], Duration::from_millis(160)),
+            State::Working | State::Thinking => (&WORKING[..], Duration::from_millis(280)),
+            State::Paused => (&SPEAKING[..1], Duration::from_millis(160)),
             State::Idle => {
                 set_icon(app, IDLE);
+                shown = None;
                 ANIMATING.store(false, Ordering::Relaxed);
                 // Busy again between the check and the flag: keep going, unless another took over.
                 if current() == State::Idle || ANIMATING.swap(true, Ordering::Relaxed) {
@@ -177,7 +183,11 @@ fn animate(app: &AppHandle) {
                 continue;
             }
         };
-        set_icon(app, frames[frame % frames.len()]);
+        let png = frames[frame % frames.len()];
+        if shown.is_none_or(|s| !std::ptr::eq(s, png)) {
+            set_icon(app, png);
+            shown = Some(png);
+        }
         frame += 1;
         std::thread::sleep(every);
     }
