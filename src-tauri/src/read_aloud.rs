@@ -238,7 +238,7 @@ fn run(
                 console::result(app, Some((&format!("In {}", language.name()), &text)));
                 speak_in(app, language, std::iter::once(text), voice, &stop, started, false)
             }
-            // Zpeak can't speak French or Italian yet (ADR 0008), so the Console shows them.
+            // A language Zpeak has no spelling rules for (ADR 0008): the Console shows it.
             Some((language, text)) => {
                 // Say why it is silent where the user is looking, not only on the Indicator.
                 let label = format!("In {}: not spoken, Zpeak can't speak it yet", language.name());
@@ -498,7 +498,9 @@ fn rules(language: Language) -> Option<&'static spoken::Rules> {
     match language {
         Language::Es => Some(&crate::spanish::RULES),
         Language::Pt => Some(&crate::portuguese::RULES),
-        _ => None,
+        Language::Fr => Some(&crate::french::RULES),
+        Language::It => Some(&crate::italian::RULES),
+        Language::En => None,
     }
 }
 

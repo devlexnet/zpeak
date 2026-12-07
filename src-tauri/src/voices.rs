@@ -95,7 +95,11 @@ pub fn spoken_id(app: &AppHandle, language: Language, name: &str) -> Option<i32>
         Language::Es => "ef_dora",
         Language::Pt if male => "pm_alex",
         Language::Pt => "pf_dora",
-        _ => return None,
+        // Kokoro has one French Voice.
+        Language::Fr => "ff_siwis",
+        Language::It if male => "im_nicola",
+        Language::It => "if_sara",
+        Language::En => return None,
     };
     names(app).iter().position(|n| n == wanted).map(|i| i as i32)
 }
@@ -268,6 +272,20 @@ fn catalog(names: &[String], english: &[VoiceInfo]) -> Vec<Group> {
             voices: pair("Spanish", "ef_dora", "em_alex"),
         },
         Group {
+            language: "French".into(),
+            note: "For French text and translations. Kokoro has one French Voice, female.".into(),
+            sample: "Bonjour, je suis Zpeak. Sélectionnez un texte dans une application et je vous le lis.".into(),
+            choosable: false,
+            voices: pair("French", "ff_siwis", "").into_iter().collect(),
+        },
+        Group {
+            language: "Italian".into(),
+            note: format!("For Italian text and translations. {follows}"),
+            sample: "Ciao, sono Zpeak. Seleziona un testo in qualsiasi applicazione e te lo leggo.".into(),
+            choosable: false,
+            voices: pair("Italian", "if_sara", "im_nicola"),
+        },
+        Group {
             language: "Portuguese (Brazil)".into(),
             note: format!("For Portuguese text and translations. {follows}"),
             sample: "Olá, eu sou o Zpeak. Marque um texto em qualquer aplicativo e eu leio para você.".into(),
@@ -312,6 +330,8 @@ mod tests {
                 ("English (American)", vec!["English (American) Female 1"]),
                 ("English (British)", vec!["English (British) Male 1"]),
                 ("Spanish", vec!["Spanish Female", "Spanish Male"]),
+                ("French", vec![]),
+                ("Italian", vec![]),
                 // A Voice the model lacks is left out.
                 ("Portuguese (Brazil)", vec!["Portuguese Female"]),
             ]
