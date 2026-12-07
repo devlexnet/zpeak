@@ -198,6 +198,7 @@ pub fn run() {
                     .state::<dictation::Dictation>()
                     .recognizer
                     .unload_if_idle(UNLOAD_AFTER);
+                words::unload_if_idle(UNLOAD_AFTER);
                 handle
                     .state::<instruction::Instructions>()
                     .model

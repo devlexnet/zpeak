@@ -1,10 +1,11 @@
 //! English words, from the US lexicon bundled with Kokoro for Read Aloud, so Cleanup never takes a
 //! real word for a slip of a Vocabulary entry ("locker" is not "Docker"). Loaded the first time a
-//! Dictation has a near miss, and kept: about 180,000 words.
+//! Dictation has a near miss (about 180,000 words), and dropped after the idle time the models use.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 
@@ -13,7 +14,8 @@ use crate::voice::KOKORO_DIR;
 const LEXICON: &str = "lexicon-us-en.txt";
 
 static PATH: OnceLock<PathBuf> = OnceLock::new();
-static WORDS: OnceLock<HashSet<String>> = OnceLock::new();
+/// The words and when they were last asked for.
+static WORDS: Mutex<Option<(HashSet<String>, Instant)>> = Mutex::new(None);
 
 /// Finds the lexicon; it is read only when first needed.
 pub fn init(app: &AppHandle) {
@@ -24,7 +26,18 @@ pub fn init(app: &AppHandle) {
 
 /// Whether `word` (lowercase) is an English word. Without the lexicon, nothing is.
 pub fn is_word(word: &str) -> bool {
-    WORDS.get_or_init(load).contains(word)
+    let mut words = WORDS.lock().unwrap();
+    let (set, used) = words.get_or_insert_with(|| (load(), Instant::now()));
+    *used = Instant::now();
+    set.contains(word)
+}
+
+/// Frees the words when no Dictation has needed them for `after`.
+pub fn unload_if_idle(after: Duration) {
+    let mut words = WORDS.lock().unwrap();
+    if words.as_ref().is_some_and(|(_, used)| used.elapsed() >= after) {
+        *words = None;
+    }
 }
 
 fn load() -> HashSet<String> {
