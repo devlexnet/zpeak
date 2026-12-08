@@ -55,7 +55,13 @@ pub fn start(app: &AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(FIRST_CHECK);
         loop {
-            if app.state::<Store>().get().check_updates {
+            let settings = app.state::<Store>().get();
+            // Setup's last step asks about update checks: nothing goes out before it is answered.
+            if !settings.set_up {
+                std::thread::sleep(FIRST_CHECK);
+                continue;
+            }
+            if settings.check_updates {
                 tauri::async_runtime::block_on(check(&app));
             }
             std::thread::sleep(CHECK_EVERY);
