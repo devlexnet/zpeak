@@ -10,6 +10,7 @@
 //! hint says so; if the microphone stops sending sound, Dictation finishes with what it heard;
 //! and the last transcript stays in memory (never on disk) for the menu's Paste Last Dictation.
 
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
@@ -22,7 +23,7 @@ use crate::cleanup::Change;
 use crate::console::{self, Status};
 use crate::languages::{self, Engine};
 use crate::mic::{Mic, Recording};
-use crate::recognizer::{Recognizer, PARAKEET_DIR, WHISPER_DIR};
+use crate::recognizer::{Detector, Recognizer, LANGUAGE_ID_DIR, PARAKEET_DIR, WHISPER_DIR};
 use crate::settings::Store;
 use crate::translate::{self, Language};
 use crate::{cleanup, history, hotkey, indicator, instruction, listen, models, paste, selection, setup, skills};
@@ -39,6 +40,10 @@ const MIN_SEGMENT: Duration = Duration::from_secs(3);
 const MAX_SEGMENT: Duration = Duration::from_secs(20);
 /// How often the preview is decoded again, at most.
 const PREVIEW_EVERY: Duration = Duration::from_millis(600);
+/// Auto-detect decides once this much of the recording is speech (loud 20 ms frames, so about
+/// 2.5 s of talking), at the first pause, or at the end, whichever comes first. From 3 s of
+/// speech language ID took no Norwegian clip for English.
+const DETECT_AFTER: Duration = Duration::from_millis(2000);
 /// A microphone that sends nothing for this long has stopped (unplugged, asleep, taken over).
 /// A Bluetooth headset can take a couple of seconds to switch to its microphone, so the first
 /// sound gets longer.
@@ -58,6 +63,8 @@ pub struct Dictation {
     pub recognizer: Arc<Cached<Recognizer>>,
     /// Whisper in one language at a time, for the languages Parakeet doesn't know.
     pub whisper: Arc<Cached<Recognizer>>,
+    /// Language ID for auto-detect between Parakeet's languages and Whisper's.
+    pub detector: Arc<Cached<Detector>>,
     /// The last transcript, for Paste Last Dictation and for rescue when typing fails. Memory only,
     /// so it respects History being off.
     last: Mutex<Option<String>>,
@@ -69,6 +76,7 @@ impl Default for Dictation {
             state: Mutex::new(State::Idle),
             recognizer: Arc::new(Cached::new("Parakeet")),
             whisper: Arc::new(Cached::new("Whisper")),
+            detector: Arc::new(Cached::new("Language ID")),
             last: Mutex::new(None),
         }
     }
@@ -156,8 +164,12 @@ fn press_in(app: &AppHandle, other: bool) {
             let engine = languages::engine(&chosen, &settings.languages);
             if models::locate(app, PARAKEET_DIR).is_none() {
                 indicator::hint(app, &setup::model_hint(app));
-            } else if matches!(engine, Engine::Whisper(_)) && models::locate(app, WHISPER_DIR).is_none() {
-                let what = languages::name(&chosen).unwrap_or("this language");
+            } else if match engine {
+                Engine::Whisper(_) => models::locate(app, WHISPER_DIR).is_none(),
+                Engine::Detect(_) => !skills::installed(app, skills::Model::Whisper),
+                Engine::Parakeet => false,
+            } {
+                let what = languages::name(&chosen).unwrap_or("Auto-detect");
                 indicator::hint(
                     app,
                     &format!("{what} needs Whisper: download it in Settings → Dictation"),
@@ -249,12 +261,20 @@ fn start(app: &AppHandle, dictation: &Dictation, engine: Engine) -> Session {
 
     // Load the model while the user talks, hiding its load time: Whisper's 1.3 s ends before
     // the first phrase settles, at 3 s at the earliest.
-    let recognizer = match engine {
-        Engine::Parakeet => dictation.recognizer.clone(),
-        Engine::Whisper(_) => dictation.whisper.clone(),
-    };
+    let parakeet = dictation.recognizer.clone();
+    let whisper = dictation.whisper.clone();
     let root = models::locate(app, PARAKEET_DIR);
     let whisper_root = models::locate(app, WHISPER_DIR);
+    let detect = match &engine {
+        Engine::Detect(languages) => Some(Detect {
+            languages: languages.clone(),
+            detector: dictation.detector.clone(),
+            whisper: whisper.clone(),
+            detector_root: models::locate(app, LANGUAGE_ID_DIR),
+            whisper_root: whisper_root.clone(),
+        }),
+        _ => None,
+    };
     log::info!("Dictation: {engine:?}");
     let early = Arc::new(Mutex::new(Early {
         whisper: matches!(engine, Engine::Whisper(_)),
@@ -281,19 +301,13 @@ fn start(app: &AppHandle, dictation: &Dictation, engine: Engine) -> Session {
     // take it away between the two, however long the dictation ran.
     let early_thread = std::thread::spawn(move || {
         let model = match &engine {
-            Engine::Parakeet => recognizer.get_or_load(|| {
+            Engine::Parakeet | Engine::Detect(_) => parakeet.get_or_load(|| {
                 Recognizer::load(&root.ok_or("Parakeet model not found; run scripts/fetch-models.sh")?)
             }),
-            Engine::Whisper(language) => recognizer.get_or_load_where(
-                |w| w.whisper_language() == Some(language.as_str()),
-                || Recognizer::whisper(&whisper_root.ok_or("Whisper not downloaded")?, language),
-            ),
+            Engine::Whisper(language) => load_whisper(&whisper, whisper_root.as_deref(), language),
         };
         match model {
-            Ok(model) => {
-                decode_while_talking(&model, &rec, &e, &stop, &typing);
-                Some(model)
-            }
+            Ok(model) => Some(decode_while_talking(model, &rec, &e, &stop, &typing, detect)),
             Err(err) => {
                 log::error!("Dictation: {err}");
                 None
@@ -751,12 +765,73 @@ fn transcribe_rest(
     })
 }
 
+/// What auto-detect needs to switch a Dictation from Parakeet to Whisper.
+struct Detect {
+    languages: Vec<String>,
+    detector: Arc<Cached<Detector>>,
+    whisper: Arc<Cached<Recognizer>>,
+    detector_root: Option<PathBuf>,
+    whisper_root: Option<PathBuf>,
+}
+
+impl Detect {
+    /// Language ID on all of `rec` so far, then the model for what it heard: `model` (Parakeet)
+    /// for one of the user's Parakeet languages, otherwise Whisper telling the language itself.
+    /// Returns the model and, with Parakeet, the language heard; None while nothing is said.
+    fn decide(&self, model: &Arc<Recognizer>, rec: &Recording) -> Option<(Arc<Recognizer>, Option<String>)> {
+        let audio = rec.slice(0, rec.len());
+        if !has_speech(&audio, rec.rate() as usize) {
+            return None;
+        }
+        let model = model.clone();
+        let started = Instant::now();
+        let heard = self
+            .detector
+            .get_or_load(|| Detector::load(self.detector_root.as_deref().ok_or("language ID not downloaded")?))
+            .map_err(|err| log::error!("Dictation: {err}"))
+            .ok()
+            .and_then(|d| d.language(&audio, rec.rate()));
+        let engine = languages::detected(heard.as_deref(), &self.languages);
+        log::info!(
+            "Dictation: language ID heard {} in {} ms: {engine:?}",
+            heard.as_deref().unwrap_or("nothing"),
+            started.elapsed().as_millis()
+        );
+        Some(match engine {
+            Engine::Whisper(language) => match load_whisper(&self.whisper, self.whisper_root.as_deref(), &language) {
+                Ok(whisper) => (whisper, None),
+                Err(err) => {
+                    log::error!("Dictation: {err}");
+                    (model, None)
+                }
+            },
+            _ => (model, heard),
+        })
+    }
+}
+
+fn load_whisper(cache: &Cached<Recognizer>, root: Option<&Path>, language: &str) -> Result<Arc<Recognizer>, String> {
+    cache.get_or_load_where(
+        |w| w.whisper_language() == Some(language),
+        || Recognizer::whisper(root.ok_or("Whisper not downloaded")?, language),
+    )
+}
+
 /// While recording: settles each phrase at a pause and types it, and shows the words not yet
-/// settled in the Listening Indicator. One thread, so Parakeet never decodes twice at once.
-fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early>, stop: &AtomicBool, typing: &Typing) {
+/// settled in the Listening Indicator. One thread, so the model never decodes twice at once.
+/// With `detect`, Parakeet starts and language ID decides on the first seconds, before the
+/// first phrase settles; returns the model that ended up decoding.
+fn decode_while_talking(
+    mut model: Arc<Recognizer>,
+    rec: &Recording,
+    early: &Mutex<Early>,
+    stop: &AtomicBool,
+    typing: &Typing,
+    mut detect: Option<Detect>,
+) -> Arc<Recognizer> {
     while rec.rate() == 0 {
         if stop.load(Ordering::Relaxed) {
-            return;
+            return model;
         }
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -764,12 +839,32 @@ fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early
     let mut previewed = Instant::now();
     let mut preview_took = Duration::ZERO;
     let mut shown = false;
+    let decide = |model: &mut Arc<Recognizer>, detect: &mut Option<Detect>, shown: bool| {
+        if let Some(d) = detect.take() {
+            let Some((chosen, heard)) = d.decide(model, rec) else {
+                *detect = Some(d);
+                return;
+            };
+            let mut early = lock(early);
+            early.whisper = chosen.whisper_language().is_some();
+            early.language = heard;
+            if early.whisper && shown && !stop.load(Ordering::Relaxed) {
+                // Parakeet's guess at another language: gone until Whisper's phrase is typed.
+                indicator::preview(&typing.app, "");
+            }
+            *model = chosen;
+        }
+    };
     while !stop.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(150));
+        if detect.is_some() && loud_frames(&rec.slice(0, rec.len()), rate) * 20 >= DETECT_AFTER.as_millis() as usize {
+            decide(&mut model, &mut detect, shown);
+        }
         let cut = lock(early).cut;
         let audio = rec.slice(cut, rec.len());
         if let Some(mid) = settle_point(&audio, rate) {
-            let text = transcribe_speech(model, &audio[..mid], rec.rate());
+            decide(&mut model, &mut detect, shown);
+            let text = transcribe_speech(&model, &audio[..mid], rec.rate());
             {
                 let mut early = lock(early);
                 early.text.push(text);
@@ -799,7 +894,7 @@ fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early
         }
         let started = Instant::now();
         // Only what was said since the last pause, so silence after a phrase shows nothing.
-        let words = transcribe_speech(model, &audio, rec.rate());
+        let words = transcribe_speech(&model, &audio, rec.rate());
         preview_took = started.elapsed();
         previewed = Instant::now();
         // Finishing has begun: the Indicator now shows Working.
@@ -817,24 +912,32 @@ fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early
         indicator::preview(&typing.app, &words);
         shown = !words.is_empty();
     }
+    // A short Dictation: decided on all of it.
+    decide(&mut model, &mut detect, false);
+    model
 }
 
 /// Whether `audio` holds speech, not only room noise: some 240 ms of 20 ms frames well above the
 /// quietest ones. Parakeet makes up words ("Yeah.", "Okay.") for audio without speech, so that is
 /// never decoded.
 fn has_speech(audio: &[f32], rate: usize) -> bool {
+    loud_frames(audio, rate) >= 12
+}
+
+/// How many 20 ms frames of `audio` are well above its quietest ones: speech, not room noise.
+fn loud_frames(audio: &[f32], rate: usize) -> usize {
     let frame = (rate / 50).max(1);
     let rms: Vec<f32> = audio
         .chunks(frame)
         .map(|f| (f.iter().map(|s| s * s).sum::<f32>() / f.len() as f32).sqrt())
         .collect();
     if rms.len() < 12 {
-        return false;
+        return 0;
     }
     let mut sorted = rms.clone();
     sorted.sort_by(f32::total_cmp);
     let loud = (sorted[sorted.len() / 10] * 4.0).max(0.003);
-    rms.iter().filter(|&&r| r > loud).count() >= 12
+    rms.iter().filter(|&&r| r > loud).count()
 }
 
 /// Transcribes `audio`, or nothing when it holds no speech.

@@ -97,6 +97,7 @@ macro_rules! archive {
             dir: concat!("translate-", $lang),
             needs: 200_000_000,
             file: None,
+            unused: &[],
         };
     };
 }

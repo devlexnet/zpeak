@@ -233,6 +233,10 @@ pub fn run() {
                     .state::<dictation::Dictation>()
                     .whisper
                     .unload_if_idle(UNLOAD_AFTER);
+                handle
+                    .state::<dictation::Dictation>()
+                    .detector
+                    .unload_if_idle(UNLOAD_AFTER);
                 words::unload_if_idle(UNLOAD_AFTER);
                 handle
                     .state::<instruction::Instructions>()

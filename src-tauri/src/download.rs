@@ -22,6 +22,8 @@ pub struct Archive {
     pub needs: u64,
     /// Set when the download is one file, saved as `<dir>/<file>`, not a tar.bz2 archive.
     pub file: Option<&'static str>,
+    /// Files and folders in `dir` deleted after unpacking: parts of the archive Zpeak doesn't use.
+    pub unused: &'static [&'static str],
 }
 
 pub const PARAKEET: Archive = Archive {
@@ -32,6 +34,7 @@ pub const PARAKEET: Archive = Archive {
     dir: crate::recognizer::PARAKEET_DIR,
     needs: 1_200_000_000,
     file: None,
+    unused: &[],
 };
 
 /// Whisper large-v3-turbo (OpenAI, MIT), int8, from sherpa-onnx's releases: Dictation in the
@@ -45,6 +48,22 @@ pub const WHISPER: Archive = Archive {
     dir: crate::recognizer::WHISPER_DIR,
     needs: 1_800_000_000,
     file: None,
+    unused: &[],
+};
+
+/// Whisper base (OpenAI, MIT), int8, from sherpa-onnx's releases: spoken language ID for
+/// Dictation's auto-detect, about 0.1 s for a phrase (SPEC → Languages, `examples/language_id.rs`).
+/// It downloads with Whisper turbo, which can't tell the language this way (128 mel bins).
+pub const LANGUAGE_ID: Archive = Archive {
+    name: "OpenAI Whisper base (language ID)",
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-base.tar.bz2",
+    sha256: "911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de",
+    size: 207_557_382,
+    dir: crate::recognizer::LANGUAGE_ID_DIR,
+    needs: 700_000_000,
+    file: None,
+    // Only the int8 encoder and decoder are used: 160 of the 450 MB unpacked.
+    unused: &["base-encoder.onnx", "base-decoder.onnx", "test_wavs"],
 };
 
 /// The Decision Model for Commands (ADR 0006), hosted on Zpeak's own releases. Its download
@@ -57,6 +76,7 @@ pub const DECISION: Archive = Archive {
     dir: crate::decision::DECISION_DIR,
     needs: 1_000_000_000,
     file: None,
+    unused: &[],
 };
 
 /// The Language Model (ADR 0007), from Unsloth's GGUF conversion of Qwen3-4B-Instruct-2507,
@@ -70,6 +90,7 @@ pub const LANGUAGE: Archive = Archive {
     dir: crate::language_model::LANGUAGE_DIR,
     needs: 2_700_000_000,
     file: Some(crate::language_model::MODEL_FILE),
+    unused: &[],
 };
 
 /// The keyword spotter for Voice Phrases: a 3.3M-parameter streaming Zipformer trained on
@@ -82,6 +103,7 @@ pub const KEYWORDS: Archive = Archive {
     dir: crate::listen::KEYWORDS_DIR,
     needs: 80_000_000,
     file: None,
+    unused: &[],
 };
 
 /// Downloads and unpacks `archive` into `root/<archive.dir>`. `on_progress`
@@ -105,6 +127,10 @@ pub fn install(
     let _ = std::fs::remove_dir_all(&partial);
     let result = fetch(archive, &partial, cancel, &mut on_progress).and_then(|_| {
         let target = root.join(archive.dir);
+        for unused in archive.unused {
+            let path = partial.join(archive.dir).join(unused);
+            let _ = std::fs::remove_file(&path).or_else(|_| std::fs::remove_dir_all(&path));
+        }
         // An old symlink or failed copy in the way is replaced.
         let _ = std::fs::remove_file(&target).or_else(|_| std::fs::remove_dir_all(&target));
         std::fs::rename(partial.join(archive.dir), &target).map_err(|e| e.to_string())

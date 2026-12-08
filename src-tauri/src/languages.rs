@@ -129,23 +129,38 @@ pub enum Engine {
     Parakeet,
     /// Whisper set to one language, or to "" so it tells which.
     Whisper(String),
+    /// Auto-detect among Parakeet's and Whisper's languages: Parakeet starts, and language ID
+    /// on the first seconds decides (`detected`). Holds the user's languages.
+    Detect(Vec<String>),
 }
 
 /// The engine for the Dictation language `chosen` among the user's `languages`: Parakeet for
 /// its 25, Whisper for the rest. Auto-detect stays with Parakeet while every language is one of
-/// Parakeet's, which tells them apart itself; otherwise Whisper detects.
+/// Parakeet's, which tells them apart itself, and with Whisper while none is; a mix detects.
 pub fn engine(chosen: &str, languages: &[String]) -> Engine {
     if chosen == AUTO {
-        return if languages.iter().any(|l| needs_whisper(l)) {
-            Engine::Whisper(String::new())
-        } else {
-            Engine::Parakeet
+        let whisper = languages.iter().filter(|l| needs_whisper(l)).count();
+        return match whisper {
+            0 => Engine::Parakeet,
+            n if n == languages.len() => Engine::Whisper(String::new()),
+            _ => Engine::Detect(languages.to_vec()),
         };
     }
     if needs_whisper(chosen) {
         Engine::Whisper(chosen.to_owned())
     } else {
         Engine::Parakeet
+    }
+}
+
+/// Auto-detect's choice once language ID has heard `heard`: Parakeet only for one of the
+/// user's languages that Parakeet knows. Anything else, a Whisper language or one the user
+/// didn't add (language ID names Norwegian Swedish or Danish at times), goes to Whisper, which
+/// names the language itself: English taken for Norwegian is then still written in English.
+pub fn detected(heard: Option<&str>, languages: &[String]) -> Engine {
+    match heard {
+        Some(l) if !needs_whisper(l) && languages.iter().any(|x| x == l) => Engine::Parakeet,
+        _ => Engine::Whisper(String::new()),
     }
 }
 
@@ -234,8 +249,20 @@ mod tests {
         let en_no = langs(&["en", "no"]);
         assert_eq!(engine("en", &en_no), Engine::Parakeet);
         assert_eq!(engine("no", &en_no), Engine::Whisper("no".into()));
-        assert_eq!(engine(AUTO, &en_no), Engine::Whisper(String::new()));
+        assert_eq!(engine(AUTO, &en_no), Engine::Detect(en_no.clone()));
         assert_eq!(engine(AUTO, &langs(&["en", "de", "sv"])), Engine::Parakeet);
+        assert_eq!(engine(AUTO, &langs(&["no", "ja"])), Engine::Whisper(String::new()));
+    }
+
+    #[test]
+    fn auto_detect_trusts_parakeet_only_with_a_listed_language() {
+        let en_no = langs(&["en", "no"]);
+        assert_eq!(detected(Some("en"), &en_no), Engine::Parakeet);
+        assert_eq!(detected(Some("no"), &en_no), Engine::Whisper(String::new()));
+        assert_eq!(detected(Some("nn"), &en_no), Engine::Whisper(String::new()));
+        // Norwegian heard as Swedish, a Parakeet language the user didn't add.
+        assert_eq!(detected(Some("sv"), &en_no), Engine::Whisper(String::new()));
+        assert_eq!(detected(None, &en_no), Engine::Whisper(String::new()));
     }
 
     #[test]
