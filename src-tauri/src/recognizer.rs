@@ -2,6 +2,7 @@
 //! languages it knows, Whisper large-v3-turbo for the rest (SPEC → Languages).
 
 use std::path::Path;
+use std::time::Duration;
 
 use std::sync::Mutex;
 
@@ -149,4 +150,31 @@ impl Detector {
         stream.accept_waveform(rate as i32, samples);
         lid.0.compute(&stream).map(|r| r.lang).filter(|l| !l.is_empty())
     }
+}
+
+/// Auto-detect decides once this much of the recording is speech (loud 20 ms frames, about
+/// 3 s of talking), at the first pause, or at the end, whichever comes first. Whisper base took
+/// one Norwegian clip for English at 1.5 s, none from 2.4 s; deciding later costs English
+/// nothing, as Parakeet previews meanwhile and nothing is typed before the first pause.
+pub const DETECT_AFTER: Duration = Duration::from_millis(2500);
+
+/// Whether `audio`, the recording so far, holds enough speech for language ID.
+pub fn ready_to_detect(audio: &[f32], rate: usize) -> bool {
+    loud_frames(audio, rate) * 20 >= DETECT_AFTER.as_millis() as usize
+}
+
+/// How many 20 ms frames of `audio` are well above its quietest ones: speech, not room noise.
+pub fn loud_frames(audio: &[f32], rate: usize) -> usize {
+    let frame = (rate / 50).max(1);
+    let rms: Vec<f32> = audio
+        .chunks(frame)
+        .map(|f| (f.iter().map(|s| s * s).sum::<f32>() / f.len() as f32).sqrt())
+        .collect();
+    if rms.len() < 12 {
+        return 0;
+    }
+    let mut sorted = rms.clone();
+    sorted.sort_by(f32::total_cmp);
+    let loud = (sorted[sorted.len() / 10] * 4.0).max(0.003);
+    rms.iter().filter(|&&r| r > loud).count()
 }

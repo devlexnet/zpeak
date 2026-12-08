@@ -40,10 +40,6 @@ const MIN_SEGMENT: Duration = Duration::from_secs(3);
 const MAX_SEGMENT: Duration = Duration::from_secs(20);
 /// How often the preview is decoded again, at most.
 const PREVIEW_EVERY: Duration = Duration::from_millis(600);
-/// Auto-detect decides once this much of the recording is speech (loud 20 ms frames, so about
-/// 2.5 s of talking), at the first pause, or at the end, whichever comes first. From 3 s of
-/// speech language ID took no Norwegian clip for English.
-const DETECT_AFTER: Duration = Duration::from_millis(2000);
 /// A microphone that sends nothing for this long has stopped (unplugged, asleep, taken over).
 /// A Bluetooth headset can take a couple of seconds to switch to its microphone, so the first
 /// sound gets longer.
@@ -857,7 +853,7 @@ fn decode_while_talking(
     };
     while !stop.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(150));
-        if detect.is_some() && loud_frames(&rec.slice(0, rec.len()), rate) * 20 >= DETECT_AFTER.as_millis() as usize {
+        if detect.is_some() && crate::recognizer::ready_to_detect(&rec.slice(0, rec.len()), rate) {
             decide(&mut model, &mut detect, shown);
         }
         let cut = lock(early).cut;
@@ -921,23 +917,7 @@ fn decode_while_talking(
 /// quietest ones. Parakeet makes up words ("Yeah.", "Okay.") for audio without speech, so that is
 /// never decoded.
 fn has_speech(audio: &[f32], rate: usize) -> bool {
-    loud_frames(audio, rate) >= 12
-}
-
-/// How many 20 ms frames of `audio` are well above its quietest ones: speech, not room noise.
-fn loud_frames(audio: &[f32], rate: usize) -> usize {
-    let frame = (rate / 50).max(1);
-    let rms: Vec<f32> = audio
-        .chunks(frame)
-        .map(|f| (f.iter().map(|s| s * s).sum::<f32>() / f.len() as f32).sqrt())
-        .collect();
-    if rms.len() < 12 {
-        return 0;
-    }
-    let mut sorted = rms.clone();
-    sorted.sort_by(f32::total_cmp);
-    let loud = (sorted[sorted.len() / 10] * 4.0).max(0.003);
-    rms.iter().filter(|&&r| r > loud).count()
+    crate::recognizer::loud_frames(audio, rate) >= 12
 }
 
 /// Transcribes `audio`, or nothing when it holds no speech.

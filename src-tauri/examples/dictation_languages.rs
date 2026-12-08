@@ -12,8 +12,9 @@ use std::path::Path;
 use std::time::Instant;
 
 use sherpa_onnx::Wave;
+use zpeak_lib::cleanup;
 use zpeak_lib::languages::{self, Engine};
-use zpeak_lib::{cleanup, recognizer::Detector, recognizer::Recognizer};
+use zpeak_lib::recognizer::{self, Detector, Recognizer};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -41,10 +42,20 @@ fn main() {
         let mut label = String::new();
         let (chosen, known) = match &detection {
             Some((detector, parakeet)) => {
-                let first = &samples[..samples.len().min(rate as usize * 3)];
+                // Where the app decides: polled every 150 ms until enough is speech, or the end.
+                let step = rate as usize * 15 / 100;
+                let mut n = step.min(samples.len());
+                while n < samples.len() && !recognizer::ready_to_detect(&samples[..n], rate as usize) {
+                    n = (n + step).min(samples.len());
+                }
+                let first = &samples[..n];
                 let heard = detector.language(first, rate);
                 let engine = languages::detected(heard.as_deref(), &listed);
-                label = format!("ID {} → {engine:?}, ", heard.unwrap_or_default());
+                label = format!(
+                    "ID at {:.2} s {} → {engine:?}, ",
+                    n as f32 / rate as f32,
+                    heard.unwrap_or_default()
+                );
                 match engine {
                     Engine::Parakeet => (parakeet, Some("en")),
                     _ => (&model, None),
