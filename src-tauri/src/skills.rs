@@ -46,11 +46,15 @@ pub fn installed(app: &AppHandle, model: Model) -> bool {
 
 /// Whether a Skill is on: its switch, and its model where it needs one.
 pub fn on(app: &AppHandle, skill: Skill) -> bool {
-    let s = app.state::<Store>().get().skills;
+    let settings = app.state::<Store>().get();
+    let s = settings.skills;
+    // A Model Provider set to answer stands in for the local Language Model.
+    let answers = settings.provider.answers && settings.provider.kind.is_some();
+    let local = s.language_model && installed(app, Model::Language);
     match skill {
         Skill::Summarize => s.summarize,
-        Skill::Better => s.summarize && s.language_model && installed(app, Model::Language),
-        Skill::Explain => s.explain && s.language_model && installed(app, Model::Language),
+        Skill::Better => s.summarize && (answers || local),
+        Skill::Explain => s.explain && (answers || local),
         Skill::Command => s.command && installed(app, Model::Decision),
         Skill::Translate => s.translate,
         Skill::VoicePhrases => s.voice_phrases && installed(app, Model::Keywords),

@@ -8,6 +8,7 @@ import { initHistory, refreshHistory } from "./history-view";
 import { initPronunciations, renderPronunciations } from "./pronunciations-view";
 import { renderVoices } from "./voices-view";
 import { initCommands, renderCommands } from "./commands-view";
+import { initProvider, renderProvider, renderWhere } from "./provider-view";
 import { $, chooseVoice, fillVoices, initSettings, reload, settings, type VoiceInfo } from "./settings-view";
 import { clearResult, initSkills, readAs } from "./skills-view";
 import "./selection";
@@ -35,6 +36,7 @@ function show(view: View) {
   if (view === "pronunciations") renderPronunciations();
   if (view === "voices") renderVoices();
   if (view === "commands") renderCommands();
+  if (view === "settings") renderProvider();
   if (view === "panel") tape.focus();
 }
 
@@ -294,6 +296,8 @@ async function start() {
   initHistory();
   initPronunciations();
   initCommands();
+  initProvider();
+  document.addEventListener("settings-changed", renderWhere);
   initSkills();
   initHelp();
 

@@ -66,14 +66,14 @@ pub enum Task {
 
 impl Task {
     /// The most sentences spoken.
-    fn most(self) -> usize {
+    pub(crate) fn most(self) -> usize {
         match self {
             Task::Summarize(length) => length.better_sentences(),
             Task::Explain => 3,
         }
     }
 
-    fn system(self) -> String {
+    pub(crate) fn system(self) -> String {
         match self {
             Task::Summarize(length) => summarize_prompt(length.better_sentences()),
             Task::Explain => EXPLAIN.to_owned(),
@@ -82,7 +82,7 @@ impl Task {
 
     /// What the model reads: Summarize gets the key sentences; Explain gets a short Selection
     /// as written (a word, a name or code has no sentences to pick) and trims a long one.
-    fn input(self, text: &str, limit: usize) -> String {
+    pub(crate) fn input(self, text: &str, limit: usize) -> String {
         let text = text.trim();
         match self {
             Task::Explain if text.chars().count() <= EXPLAIN_AS_WRITTEN => text.to_owned(),

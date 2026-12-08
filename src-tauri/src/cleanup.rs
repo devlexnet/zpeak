@@ -17,6 +17,9 @@ pub enum Change {
     /// Translate typed this Dictation in another language; `said` is what was said, in
     /// language `from` ("en"), and the entry's text is what was typed, in `to`.
     Translated { from: String, to: String, said: String },
+    /// The Model Provider's Cleanup pass rewrote the text; `before` is what on-device
+    /// Cleanup had made of it.
+    Model { before: String },
 }
 
 const FILLERS: &[&str] = &[

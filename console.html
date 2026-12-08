@@ -319,6 +319,45 @@
               <div class="rows" id="translate-languages"></div>
               <p class="note" id="skills-note" role="status"></p>
 
+              <h3>Model Provider</h3>
+              <p class="muted">A bigger model, for tidier Dictation and longer answers. Ollama runs on this Mac; with Anthropic or another online provider, what you dictate or mark is sent to it.</p>
+              <label class="row">
+                <span>Provider</span>
+                <select id="mp-kind">
+                  <option value="">None: only this Mac's own models</option>
+                  <option value="ollama">Ollama (on this Mac)</option>
+                  <option value="anthropic">Anthropic</option>
+                  <option value="open_ai">OpenAI-compatible</option>
+                </select>
+              </label>
+              <div id="mp-details" hidden>
+                <label class="row">
+                  <span>Address</span>
+                  <input id="mp-url" autocomplete="off" spellcheck="false" />
+                </label>
+                <label class="row">
+                  <span>Model</span>
+                  <input id="mp-model" list="mp-models" autocomplete="off" spellcheck="false" />
+                  <datalist id="mp-models"></datalist>
+                </label>
+                <form class="row" id="mp-key-form">
+                  <span>API key <span class="sub" id="mp-key-state"></span></span>
+                  <span class="mp-key"><input id="mp-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste a key" /><button type="submit">Save</button></span>
+                </form>
+                <label class="row">
+                  <span>Tidy Dictation <span class="sub">drops false starts and fixes misheard Vocabulary words; skipped if it takes over 1.3 s or strays from what you said</span></span>
+                  <input type="checkbox" id="mp-cleanup" />
+                </label>
+                <label class="row">
+                  <span>Answer Summarize and Explain <span class="sub">instead of the Language Model on this Mac; the answer also shows as text</span></span>
+                  <input type="checkbox" id="mp-answers" />
+                </label>
+                <div class="row">
+                  <span class="note" id="mp-note" role="status"></span>
+                  <button id="mp-test">Test</button>
+                </div>
+              </div>
+
               <h3>Updates</h3>
               <label class="row">
                 <span>Check for updates <span class="sub">once a day, from Zpeak's GitHub releases; the menu-bar menu offers a new version</span></span>
@@ -445,7 +484,7 @@
                 </article>
                 <article data-page="privacy" hidden>
                   <h3>Privacy and data</h3>
-                  <p>Audio is never saved: Dictation's recording is thrown away once it is turned into text. What you read aloud, and its summaries and explanations, are never saved. Commands are never kept in History. With Voice Phrases on, the microphone is open all the time, but what it hears is only checked for the phrases and never kept. Contacts is read only when a Command names someone to email, for their address, and nothing from it is kept.</p>
+                  <p>Audio is never saved: Dictation's recording is thrown away once it is turned into text. What you read aloud, and its summaries and explanations, are never saved. Commands are never kept in History. With Voice Phrases on, the microphone is open all the time, but what it hears is only checked for the phrases and never kept. Contacts is read only when a Command names someone to email, for their address, and nothing from it is kept. Zpeak works offline unless you set a Model Provider in Settings: with Ollama everything still stays on this Mac; with Anthropic or another online provider, each Dictation (when Tidy Dictation is on) and what you ask to summarize or explain (when Answer is on) is sent to that provider under its own privacy terms. Your API key stays in the macOS Keychain.</p>
                   <p>Every Skill runs on this Mac. Nothing you mark, say or read is sent anywhere; the network is used only to download models and, once a day unless you turn it off in Settings → Updates, to ask GitHub whether a newer Zpeak is out.</p>
                   <p>History is off unless you turn it on in Settings. Then it keeps each Dictation's text, time, the app it went into, and what Cleanup changed, for as long as you choose. Pronunciations record how often each one is used.</p>
                   <p>Zpeak keeps its data here:</p>
@@ -472,7 +511,7 @@
       <footer class="statusbar">
         <span class="lamp" aria-hidden="true"></span>
         <span id="status-text">Ready</span>
-        <span class="where">Local · offline</span>
+        <span class="where" id="where">Local · offline</span>
       </footer>
     </div>
     <script type="module" src="/src/console.ts"></script>

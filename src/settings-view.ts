@@ -23,8 +23,19 @@ export interface Settings {
   read_copied: boolean;
   check_updates: boolean;
   commands: OwnCommand[];
+  provider: Provider;
   phrases: Phrases;
   indicator: string;
+}
+
+export type ProviderKind = "ollama" | "anthropic" | "open_ai";
+
+export interface Provider {
+  kind: ProviderKind | null;
+  url: string;
+  model: string;
+  cleanup: boolean;
+  answers: boolean;
 }
 
 export type CommandKind = "link" | "app" | "file" | "shortcut" | "type";

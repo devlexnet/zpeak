@@ -30,6 +30,7 @@ First public release, for macOS on Apple Silicon. Read Aloud speaks American and
 - **British Voices**: four female and four male British English Voices, reading with British pronunciation from Kokoro's British lexicon, in the one bundled model.
 - **Voices** in the Console lists every Voice by language with a sample, and lets you choose your English Voice.
 - **Read what I just copied** (opt-in, Settings → Read Aloud): when nothing is marked, Read Aloud reads what you copied in the last 10 seconds, for terminal programs such as herdr or tmux that copy their own selection.
+- **Model Provider** (Settings): Ollama on this Mac, Anthropic, or any OpenAI-compatible endpoint. It can tidy each Dictation (false starts, misheard Vocabulary words), guarded so it never types something you didn't say, and answer Summarize and Explain, with the answer also shown as text in the Result Panel next to the cursor. API keys live in the Keychain.
 - **Your own Commands**: give a phrase something to do in the Console's Commands view (open a link, an app or a file, run a Shortcut, or type a piece of text), then say "Zpeak, standup". They work without the Decision Model.
 - Setup's last step asks whether Zpeak may check for a new version once a day.
 - Dictation waits for you to let go of ⌃, ⌥, ⇧ and ⌘ before it pastes, so the end of a held-Hotkey Dictation can't turn into another shortcut.

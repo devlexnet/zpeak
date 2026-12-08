@@ -1,0 +1,87 @@
+:root {
+  --bg: rgba(14, 22, 14, 0.94);
+  --edge: rgba(126, 226, 140, 0.28);
+  --phosphor: #9fe59a;
+  --dim: rgba(159, 229, 154, 0.6);
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+body {
+  padding: 8px;
+  box-sizing: border-box;
+}
+
+.panel {
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), inset 0 0 24px rgba(126, 226, 140, 0.06);
+  color: var(--phosphor);
+  animation: in 160ms ease-out;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 6px 14px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.label {
+  flex: 1;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+button {
+  font: inherit;
+  font-size: 12px;
+  color: var(--phosphor);
+  background: transparent;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  padding: 2px 9px;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--phosphor);
+}
+
+.text {
+  flex: 1;
+  margin: 0;
+  padding: 10px 14px 14px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  user-select: text;
+  text-shadow: 0 0 6px rgba(126, 226, 140, 0.25);
+}

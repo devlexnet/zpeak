@@ -193,6 +193,7 @@ fn start(app: &AppHandle, dictation: &Dictation) -> Session {
     let pressed_at = Instant::now();
     // Indicator first: it must appear within 50 ms, before the mic is up.
     indicator::listen(app);
+    crate::provider::warm(&app.state::<Store>().get().provider);
     let (level_app, error_app) = (app.clone(), app.clone());
     let mic = Mic::start(
         app.state::<Store>().get().microphone,
@@ -420,6 +421,7 @@ fn complete(
             return Err("Didn't catch that".into());
         }
         let (cleaned, mut changes) = cleanup::clean_with_changes(&text, &settings.vocabulary);
+        let cleaned = model_pass(&settings, cleaned, &mut changes);
         let typed = match into {
             Some(to) => match translated(app, &cleaned, to) {
                 Ok(Some((from, out))) => {
@@ -468,6 +470,18 @@ fn complete(
     }
 }
 
+/// The Model Provider's Cleanup pass over on-device Cleanup's text, when it is on and the
+/// guard accepts what came back.
+fn model_pass(settings: &crate::settings::Settings, cleaned: String, changes: &mut Vec<Change>) -> String {
+    match crate::provider::cleanup(&settings.provider, &settings.vocabulary, &cleaned) {
+        Some(better) => {
+            changes.push(Change::Model { before: cleaned });
+            better
+        }
+        None => cleaned,
+    }
+}
+
 /// The Voice Phrase that ends Dictation, when Voice Phrases are on.
 fn stop_phrase(app: &AppHandle) -> Option<String> {
     skills::on(app, skills::Skill::VoicePhrases).then(|| app.state::<Store>().get().phrases.stop)
@@ -475,11 +489,13 @@ fn stop_phrase(app: &AppHandle) -> Option<String> {
 
 /// Ends a Dictation that was partly typed while the user talked: types the rest.
 fn finish_live(app: &AppHandle, heard: Heard, rest: &str, speech_ms: i64, finished_at: Instant, note: Option<&str>) {
-    let vocabulary = app.state::<Store>().get().vocabulary;
+    let settings = app.state::<Store>().get();
     let (cleaned, mut changes) = if rest.trim().is_empty() {
         (String::new(), Vec::new())
     } else {
-        cleanup::clean_with_changes(rest, &vocabulary)
+        let (cleaned, mut changes) = cleanup::clean_with_changes(rest, &settings.vocabulary);
+        let cleaned = model_pass(&settings, cleaned, &mut changes);
+        (cleaned, changes)
     };
     let mut all = heard.typed;
     if !cleaned.is_empty() {
