@@ -60,7 +60,7 @@ Decided 2026-11-06. Zpeak's one window, after the user's reference image of 1980
 
 ## Skills
 
-Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 has no Model Provider.
+Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 had no Model Provider (one was added for 0.1.0 on 2026-12-08, off by default: see Open items).
 
 - **Per Mode**: Read Aloud has Translate, Summarize and Explain; Dictation has Translate and Command. Each Skill is turned on or off in Settings. A Skill's model downloads the first time it is turned on, with its size shown first and a pinned SHA-256, like the speech model; nothing new is bundled.
 - **Read Aloud Skills** are chosen by Hotkey (translated ⌃⌥L, summarized ⌃⌥M, explained ⌃⌥X), by Pick, or by the Console's "Read: As written / Translated / Summary / Explained" switch. All three speak their result with the matching Language Voice and show it on the Console screen while it is open.

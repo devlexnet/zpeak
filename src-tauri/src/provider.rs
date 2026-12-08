@@ -69,14 +69,27 @@ pub struct Ask<'a> {
     pub quick: bool,
 }
 
-/// Anthropic models that take `output_config.effort` and the default refusal fallback.
-const CURRENT_CLAUDE: &[&str] = &[
+/// Anthropic models that take `output_config.effort`.
+const TAKES_EFFORT: &[&str] = &[
+    "claude-fable-5-2",
+    "claude-fable-5-1",
+    "claude-opus-5-5",
+    "claude-opus-5",
+    "claude-sonnet-5-5",
+    "claude-sonnet-5",
+    "claude-haiku-5-5",
+];
+/// Anthropic models with the server-side refusal fallback (Haiku has none).
+const TAKES_FALLBACK: &[&str] = &[
     "claude-fable-5-2",
     "claude-fable-5-1",
     "claude-opus-5-5",
     "claude-opus-5",
     "claude-sonnet-5-5",
 ];
+/// Current Claude models think before answering, and the thinking counts against
+/// `max_tokens`; this much room comes on top of what the answer needs.
+const THINKING_ROOM: u32 = 8000;
 const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 
@@ -85,15 +98,18 @@ fn request(kind: Kind, base: &str, model: &str, ask: &Ask) -> (String, Vec<(&'st
     let base = base.trim_end_matches('/');
     match kind {
         Kind::Anthropic => {
+            let thinks = TAKES_EFFORT.contains(&model);
             let mut body = json!({
                 "model": model,
-                "max_tokens": ask.max_tokens,
+                "max_tokens": if thinks { ask.max_tokens + THINKING_ROOM } else { ask.max_tokens },
                 "system": ask.system,
                 "messages": [{ "role": "user", "content": ask.user }],
             });
             let mut headers = vec![("anthropic-version", ANTHROPIC_VERSION.to_string())];
-            if CURRENT_CLAUDE.contains(&model) {
+            if thinks {
                 body["output_config"] = json!({ "effort": if ask.quick { "low" } else { "medium" } });
+            }
+            if TAKES_FALLBACK.contains(&model) {
                 body["fallbacks"] = json!("default");
                 headers.push(("anthropic-beta", FALLBACK_BETA.to_string()));
             }
@@ -147,8 +163,11 @@ fn reply_text(kind: Kind, status: u16, body: &str) -> Result<String, String> {
     }
     let text = match kind {
         Kind::Anthropic => {
-            if value.get("stop_reason").and_then(Value::as_str) == Some("refusal") {
-                return Err("the model declined".into());
+            match value.get("stop_reason").and_then(Value::as_str) {
+                Some("refusal") => return Err("the model declined".into()),
+                // Cut off: half a cleanup or answer is worse than none.
+                Some("max_tokens") => return Err("the answer ran out of room".into()),
+                _ => {}
             }
             value
                 .get("content")
@@ -435,9 +454,16 @@ mod tests {
         assert_eq!(body["output_config"]["effort"], "low");
         assert_eq!(body["fallbacks"], "default");
         assert_eq!(body["system"], "s");
+        // Thinking has room on top of the answer.
+        assert_eq!(body["max_tokens"], 300 + THINKING_ROOM);
+        // Haiku 5.5 takes effort but has no fallback.
+        let (_, headers, body) = request(Kind::Anthropic, "https://api.anthropic.com", "claude-haiku-5-5", &ask);
+        assert_eq!(body["output_config"]["effort"], "low");
+        assert!(body.get("fallbacks").is_none() && headers.len() == 1);
         // An older model gets neither field.
         let (_, headers, body) = request(Kind::Anthropic, "https://api.anthropic.com", "claude-haiku-4-5", &ask);
         assert!(body.get("output_config").is_none() && headers.len() == 1);
+        assert_eq!(body["max_tokens"], 300);
     }
 
     #[test]
@@ -446,6 +472,8 @@ mod tests {
         assert_eq!(reply_text(Kind::Anthropic, 200, anthropic).unwrap(), "Hi.");
         let refused = r#"{"content":[],"stop_reason":"refusal"}"#;
         assert!(reply_text(Kind::Anthropic, 200, refused).is_err());
+        let cut = r#"{"content":[{"type":"text","text":"Let's meet on"}],"stop_reason":"max_tokens"}"#;
+        assert!(reply_text(Kind::Anthropic, 200, cut).is_err());
         let ollama = r#"{"message":{"role":"assistant","content":"<think>\nhm\n</think>\n\nHi."}}"#;
         assert_eq!(reply_text(Kind::Ollama, 200, ollama).unwrap(), "Hi.");
         let openai = r#"{"choices":[{"message":{"content":"Hi."}}]}"#;
