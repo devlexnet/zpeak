@@ -228,6 +228,9 @@ fn start(app: &AppHandle, dictation: &Dictation, engine: Engine) -> Session {
     // Indicator first: it must appear within 50 ms, before the mic is up.
     indicator::listen(app);
     crate::provider::warm(&app.state::<Store>().get().provider);
+    // Cleanup asks the English word list (180,000 words) which language a Dictation is in;
+    // reading it here keeps that off the finish.
+    std::thread::spawn(|| crate::words::is_word("a"));
     let (level_app, error_app) = (app.clone(), app.clone());
     let mic = Mic::start(
         app.state::<Store>().get().microphone,
@@ -482,7 +485,8 @@ fn complete(
         if text.is_empty() {
             return Err("Didn't catch that".into());
         }
-        let (cleaned, mut changes) = cleanup::clean_in(&text, &settings.vocabulary, language.as_deref());
+        let english = cleanup::is_english(language.as_deref(), &text);
+        let (cleaned, mut changes) = cleanup::clean_in(&text, &settings.vocabulary, english);
         let cleaned = model_pass(&settings, cleaned, &mut changes);
         let typed = match into {
             Some(to) => match translated(app, &cleaned, to) {
@@ -563,7 +567,8 @@ fn finish_live(
     let (cleaned, mut changes) = if rest.trim().is_empty() {
         (String::new(), Vec::new())
     } else {
-        let (cleaned, mut changes) = cleanup::clean_in(rest, &settings.vocabulary, language);
+        let english = cleanup::is_english(language, &heard.all);
+        let (cleaned, mut changes) = cleanup::clean_in(rest, &settings.vocabulary, english);
         let cleaned = model_pass(&settings, cleaned, &mut changes);
         (cleaned, changes)
     };
@@ -917,6 +922,8 @@ fn type_settled(typing: &Typing, early: &Mutex<Early>, stop: &AtomicBool) {
     }
     let mut parts = Vec::new();
     let mut changes = Vec::new();
+    // Decided on all of it so far, as one short phrase can't tell.
+    let english = cleanup::is_english(early.language.as_deref(), &early.text.join(" "));
     for raw in &early.text[early.typed..] {
         let raw = match &typing.stop {
             Some(phrase) => listen::strip_end(raw, phrase),
@@ -925,7 +932,7 @@ fn type_settled(typing: &Typing, early: &Mutex<Early>, stop: &AtomicBool) {
         if raw.trim().is_empty() {
             continue;
         }
-        let (cleaned, more) = cleanup::clean_in(raw, &typing.vocabulary, early.language.as_deref());
+        let (cleaned, more) = cleanup::clean_in(raw, &typing.vocabulary, english);
         parts.push(cleaned);
         changes.extend(more);
     }

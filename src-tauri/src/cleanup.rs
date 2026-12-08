@@ -68,36 +68,38 @@ pub fn clean(raw: &str, vocabulary: &[String]) -> String {
 
 /// Cleans `raw` and lists what was changed.
 pub fn clean_with_changes(raw: &str, vocabulary: &[String]) -> (String, Vec<Change>) {
-    clean_in(raw, vocabulary, None)
+    clean_in(raw, vocabulary, is_english(None, raw))
 }
 
-/// As `clean_with_changes`, for text in `language` (a Whisper code), or None when the language
-/// isn't known (Parakeet and Whisper's auto-detect): then it is taken for English unless it
-/// surely isn't. The fillers are English ones, and some are words elsewhere: Norwegian and
-/// Danish "er" is "is", Portuguese "um" is "a".
-pub fn clean_in(raw: &str, vocabulary: &[String], language: Option<&str>) -> (String, Vec<Change>) {
-    let is_word = &crate::words::is_word;
-    let english = match language {
+/// As `clean_with_changes`; English fillers are dropped only when `english` (see `is_english`).
+pub fn clean_in(raw: &str, vocabulary: &[String], english: bool) -> (String, Vec<Change>) {
+    clean_words(raw, vocabulary, &crate::words::is_word, english)
+}
+
+/// Whether a Dictation is English: Whisper set to `language` says so, and otherwise (Parakeet,
+/// Whisper's auto-detect) `heard`, all of the Dictation so far, decides. The fillers are English
+/// ones, and some are words elsewhere: Norwegian and Danish "er" is "is", Portuguese "um" is "a".
+pub fn is_english(language: Option<&str>, heard: &str) -> bool {
+    match language {
         Some(l) => l == "en",
         // Without the word list, as before: English.
-        None => !crate::words::have_lexicon() || looks_english(raw, is_word),
-    };
-    clean_words(raw, vocabulary, is_word, english)
+        None => !crate::words::have_lexicon() || looks_english(heard, &crate::words::is_word),
+    }
 }
 
 /// Whether most words (fillers aside) are English ones: 86 to 100 % in English test sentences,
-/// 14 to 38 % in Norwegian, Portuguese and German ones. Short text counts as English, as most
-/// Dictation is.
+/// 14 to 38 % in Norwegian, Portuguese and German ones. Under four words, all of them must be,
+/// as one word decides: "Det er fint" is not English ("det" and "fint" aren't English words).
 fn looks_english(text: &str, is_word: &dyn Fn(&str) -> bool) -> bool {
     let words: Vec<String> = text
         .split_whitespace()
         .map(|w| Token::parse(w).key())
         .filter(|w| !w.is_empty() && !FILLERS.contains(&w.as_str()))
         .collect();
-    if words.len() < 4 {
-        return true;
-    }
     let known = words.iter().filter(|w| is_word(w)).count();
+    if words.len() < 4 {
+        return known == words.len();
+    }
     known * 10 >= words.len() * 6
 }
 
@@ -295,8 +297,10 @@ mod tests {
     #[test]
     fn fillers_are_english_only() {
         let no = "Det er bra, og vi er klare til å sende rapporten i morgen tidlig.";
-        assert_eq!(clean_in(no, &[], Some("no")).0, no);
-        assert_eq!(clean_in("Um, ship it today.", &[], Some("en")).0, "Ship it today.");
+        assert_eq!(clean_in(no, &[], false).0, no);
+        assert_eq!(clean_in("Um, ship it today.", &[], true).0, "Ship it today.");
+        assert!(!is_english(Some("no"), "Um, ship it."));
+        assert!(is_english(Some("en"), no));
         // Language unknown: told by how many words are English (the lexicon's, as measured).
         let english = |w: &str| {
             [
@@ -311,7 +315,9 @@ mod tests {
             &english
         ));
         assert!(looks_english("Um, so ship it, er, the release on Friday.", &english));
-        assert!(looks_english("Det er bra.", &english));
+        assert!(!looks_english("Det er bra.", &english));
+        assert!(looks_english("Um, ship it.", &english));
+        assert!(looks_english("", &english));
     }
 
     #[test]

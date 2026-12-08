@@ -169,24 +169,27 @@ pub fn tidy(languages: &[String], chosen: &str) -> (Vec<String>, String) {
     (kept, chosen)
 }
 
-/// Whisper writes film-subtitle credits for silence and noise ("Teksting av …", "Subtitles by
-/// …"), learned from its training data. Never something a user dictates.
+/// Whisper writes film-subtitle credits for silence and noise ("Teksting av Nicolai Winther",
+/// "Subtitles by the Amara.org community"), learned from its training data. Such a credit is the
+/// whole of a short output; the same words inside a sentence ("en tekst av dette") are dictation.
 pub fn subtitle_credit(text: &str) -> bool {
     const CREDITS: &[&str] = &[
         "teksting av",
         "tekst av",
         "undertekster av",
-        "undertekster:",
         "subtitles by",
         "subtitled by",
         "untertitel von",
         "untertitel im auftrag",
         "sous-titres réalisés",
         "sous-titrage",
-        "amara.org",
     ];
-    let lower = text.trim().to_lowercase();
-    CREDITS.iter().any(|c| lower.contains(c))
+    let lower = text
+        .trim()
+        .trim_start_matches(['«', '"', '\'', '(', '['])
+        .to_lowercase();
+    let short = lower.split_whitespace().count() <= 8;
+    short && (CREDITS.iter().any(|c| lower.starts_with(c)) || lower.contains("amara.org"))
 }
 
 /// A language as Settings lists it.
@@ -253,5 +256,9 @@ mod tests {
         assert!(subtitle_credit("Subtitles by the Amara.org community"));
         assert!(!subtitle_credit("Thank you."));
         assert!(!subtitle_credit("Vi må huske å bestille billetter til Bergen."));
+        assert!(!subtitle_credit("Kan du lage en tekst av dette notatet?"));
+        assert!(!subtitle_credit(
+            "Tekst av dette notatet skal sendes til hele avdelingen i morgen tidlig før møtet."
+        ));
     }
 }

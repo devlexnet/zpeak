@@ -24,7 +24,7 @@ fn main() {
         let heard = model.transcribe(wave.samples(), wave.sample_rate() as u32);
         let ms = started.elapsed().as_millis();
         let known = (!whisper.is_empty()).then_some(whisper);
-        let (cleaned, changes) = cleanup::clean_in(&heard, &[], known);
+        let (cleaned, changes) = cleanup::clean_in(&heard, &[], cleanup::is_english(known, &heard));
         let name = Path::new(path).file_name().unwrap().to_string_lossy();
         println!(
             "{name}: {ms} ms | {cleaned:?}{}",
