@@ -22,8 +22,17 @@ export interface Settings {
   type_live: boolean;
   read_copied: boolean;
   check_updates: boolean;
+  commands: OwnCommand[];
   phrases: Phrases;
   indicator: string;
+}
+
+export type CommandKind = "link" | "app" | "file" | "shortcut" | "type";
+
+export interface OwnCommand {
+  phrase: string;
+  does: { kind: CommandKind; target: string };
+  ask: boolean;
 }
 
 export interface Phrases {

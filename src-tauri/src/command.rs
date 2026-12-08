@@ -109,6 +109,8 @@ pub enum Action {
     RunShortcut(String),
     /// System and app Commands (`control.rs`).
     Control(Control),
+    /// Types a snippet from one of the user's own Commands where the cursor is.
+    Type(String),
 }
 
 impl Action {
@@ -124,6 +126,7 @@ impl Action {
             Action::Search(query) => format!("Search the web for “{query}”"),
             Action::RunShortcut(name) => format!("Run the {name} Shortcut"),
             Action::Control(c) => c.describe(),
+            Action::Type(text) => format!("Type “{}”", preview(text)),
         }
     }
 
@@ -136,6 +139,7 @@ impl Action {
             Action::Search(query) => format!("Searching for “{query}”…"),
             Action::RunShortcut(name) => format!("Running {}…", name),
             Action::Control(c) => c.doing(),
+            Action::Type(_) => "Typed".into(),
         }
     }
 
@@ -148,6 +152,7 @@ impl Action {
             Action::Search(_) => "web search",
             Action::RunShortcut(_) => "run Shortcut",
             Action::Control(c) => c.kind(),
+            Action::Type(_) => "type snippet",
         }
     }
 
@@ -166,12 +171,22 @@ impl Action {
                 p
             }
             Action::Control(c) => return c.run(),
+            Action::Type(text) => return crate::paste::type_text(text),
         };
         // Shortcuts can take a while; only a failure to start is reported.
         process
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("Couldn't {}: {e}", self.describe().to_lowercase()))
+    }
+}
+
+/// The start of a snippet, on one line, for the question.
+fn preview(text: &str) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match line.char_indices().nth(40) {
+        Some((at, _)) => format!("{}…", &line[..at]),
+        None => line,
     }
 }
 

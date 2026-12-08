@@ -57,6 +57,8 @@ pub struct Settings {
     pub read_copied: bool,
     /// Check GitHub for a newer Zpeak once a day (only in builds with the updater key).
     pub check_updates: bool,
+    /// The user's own Commands ("Zpeak, standup").
+    pub commands: Vec<crate::own_commands::OwnCommand>,
 }
 
 /// A corner or edge of the screen's usable area (inside the menu bar and the Dock).
@@ -171,6 +173,7 @@ impl Default for Settings {
             indicator: Place::default(),
             read_copied: false,
             check_updates: true,
+            commands: Vec::new(),
         }
     }
 }
@@ -370,6 +373,16 @@ pub fn set_indicator_place(app: AppHandle, place: Place) {
 #[tauri::command]
 pub fn set_check_updates(store: tauri::State<'_, Store>, on: bool) {
     store.update(|s| s.check_updates = on);
+}
+
+#[tauri::command]
+pub fn set_own_commands(
+    store: tauri::State<'_, Store>,
+    commands: Vec<crate::own_commands::OwnCommand>,
+) -> Result<(), String> {
+    let commands = crate::own_commands::tidy(commands)?;
+    store.update(|s| s.commands = commands);
+    Ok(())
 }
 
 #[tauri::command]
