@@ -24,6 +24,8 @@ export interface Settings {
   check_updates: boolean;
   commands: OwnCommand[];
   provider: Provider;
+  languages: string[];
+  dictation_language: string;
   phrases: Phrases;
   indicator: string;
 }

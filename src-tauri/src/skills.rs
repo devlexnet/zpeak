@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::download::{self, Archive, DECISION, KEYWORDS, LANGUAGE};
+use crate::download::{self, Archive, DECISION, KEYWORDS, LANGUAGE, WHISPER};
 use crate::settings::{Skills, Store, Target, Translation};
 use crate::summarize::Length;
 use crate::{hotkey, listen, models, translate};
@@ -27,6 +27,8 @@ pub enum Model {
     Translation(translate::Language),
     /// The keyword spotter for Voice Phrases.
     Keywords,
+    /// Dictation in languages Parakeet doesn't know (SPEC → Languages).
+    Whisper,
 }
 
 impl Model {
@@ -36,6 +38,7 @@ impl Model {
             Model::Language => &LANGUAGE,
             Model::Translation(l) => l.archive().unwrap_or(&translate::ES),
             Model::Keywords => &KEYWORDS,
+            Model::Whisper => &WHISPER,
         }
     }
 }
@@ -81,6 +84,7 @@ pub fn target_on(app: &AppHandle, target: Target) -> bool {
         Target::Summarize => on(app, Skill::Summarize),
         Target::Explain => on(app, Skill::Explain),
         Target::Translate => on(app, Skill::Translate),
+        Target::DictationOther => app.state::<Store>().get().languages.len() > 1,
         Target::ReadAloud | Target::Dictation => true,
     }
 }
@@ -123,6 +127,8 @@ pub struct Status {
     pub decision_size: u64,
     pub keywords_installed: bool,
     pub keywords_size: u64,
+    pub whisper_installed: bool,
+    pub whisper_size: u64,
     pub downloading: Vec<Progress>,
     pub translation: Translation,
     pub languages: Vec<LanguageStatus>,
@@ -140,6 +146,8 @@ pub fn skills_status(app: AppHandle) -> Status {
         decision_size: DECISION.size,
         keywords_installed: installed(&app, Model::Keywords),
         keywords_size: KEYWORDS.size,
+        whisper_installed: installed(&app, Model::Whisper),
+        whisper_size: WHISPER.size,
         downloading: app.state::<Downloads>().running.lock().unwrap().clone(),
         translation: settings.translation,
         languages: translate::OTHERS

@@ -68,15 +68,56 @@ pub fn clean(raw: &str, vocabulary: &[String]) -> String {
 
 /// Cleans `raw` and lists what was changed.
 pub fn clean_with_changes(raw: &str, vocabulary: &[String]) -> (String, Vec<Change>) {
-    clean_with_words(raw, vocabulary, &crate::words::is_word)
+    clean_in(raw, vocabulary, None)
+}
+
+/// As `clean_with_changes`, for text in `language` (a Whisper code), or None when the language
+/// isn't known (Parakeet and Whisper's auto-detect): then it is taken for English unless it
+/// surely isn't. The fillers are English ones, and some are words elsewhere: Norwegian and
+/// Danish "er" is "is", Portuguese "um" is "a".
+pub fn clean_in(raw: &str, vocabulary: &[String], language: Option<&str>) -> (String, Vec<Change>) {
+    let is_word = &crate::words::is_word;
+    let english = match language {
+        Some(l) => l == "en",
+        // Without the word list, as before: English.
+        None => !crate::words::have_lexicon() || looks_english(raw, is_word),
+    };
+    clean_words(raw, vocabulary, is_word, english)
+}
+
+/// Whether most words (fillers aside) are English ones: 86 to 100 % in English test sentences,
+/// 14 to 38 % in Norwegian, Portuguese and German ones. Short text counts as English, as most
+/// Dictation is.
+fn looks_english(text: &str, is_word: &dyn Fn(&str) -> bool) -> bool {
+    let words: Vec<String> = text
+        .split_whitespace()
+        .map(|w| Token::parse(w).key())
+        .filter(|w| !w.is_empty() && !FILLERS.contains(&w.as_str()))
+        .collect();
+    if words.len() < 4 {
+        return true;
+    }
+    let known = words.iter().filter(|w| is_word(w)).count();
+    known * 10 >= words.len() * 6
 }
 
 /// As `clean_with_changes`, with `is_word` telling which words are real English words: those are
 /// never taken for a one-letter slip of a Vocabulary entry ("locker" stays, not "Docker").
 pub fn clean_with_words(raw: &str, vocabulary: &[String], is_word: &dyn Fn(&str) -> bool) -> (String, Vec<Change>) {
+    clean_words(raw, vocabulary, is_word, true)
+}
+
+fn clean_words(
+    raw: &str,
+    vocabulary: &[String],
+    is_word: &dyn Fn(&str) -> bool,
+    english: bool,
+) -> (String, Vec<Change>) {
     let mut changes = Vec::new();
     let mut tokens: Vec<Token> = raw.split_whitespace().map(Token::parse).collect();
-    tokens = drop_fillers(tokens, &mut changes);
+    if english {
+        tokens = drop_fillers(tokens, &mut changes);
+    }
     tokens = drop_stutters(tokens, &mut changes);
     tokens = apply_vocabulary(tokens, vocabulary, is_word, &mut changes);
     (render(&tokens), changes)
@@ -252,6 +293,28 @@ mod tests {
     }
 
     #[test]
+    fn fillers_are_english_only() {
+        let no = "Det er bra, og vi er klare til å sende rapporten i morgen tidlig.";
+        assert_eq!(clean_in(no, &[], Some("no")).0, no);
+        assert_eq!(clean_in("Um, ship it today.", &[], Some("en")).0, "Ship it today.");
+        // Language unknown: told by how many words are English (the lexicon's, as measured).
+        let english = |w: &str| {
+            [
+                "er", "bra", "i", "morgen", "um", "e", "para", "a", "so", "ship", "it", "the", "release", "on",
+                "friday",
+            ]
+            .contains(&w)
+        };
+        assert!(!looks_english(no, &english));
+        assert!(!looks_english(
+            "Eu comprei um carro novo e um presente para a minha mãe ontem.",
+            &english
+        ));
+        assert!(looks_english("Um, so ship it, er, the release on Friday.", &english));
+        assert!(looks_english("Det er bra.", &english));
+    }
+
+    #[test]
     fn drops_fillers_and_recapitalises() {
         assert_eq!(
             clean_plain("Um, so I think we should, uh, ship the release on Friday."),
@@ -311,7 +374,10 @@ mod tests {
             clean_with_words("put it in the locker", &docker, &english).0,
             "Put it in the locker"
         );
-        assert_eq!(clean_with_words("run it in dockr", &docker, &english).0, "Run it in Docker");
+        assert_eq!(
+            clean_with_words("run it in dockr", &docker, &english).0,
+            "Run it in Docker"
+        );
     }
 
     #[test]

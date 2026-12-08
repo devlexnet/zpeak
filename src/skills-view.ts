@@ -6,7 +6,7 @@ import { pretty, type Target } from "./keys";
 import { $, reload, settings, type Phrases } from "./settings-view";
 
 type Lang = "en" | "es" | "fr" | "it" | "pt";
-type Model = "decision" | "language" | "keywords" | { translation: Lang };
+type Model = "decision" | "language" | "keywords" | "whisper" | { translation: Lang };
 export type ReadAs = "as_written" | "summary" | "explain" | "translate";
 
 interface Translation {
@@ -35,6 +35,8 @@ interface Status {
   decision_size: number;
   keywords_installed: boolean;
   keywords_size: number;
+  whisper_installed: boolean;
+  whisper_size: number;
   downloading: { model: Model; read: number; total: number }[];
   translation: Translation;
   languages: { language: Lang; name: string; installed: boolean; size: number }[];
@@ -84,7 +86,7 @@ function modelControl(el: HTMLElement, model: Model, installed: boolean, on: boo
     });
     el.append(get);
     // Your own Commands need no Decision Model: the switch works without the download.
-    if (model === "decision" && settings.commands?.length) {
+    if (model === "decision" && settings?.commands?.length) {
       const box = document.createElement("input");
       box.type = "checkbox";
       box.checked = on;
@@ -93,10 +95,13 @@ function modelControl(el: HTMLElement, model: Model, installed: boolean, on: boo
       box.addEventListener("change", () => set({ command: box.checked }));
       el.append(box);
     }
-  } else if (typeof model === "object") {
+  } else if (typeof model === "object" || model === "whisper") {
     const remove = document.createElement("button");
     remove.textContent = "Delete";
-    remove.title = "Delete this language's models; it downloads again when used";
+    remove.title =
+      model === "whisper"
+        ? "Delete Whisper; its languages need it downloaded again"
+        : "Delete this language's models; it downloads again when used";
     remove.addEventListener("click", async () => {
       status = await invoke<Status>("skill_delete", { model });
       render();
@@ -144,6 +149,8 @@ function render() {
   modelControl($("lm-control"), "language", status.language_installed, s.language_model, status.language_size);
   modelControl($("dm-control"), "decision", status.decision_installed, s.command, status.decision_size);
   $("kw-size").textContent = size(status.keywords_size);
+  $("whisper-size").textContent = size(status.whisper_size);
+  modelControl($("whisper-control"), "whisper", status.whisper_installed, true, status.whisper_size);
   modelControl($("kw-control"), "keywords", status.keywords_installed, s.voice_phrases, status.keywords_size);
   if (settings) {
     for (const key of ["start", "stop", "read"] as const) {
@@ -266,7 +273,9 @@ export async function initSkills() {
           ? "Commands model"
           : model === "keywords"
             ? "Voice Phrases model"
-            : `${model.translation} translation models`;
+            : model === "whisper"
+              ? "Whisper model"
+              : `${model.translation} translation models`;
     note(`Couldn't download the ${name}: ${message}. Try again.`, "error");
   });
   document.addEventListener("settings-changed", render);

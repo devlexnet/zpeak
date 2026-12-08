@@ -5,7 +5,7 @@ use std::sync::RwLock;
 
 use crate::translate::Language;
 use serde::{Deserialize, Deserializer, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 /// What a Hotkey triggers. Only the Actions built so far are listed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -19,6 +19,8 @@ pub enum Target {
     Explain,
     /// Read Aloud's Translate Skill.
     Translate,
+    /// Dictation in the user's second language (SPEC → Languages); on while there is one.
+    DictationOther,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -61,6 +63,11 @@ pub struct Settings {
     pub commands: Vec<crate::own_commands::OwnCommand>,
     /// The Model Provider; its key is in the Keychain, never here.
     pub provider: crate::provider::Provider,
+    /// The languages the user dictates in, as Whisper codes; the first is the main one and the
+    /// second has its own Hotkey.
+    pub languages: Vec<String>,
+    /// The Dictation Hotkey's language: one of `languages`, or "auto".
+    pub dictation_language: String,
 }
 
 /// A corner or edge of the screen's usable area (inside the menu bar and the Dock).
@@ -156,6 +163,7 @@ impl Default for Settings {
                 (Target::Summarize, "Control+Alt+KeyM".into()),
                 (Target::Explain, "Control+Alt+KeyX".into()),
                 (Target::Translate, "Control+Alt+KeyL".into()),
+                (Target::DictationOther, "Control+Alt+KeyN".into()),
             ],
             vocabulary: vec!["Zpeak".into()],
             speed: 1.0,
@@ -177,6 +185,8 @@ impl Default for Settings {
             check_updates: true,
             commands: Vec::new(),
             provider: Default::default(),
+            languages: vec!["en".into()],
+            dictation_language: "en".into(),
         }
     }
 }
@@ -373,6 +383,39 @@ pub fn set_indicator_place(app: AppHandle, place: Place) {
     crate::indicator::hint(&app, "Zpeak shows here");
 }
 
+/// Sets the languages the user dictates in and the Dictation Hotkey's language; returns them as
+/// kept (known, once each, the choice still among them).
+#[tauri::command]
+pub fn set_languages(app: AppHandle, languages: Vec<String>, chosen: String) -> (Vec<String>, String) {
+    let (languages, chosen) = crate::languages::tidy(&languages, &chosen);
+    let (l, c) = (languages.clone(), chosen.clone());
+    app.state::<Store>().update(|s| {
+        s.languages = l;
+        s.dictation_language = c;
+    });
+    log::info!("Dictation languages: {languages:?}, Hotkey in {chosen}");
+    languages_changed(&app);
+    (languages, chosen)
+}
+
+#[tauri::command]
+pub fn set_dictation_language(app: AppHandle, language: String) {
+    choose_dictation_language(&app, &language);
+}
+
+/// The Dictation Hotkey's language, from Settings or the Tray.
+pub fn choose_dictation_language(app: &AppHandle, language: &str) {
+    let languages = app.state::<Store>().get().languages;
+    set_languages(app.clone(), languages, language.to_owned());
+}
+
+/// The second language's Hotkey comes and goes with it; the Tray and an open Console follow.
+fn languages_changed(app: &AppHandle) {
+    crate::hotkey::sync_skills(app);
+    crate::tray::sync_languages(app);
+    let _ = app.emit("languages-changed", ());
+}
+
 #[tauri::command]
 pub fn set_check_updates(store: tauri::State<'_, Store>, on: bool) {
     store.update(|s| s.check_updates = on);
@@ -403,7 +446,11 @@ pub fn set_provider_key(kind: crate::provider::Kind, key: String) -> Result<(), 
 #[tauri::command]
 pub async fn ollama_models(url: String) -> Vec<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let base = if url.trim().is_empty() { crate::provider::Kind::Ollama.default_url().to_owned() } else { url.trim().to_owned() };
+        let base = if url.trim().is_empty() {
+            crate::provider::Kind::Ollama.default_url().to_owned()
+        } else {
+            url.trim().to_owned()
+        };
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(std::time::Duration::from_secs(3)))
             .build()
@@ -518,7 +565,8 @@ mod tests {
         s.add_new_hotkeys();
         assert_eq!(s.hotkey(Target::Summarize), None);
         assert_eq!(s.hotkey(Target::Explain), Some("Control+Alt+KeyX"));
-        assert_eq!(s.hotkeys.len(), 4);
+        assert_eq!(s.hotkey(Target::DictationOther), Some("Control+Alt+KeyN"));
+        assert_eq!(s.hotkeys.len(), 5);
     }
 
     #[test]

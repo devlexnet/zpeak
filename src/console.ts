@@ -9,6 +9,7 @@ import { initPronunciations, renderPronunciations } from "./pronunciations-view"
 import { renderVoices } from "./voices-view";
 import { initCommands, renderCommands } from "./commands-view";
 import { initProvider, renderProvider, renderWhere } from "./provider-view";
+import { initLanguages } from "./languages-view";
 import { $, chooseVoice, fillVoices, initSettings, reload, settings, type VoiceInfo } from "./settings-view";
 import { clearResult, initSkills, readAs } from "./skills-view";
 import "./selection";
@@ -297,6 +298,7 @@ async function start() {
   initPronunciations();
   initCommands();
   initProvider();
+  initLanguages();
   document.addEventListener("settings-changed", renderWhere);
   initSkills();
   initHelp();

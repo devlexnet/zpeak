@@ -1,9 +1,8 @@
 use tauri::{
     image::Image,
-    Manager,
-    menu::{Menu, MenuItem, PredefinedMenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle,
+    AppHandle, Manager,
 };
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -28,7 +27,16 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let separator2 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
-        &[&console, &paste_last, &separator, &settings, &help, &setup, &separator2, &quit],
+        &[
+            &console,
+            &paste_last,
+            &separator,
+            &settings,
+            &help,
+            &setup,
+            &separator2,
+            &quit,
+        ],
     )?;
     app.manage(TrayMenu(menu.clone()));
 
@@ -67,6 +75,9 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 std::thread::spawn(move || crate::dictation::paste_last(&app));
             }
             "update" => crate::updater::install(app),
+            id if id.starts_with("language:") => {
+                crate::settings::choose_dictation_language(app, &id["language:".len()..]);
+            }
             "quit" => app.exit(0),
             _ => {}
         })
@@ -204,6 +215,43 @@ fn set_icon(app: &AppHandle, png: &[u8]) {
 
 /// The Tray's menu, to add the Update item to when an update is found.
 struct TrayMenu(Menu<tauri::Wry>);
+
+/// The Dictation Language submenu, under Paste Last Dictation, while the user has more than one
+/// language: each language and auto-detect, the current one ticked.
+pub fn sync_languages(app: &AppHandle) {
+    let menu = &app.state::<TrayMenu>().0;
+    if let Some(old) = menu.get("language") {
+        if let Some(old) = old.as_submenu() {
+            let _ = menu.remove(old);
+        }
+    }
+    let settings = app.state::<crate::settings::Store>().get();
+    if settings.languages.len() < 2 {
+        return;
+    }
+    let result = (|| {
+        let submenu = Submenu::with_id(app, "language", "Dictation Language", true)?;
+        let choices = settings
+            .languages
+            .iter()
+            .map(|code| (code.as_str(), crate::languages::name(code).unwrap_or(code)))
+            .chain([(crate::languages::AUTO, "Auto-detect")]);
+        for (code, name) in choices {
+            let ticked = settings.dictation_language == code;
+            let item = CheckMenuItem::with_id(app, format!("language:{code}"), name, true, ticked, None::<&str>)?;
+            submenu.append(&item)?;
+        }
+        let at = menu
+            .items()?
+            .iter()
+            .position(|i| i.id() == "paste-last")
+            .map_or(0, |i| i + 1);
+        menu.insert(&submenu, at)
+    })();
+    if let Err(err) = result {
+        log::error!("Tray: could not add the Dictation Language menu: {err}");
+    }
+}
 
 /// Puts "Update to Zpeak <version>" at the top of the Tray menu, or renames it for a newer one.
 pub fn offer_update(app: &AppHandle, version: &str) {

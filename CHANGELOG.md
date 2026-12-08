@@ -4,6 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Dictation languages**: add any of 100 languages in Settings → Dictation → Languages. Parakeet's 25 European languages, English among them, are built in; the rest (Norwegian, Japanese, Turkish and others) use OpenAI's Whisper, a 564 MB download. Choose the Dictation Hotkey's language in Settings or the menu-bar menu, or let it detect the language. A second Hotkey (⌃⌥N) dictates in your second language.
+
+### Fixed
+
+- Cleanup no longer drops words that look like English fillers from other languages: Norwegian and Danish "er", Portuguese "um".
+- The Skills section no longer stops drawing its controls when it opens before Settings has loaded.
+
 ## [0.1.0] - not yet released
 
 First public release, for macOS on Apple Silicon. Read Aloud speaks American and British English, Spanish, French, Italian and Brazilian Portuguese; Dictation understands English.
