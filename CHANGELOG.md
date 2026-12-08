@@ -30,6 +30,7 @@ First public release, for macOS on Apple Silicon. Read Aloud speaks American and
 - **British Voices**: four female and four male British English Voices, reading with British pronunciation from Kokoro's British lexicon, in the one bundled model.
 - **Voices** in the Console lists every Voice by language with a sample, and lets you choose your English Voice.
 - **Read what I just copied** (opt-in, Settings → Read Aloud): when nothing is marked, Read Aloud reads what you copied in the last 10 seconds, for terminal programs such as herdr or tmux that copy their own selection.
+- Setup's last step asks whether Zpeak may check for a new version once a day.
 - Dictation waits for you to let go of ⌃, ⌥, ⇧ and ⌘ before it pastes, so the end of a held-Hotkey Dictation can't turn into another shortcut.
 - Dictation never drops what you said without saying so. Text it can't type goes on the clipboard, with a hint. If the microphone stops sending sound, Dictation finishes with what it heard. **Paste Last Dictation** in the menu types the last Dictation again; it's kept in memory only, even with History off.
 

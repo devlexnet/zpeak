@@ -297,6 +297,9 @@ async function enter(name: string | undefined) {
     armHotkeyTimer();
   }
   if (name === "try") $("try-box").focus();
+  if (name === "done") {
+    $<HTMLInputElement>("updates-on").checked = (await invoke<{ check_updates: boolean }>("get_settings")).check_updates;
+  }
   if (name === "phrases") {
     phrases = (await invoke<{ phrases: Record<PhraseName, string> }>("get_settings")).phrases;
     renderPhrases(await invoke<Skills>("skills_status"));
@@ -354,6 +357,9 @@ listen<PhraseName>("phrase-heard", async ({ payload }) => {
   if (sections[step].dataset.step === "phrases") renderPhrases(await invoke<Skills>("skills_status"));
 });
 $("try-sample").addEventListener("click", () => invoke("speak_sample"));
+$<HTMLInputElement>("updates-on").addEventListener("change", (e) =>
+  invoke("set_check_updates", { on: (e.target as HTMLInputElement).checked }),
+);
 
 listen<Model>("model-download", ({ payload }) => {
   if (!status) return;
