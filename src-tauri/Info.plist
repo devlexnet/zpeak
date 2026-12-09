@@ -6,6 +6,8 @@
   <string>Zpeak listens only while you hold or tap the Dictation Hotkey, and turns what you say into text on your Mac.</string>
   <key>NSAppleEventsUsageDescription</key>
   <string>Zpeak carries out your Instructions, such as pausing Music or opening a new Safari tab, only after you confirm them.</string>
+  <key>NSContactsUsageDescription</key>
+  <string>When you ask Zpeak for a new email to someone, it looks up their address in Contacts to fill in the To field. Nothing is kept.</string>
   <key>LSUIElement</key>
   <true/>
 </dict>

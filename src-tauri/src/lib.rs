@@ -2,6 +2,7 @@ pub mod british;
 mod cache;
 pub mod cleanup;
 pub mod command;
+mod contacts;
 mod console;
 pub mod control;
 pub mod decision;

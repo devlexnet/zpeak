@@ -157,6 +157,19 @@ pub fn detect(text: &str) -> Option<Language> {
     })
 }
 
+/// Like [`detect`], but a language other than English only when the guess is sure: for Read
+/// Aloud, where a wrong guess reads English aloud with another language's rules ("Our café opens
+/// at nine" came out French at 0.86).
+pub fn detect_surely(text: &str) -> Option<Language> {
+    use whatlang::Lang;
+    let options = whatlang::Detector::with_allowlist(vec![Lang::Eng, Lang::Spa, Lang::Fra, Lang::Ita, Lang::Por]);
+    let info = options.detect(text)?;
+    if info.lang() != Lang::Eng && !info.is_reliable() && info.confidence() < 0.9 {
+        return Some(Language::En);
+    }
+    detect(text)
+}
+
 /// Unused models are dropped after this long, like the other models (ADR 0003).
 const UNLOAD_AFTER: Duration = Duration::from_secs(600);
 
@@ -391,5 +404,60 @@ mod tests {
             detect("A reunião foi transferida para quinta-feira à tarde."),
             Some(Language::Pt)
         );
+    }
+}
+
+#[cfg(test)]
+mod detect_tests {
+    use super::{detect_surely, Language};
+
+    /// Short English, as people mark it: Read Aloud must not switch to another language's Voice.
+    const ENGLISH: &[&str] = &[
+        "Press the button to continue.",
+        "The build failed on main again today.",
+        "Marie and Antoine will join the call later.",
+        "Run cargo test before you push the branch.",
+        "Pizza, pasta and gelato for dinner tonight.",
+        "The restaurant menu is in the attached file.",
+        "Please review the pull request when possible.",
+        "Our café opens at nine on Saturdays.",
+        "Install the package with pnpm install.",
+        "The meeting moved to Tuesday afternoon.",
+        "Giovanni sent the invoice to Paris yesterday.",
+        "Set the volume to fifty percent.",
+        "This function returns an optional value.",
+        "Bonjour is how you say hello in French.",
+        "Our team uses Rust, TypeScript and Tauri.",
+        "Merge the main branch into your feature branch.",
+        "La Scala is an opera house in Milan.",
+        "The deadline is the end of the month.",
+        "Click Settings, then choose a different voice.",
+        "We visited Lyon, Torino and Genova last summer.",
+        "The quick brown fox jumps over the lazy dog.",
+        "Grazie for the tip about the espresso machine.",
+        "Download the model before you start dictation.",
+        "Restart the computer and try the update again.",
+        "Coffee with croissants at the airport lounge.",
+        "Open the terminal and type the command.",
+        "Her résumé lists experience in finance and design.",
+        "The concert in Verona sold out within an hour.",
+        "Turn on dark mode in the system settings.",
+        "Send me the notes from the standup meeting.",
+    ];
+
+    #[test]
+    fn plain_foreign_sentences_are_still_recognised() {
+        assert_eq!(detect_surely("Le chien de mon voisin aboie chaque matin."), Some(Language::Fr));
+        assert_eq!(detect_surely("Il cane del mio vicino abbaia ogni mattina."), Some(Language::It));
+        assert_eq!(detect_surely("Hola, ¿cómo estás? Hoy hace buen tiempo."), Some(Language::Es));
+    }
+
+    #[test]
+    fn short_english_is_not_taken_for_french_or_italian() {
+        let wrong: Vec<(&str, Language)> = ENGLISH
+            .iter()
+            .filter_map(|s| detect_surely(s).filter(|l| matches!(l, Language::Fr | Language::It | Language::Es | Language::Pt)).map(|l| (*s, l)))
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:?}");
     }
 }

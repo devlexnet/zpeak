@@ -487,7 +487,7 @@ fn written_in(text: &str) -> Language {
     if text.split_whitespace().count() < 4 {
         return Language::En;
     }
-    translate::detect(text)
+    translate::detect_surely(text)
         .filter(|&l| rules(l).is_some())
         .unwrap_or(Language::En)
 }
