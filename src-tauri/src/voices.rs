@@ -40,6 +40,14 @@ const GRADED: &[&str] = &[
     "am_liam",
     "am_onyx",
     "am_adam",
+    "bf_emma",
+    "bf_isabella",
+    "bf_alice",
+    "bf_lily",
+    "bm_george",
+    "bm_fable",
+    "bm_lewis",
+    "bm_daniel",
 ];
 /// A seasonal novelty Voice, not one for reading.
 const LEFT_OUT: &[&str] = &["am_santa"];
@@ -71,7 +79,7 @@ fn names(app: &AppHandle) -> &'static [String] {
     })
 }
 
-/// Every English (American) Voice in the model, best first per gender.
+/// Every English Voice in the model, American then British, best first per gender.
 pub fn list(app: &AppHandle) -> &'static [VoiceInfo] {
     static VOICES: OnceLock<Vec<VoiceInfo>> = OnceLock::new();
     VOICES.get_or_init(|| english(names(app)))
@@ -80,7 +88,8 @@ pub fn list(app: &AppHandle) -> &'static [VoiceInfo] {
 /// The Voice for `language` that matches the English Voice `name` in gender, for the
 /// languages Zpeak speaks by rules (ADR 0008); None for English and the languages it can't speak.
 pub fn spoken_id(app: &AppHandle, language: Language, name: &str) -> Option<i32> {
-    let male = name.starts_with("am_");
+    // Kokoro's names: language letter, then f or m.
+    let male = name.as_bytes().get(1) == Some(&b'm');
     let wanted = match language {
         Language::Es if male => "em_alex",
         Language::Es => "ef_dora",
@@ -103,7 +112,12 @@ pub fn id(app: &AppHandle, name: &str) -> i32 {
 
 fn english(names: &[String]) -> Vec<VoiceInfo> {
     let mut voices = Vec::new();
-    for (prefix, gender) in [("af_", "Female"), ("am_", "Male")] {
+    for (prefix, accent, gender) in [
+        ("af_", "American", "Female"),
+        ("am_", "American", "Male"),
+        ("bf_", "British", "Female"),
+        ("bm_", "British", "Male"),
+    ] {
         let mut group: Vec<(usize, &String)> = names
             .iter()
             .enumerate()
@@ -113,7 +127,7 @@ fn english(names: &[String]) -> Vec<VoiceInfo> {
         for (rank, (id, name)) in group.into_iter().enumerate() {
             voices.push(VoiceInfo {
                 name: name.clone(),
-                label: format!("English (American) {gender} {}", rank + 1),
+                label: format!("English ({accent}) {gender} {}", rank + 1),
                 id: id as i32,
                 panel: name == DEFAULT || name == PANEL_MALE,
             });
@@ -195,6 +209,74 @@ pub fn voices(app: AppHandle) -> Vec<VoiceInfo> {
     list(&app).to_vec()
 }
 
+/// One language's Voices, for the Console's Voices view.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Group {
+    pub language: String,
+    /// What the user can choose, or why not.
+    pub note: String,
+    /// The sample sentence, in the language.
+    pub sample: String,
+    /// The user picks one of these as their Voice; the others follow the chosen Voice's gender.
+    pub choosable: bool,
+    pub voices: Vec<VoiceInfo>,
+}
+
+/// Every Voice Zpeak speaks with, by language. All come with Zpeak in the one Kokoro model.
+#[tauri::command]
+pub fn voice_catalog(app: AppHandle) -> Vec<Group> {
+    catalog(names(&app), list(&app))
+}
+
+fn catalog(names: &[String], english: &[VoiceInfo]) -> Vec<Group> {
+    let accent = |label: &str| english.iter().filter(|v| v.label.contains(label)).cloned().collect();
+    let pair = |language: &str, female: &str, male: &str| -> Vec<VoiceInfo> {
+        [(female, "Female"), (male, "Male")]
+            .into_iter()
+            .filter_map(|(name, gender)| {
+                let id = names.iter().position(|n| n == name)?;
+                Some(VoiceInfo {
+                    name: name.into(),
+                    label: format!("{language} {gender}"),
+                    id: id as i32,
+                    panel: false,
+                })
+            })
+            .collect()
+    };
+    let follows = "Read Aloud picks the one that matches your English Voice: female or male.";
+    vec![
+        Group {
+            language: "English (American)".into(),
+            note: "Choose one as your Voice.".into(),
+            sample: "Hi, I'm Zpeak. Mark text in any app and I'll read it to you.".into(),
+            choosable: true,
+            voices: accent("(American)"),
+        },
+        Group {
+            language: "English (British)".into(),
+            note: "Choose one as your Voice; English is then read with British pronunciation.".into(),
+            sample: "Hello, I'm Zpeak. Mark some text in any app and I'll read it to you.".into(),
+            choosable: true,
+            voices: accent("(British)"),
+        },
+        Group {
+            language: "Spanish".into(),
+            note: format!("For Spanish text and translations. {follows}"),
+            sample: "Hola, soy Zpeak. Marca un texto en cualquier aplicación y te lo leo.".into(),
+            choosable: false,
+            voices: pair("Spanish", "ef_dora", "em_alex"),
+        },
+        Group {
+            language: "Portuguese (Brazil)".into(),
+            note: format!("For Portuguese text and translations. {follows}"),
+            sample: "Olá, eu sou o Zpeak. Marque um texto em qualquer aplicativo e eu leio para você.".into(),
+            choosable: false,
+            voices: pair("Portuguese", "pf_dora", "pm_alex"),
+        },
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,7 +297,30 @@ mod tests {
     }
 
     #[test]
-    fn lists_american_voices_by_grade_with_two_on_the_panel() {
+    fn the_catalog_groups_voices_by_language() {
+        let names: Vec<String> = ["af_heart", "bm_george", "ef_dora", "em_alex", "pf_dora"]
+            .map(String::from)
+            .to_vec();
+        let groups = catalog(&names, &english(&names));
+        let shown: Vec<(&str, Vec<&str>)> = groups
+            .iter()
+            .map(|g| (g.language.as_str(), g.voices.iter().map(|v| v.label.as_str()).collect()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("English (American)", vec!["English (American) Female 1"]),
+                ("English (British)", vec!["English (British) Male 1"]),
+                ("Spanish", vec!["Spanish Female", "Spanish Male"]),
+                // A Voice the model lacks is left out.
+                ("Portuguese (Brazil)", vec!["Portuguese Female"]),
+            ]
+        );
+        assert_eq!(groups[2].voices[1].id, 3);
+    }
+
+    #[test]
+    fn lists_english_voices_by_accent_and_grade_with_two_on_the_panel() {
         let names: Vec<String> = [
             "af_alloy",
             "af_heart",
@@ -237,6 +342,7 @@ mod tests {
                 ("af_new", "English (American) Female 3"),
                 ("am_michael", "English (American) Male 1"),
                 ("am_adam", "English (American) Male 2"),
+                ("bf_emma", "English (British) Female 1"),
             ]
         );
         assert_eq!(voices[0].id, 1);

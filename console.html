@@ -12,6 +12,7 @@
         <nav class="softkeys" aria-label="Views">
           <button data-view="history">History</button>
           <button data-view="pronunciations">Pronunciations</button>
+          <button data-view="voices">Voices</button>
           <button data-view="help">Help</button>
           <button data-view="settings" class="gear" aria-label="Settings" title="Settings">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
@@ -153,6 +154,15 @@
             </form>
             <p class="note say-note" id="say-note" role="status"></p>
             <div class="view-body" id="say-list"></div>
+          </section>
+
+          <section class="view" id="view-voices" hidden>
+            <header class="view-head">
+              <h2>Voices</h2>
+              <span class="sub">Every Voice comes with Zpeak (Kokoro v1.0, Apache 2.0). Nothing to download.</span>
+              <button class="close" aria-label="Back to the panel">×</button>
+            </header>
+            <div class="view-body" id="voice-list"></div>
           </section>
 
           <section class="view" id="view-settings" hidden>
@@ -376,7 +386,7 @@
                 </article>
                 <article data-page="voices" hidden>
                   <h3>Voices and models</h3>
-                  <p>Read Aloud uses Kokoro (Apache 2.0), a neural voice model that ships inside Zpeak and runs on this Mac. The Voice menu offers its American English Voices: one female and one male on the panel, and all of them in Settings, best first by Kokoro's own grades. British and other languages come later.</p>
+                  <p>Read Aloud uses Kokoro (Apache 2.0), a neural voice model that ships inside Zpeak and runs on this Mac. The Voice menu offers its American and British English Voices: one female and one male on the panel, and all of them in Settings and under Voices, best first by Kokoro's own grades. A British Voice reads English with British pronunciation ("tomato", "schedule"). Spanish and Portuguese text is read with Kokoro's Spanish and Brazilian Voices, female or male to match your Voice. Every Voice comes with Zpeak; nothing is downloaded.</p>
                   <p>Dictation uses NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), downloaded during Setup. It runs on this Mac too.</p>
                   <p>Skills download their models from Settings → Skills when you turn them on. Commands use Zpeak's Decision Model, built on ModernBERT (Apache 2.0). Translate uses Mozilla's Firefox translation models (MPL 2.0), run by fxtranslate. Better summaries and Explain use Qwen3-4B-Instruct-2507 (Apache 2.0), run through llama.cpp (MIT). Voice Phrases use sherpa-onnx's GigaSpeech keyword spotter (Apache 2.0).</p>
                   <p>All models load on first use and unload after 10 minutes unused, so the first press after a while takes a little longer: about half a second for the Voice and Dictation, about a second for the language model.</p>

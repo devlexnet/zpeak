@@ -528,7 +528,19 @@ fn speak_in(
     let settings = app.state::<Store>().get();
     let name = voice_name.as_deref().unwrap_or(&settings.voice);
     let by_rules = rules(language).zip(voices::spoken_id(app, language, name));
-    let speaker = by_rules.map_or_else(|| voices::id(app, name), |(_, id)| id);
+    let mut speaker = by_rules.map_or_else(|| voices::id(app, name), |(_, id)| id);
+    // A British Voice reads English with the British lexicon; without it, the default Voice reads.
+    let british = match (language, crate::british::is_british(name)) {
+        (Language::En, true) => match voice.british() {
+            Ok(lexicon) => Some(lexicon),
+            Err(err) => {
+                log::error!("Read Aloud: {err}; reading with the American Voice");
+                speaker = voices::id(app, voices::DEFAULT);
+                None
+            }
+        },
+        _ => None,
+    };
     let output = app.state::<ReadAloud>().output.clone();
     let hide = app.clone();
     let player = Arc::new(Player::start(voice.sample_rate(), stop.clone(), output, move || {
@@ -566,13 +578,17 @@ fn speak_in(
             });
         }
         let (p, s) = (player.clone(), stop.clone());
-        voice.speak(&text, speaker, settings.speed, move |samples| {
+        let on_audio = move |samples: &[f32]| {
             if s.load(Ordering::Relaxed) {
                 return false;
             }
             p.push(samples);
             true
-        });
+        };
+        match british {
+            Some(lexicon) => voice.speak_british(lexicon, &text, speaker, settings.speed, on_audio),
+            None => voice.speak(&text, speaker, settings.speed, on_audio),
+        }
     }
     player.finish();
     Ok(())
