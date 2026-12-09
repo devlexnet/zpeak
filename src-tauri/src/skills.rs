@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::download::{self, Archive, DECISION, KEYWORDS, LANGUAGE, WHISPER};
+use crate::download::{self, Archive, DECISION, KEYWORDS, LANGUAGE, LANGUAGE_ID, WHISPER};
 use crate::settings::{Skills, Store, Target, Translation};
 use crate::summarize::Length;
 use crate::{hotkey, listen, models, translate};
@@ -27,24 +27,34 @@ pub enum Model {
     Translation(translate::Language),
     /// The keyword spotter for Voice Phrases.
     Keywords,
-    /// Dictation in languages Parakeet doesn't know (SPEC → Languages).
+    /// Dictation in languages Parakeet doesn't know, and the language ID that auto-detect uses
+    /// (SPEC → Languages).
     Whisper,
 }
 
 impl Model {
-    fn archive(self) -> &'static Archive {
+    /// What it downloads, in order.
+    fn archives(self) -> Vec<&'static Archive> {
         match self {
-            Model::Decision => &DECISION,
-            Model::Language => &LANGUAGE,
-            Model::Translation(l) => l.archive().unwrap_or(&translate::ES),
-            Model::Keywords => &KEYWORDS,
-            Model::Whisper => &WHISPER,
+            Model::Decision => vec![&DECISION],
+            Model::Language => vec![&LANGUAGE],
+            Model::Translation(l) => l.archive().into_iter().collect(),
+            Model::Keywords => vec![&KEYWORDS],
+            Model::Whisper => vec![&WHISPER, &LANGUAGE_ID],
         }
+    }
+
+    fn name(self) -> &'static str {
+        self.archives().first().map_or("model", |a| a.name)
+    }
+
+    pub fn size(self) -> u64 {
+        self.archives().iter().map(|a| a.size).sum()
     }
 }
 
 pub fn installed(app: &AppHandle, model: Model) -> bool {
-    models::locate(app, model.archive().dir).is_some()
+    model.archives().iter().all(|a| models::locate(app, a.dir).is_some())
 }
 
 /// Whether a Skill is on: its switch, and its model where it needs one.
@@ -147,7 +157,7 @@ pub fn skills_status(app: AppHandle) -> Status {
         keywords_installed: installed(&app, Model::Keywords),
         keywords_size: KEYWORDS.size,
         whisper_installed: installed(&app, Model::Whisper),
-        whisper_size: WHISPER.size,
+        whisper_size: Model::Whisper.size(),
         downloading: app.state::<Downloads>().running.lock().unwrap().clone(),
         translation: settings.translation,
         languages: translate::OTHERS
@@ -196,37 +206,44 @@ pub fn skill_download(app: AppHandle, model: Model) {
         running.push(Progress {
             model,
             read: 0,
-            total: model.archive().size,
+            total: model.size(),
         });
     }
     let cancel = cancel_flag(&downloads, model);
     cancel.store(false, Ordering::Relaxed);
     std::thread::spawn(move || {
         let downloads = app.state::<Downloads>();
-        let archive = model.archive();
         let result = app.path().app_data_dir().map_err(|e| e.to_string()).and_then(|data| {
             let mut last = Instant::now();
-            download::install(archive, &data.join("models"), &cancel, |read| {
-                if last.elapsed() > Duration::from_millis(200) {
-                    last = Instant::now();
-                    for p in downloads
-                        .running
-                        .lock()
-                        .unwrap()
-                        .iter_mut()
-                        .filter(|p| p.model == model)
-                    {
-                        p.read = read;
-                    }
-                    changed(&app);
+            // Bytes of the archives before this one, so progress runs once from 0 to the total.
+            let mut before = 0;
+            for archive in model.archives() {
+                if models::locate(&app, archive.dir).is_none() {
+                    download::install(archive, &data.join("models"), &cancel, |read| {
+                        if last.elapsed() > Duration::from_millis(200) {
+                            last = Instant::now();
+                            for p in downloads
+                                .running
+                                .lock()
+                                .unwrap()
+                                .iter_mut()
+                                .filter(|p| p.model == model)
+                            {
+                                p.read = before + read;
+                            }
+                            changed(&app);
+                        }
+                    })?;
                 }
-            })
+                before += archive.size;
+            }
+            Ok(())
         });
         downloads.running.lock().unwrap().retain(|p| p.model != model);
         match result {
-            Ok(()) => log::info!("Skills: {} installed", archive.name),
+            Ok(()) => log::info!("Skills: {} installed", model.name()),
             Err(message) => {
-                log::error!("Skills: {} download: {message}", archive.name);
+                log::error!("Skills: {} download: {message}", model.name());
                 if message != "Cancelled" {
                     // A language download starts from a Hotkey, whose hint said "Downloading":
                     // say where it ended, not only in Settings.
@@ -255,16 +272,14 @@ pub fn skill_cancel(app: AppHandle, model: Model) {
 /// left alone.
 #[tauri::command]
 pub fn skill_delete(app: AppHandle, model: Model) -> Result<Status, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("models")
-        .join(model.archive().dir);
-    if dir.is_dir() {
-        // A loaded model holds the file open; macOS frees it once it unloads.
-        std::fs::remove_dir_all(&dir).map_err(|e| format!("Could not delete the model: {e}"))?;
-        log::info!("Skills: {} deleted", model.archive().name);
+    let models = app.path().app_data_dir().map_err(|e| e.to_string())?.join("models");
+    for archive in model.archives() {
+        let dir = models.join(archive.dir);
+        if dir.is_dir() {
+            // A loaded model holds the file open; macOS frees it once it unloads.
+            std::fs::remove_dir_all(&dir).map_err(|e| format!("Could not delete the model: {e}"))?;
+            log::info!("Skills: {} deleted", archive.name);
+        }
     }
     hotkey::sync_skills(&app);
     listen::sync(&app);

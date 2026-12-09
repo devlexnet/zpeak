@@ -48,7 +48,9 @@ pub fn show(app: &AppHandle, label: &str, text: &str) {
     let _ = app.emit_to(LABEL, "result-show", (label, text));
     let app2 = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let Ok(panel) = app2.get_webview_panel(LABEL) else { return };
+        let Ok(panel) = app2.get_webview_panel(LABEL) else {
+            return;
+        };
         if let Some(window) = app2.get_webview_window(LABEL) {
             place(&app2, &window);
         }
@@ -59,11 +61,16 @@ pub fn show(app: &AppHandle, label: &str, text: &str) {
 /// Beside the cursor, kept inside the screen's usable area.
 fn place(app: &AppHandle, window: &tauri::WebviewWindow) {
     let Ok(cursor) = app.cursor_position() else { return };
-    let Some(monitor) = app.monitor_from_point(cursor.x, cursor.y).ok().flatten() else { return };
+    let Some(monitor) = app.monitor_from_point(cursor.x, cursor.y).ok().flatten() else {
+        return;
+    };
     let scale = monitor.scale_factor();
     let at = cursor.to_logical::<f64>(scale);
     let area = monitor.work_area();
-    let (pos, size) = (area.position.to_logical::<f64>(scale), area.size.to_logical::<f64>(scale));
+    let (pos, size) = (
+        area.position.to_logical::<f64>(scale),
+        area.size.to_logical::<f64>(scale),
+    );
     let mut x = at.x + OFFSET;
     let mut y = at.y + OFFSET;
     if x + WIDTH > pos.x + size.width {

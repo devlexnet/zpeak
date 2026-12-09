@@ -282,7 +282,10 @@ mod tests {
             address: "anna@example.com".into(),
         };
         let script = super::new_mail(Some(&to));
-        assert!(script.contains(r#"{name:"Anna \"Ace\" Berg", address:"anna@example.com"}"#), "{script}");
+        assert!(
+            script.contains(r#"{name:"Anna \"Ace\" Berg", address:"anna@example.com"}"#),
+            "{script}"
+        );
         assert!(!super::new_mail(None).contains("recipient"));
     }
 

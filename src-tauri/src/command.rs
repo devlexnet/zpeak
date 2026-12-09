@@ -276,7 +276,19 @@ pub fn recipient(instruction: &str) -> Option<String> {
     const MAIL: &[&str] = &["email", "e-mail", "mail", "message"];
     const NOT_A_NAME: &[&str] = &["a", "an", "the", "new", "to", "message", "in", "please", "now", "me"];
     const ENDS: &[&str] = &[
-        "about", "saying", "that", "with", "regarding", "re", "and", "telling", "asking", "in", "on", "for", "please",
+        "about",
+        "saying",
+        "that",
+        "with",
+        "regarding",
+        "re",
+        "and",
+        "telling",
+        "asking",
+        "in",
+        "on",
+        "for",
+        "please",
         "now",
     ];
     let words: Vec<&str> = instruction
@@ -564,9 +576,15 @@ mod tests {
     #[test]
     fn finds_who_an_email_is_to() {
         assert_eq!(recipient("new email to Anna").as_deref(), Some("Anna"));
-        assert_eq!(recipient("write an email to John Smith please").as_deref(), Some("John Smith"));
+        assert_eq!(
+            recipient("write an email to John Smith please").as_deref(),
+            Some("John Smith")
+        );
         assert_eq!(recipient("send a mail to Sarah about lunch").as_deref(), Some("Sarah"));
-        assert_eq!(recipient("compose email to Kari Nordmann saying hi").as_deref(), Some("Kari Nordmann"));
+        assert_eq!(
+            recipient("compose email to Kari Nordmann saying hi").as_deref(),
+            Some("Kari Nordmann")
+        );
         assert_eq!(recipient("Email Bob.").as_deref(), Some("Bob"));
         assert_eq!(recipient("new message to mom").as_deref(), Some("mom"));
     }

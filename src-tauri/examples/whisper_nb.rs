@@ -21,12 +21,21 @@ fn find(dir: &Path, part: &str) -> String {
         .collect();
     // int8 first: what Zpeak would ship.
     files.sort_by_key(|p| !p.to_string_lossy().contains("int8"));
-    files.first().unwrap_or_else(|| panic!("no {part} in {}", dir.display())).to_string_lossy().into_owned()
+    files
+        .first()
+        .unwrap_or_else(|| panic!("no {part} in {}", dir.display()))
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn words(s: &str) -> Vec<String> {
     s.split_whitespace()
-        .map(|w| w.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>())
+        .map(|w| {
+            w.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect::<String>()
+        })
         .filter(|w| !w.is_empty())
         .collect()
 }
@@ -38,7 +47,11 @@ fn distance(a: &[String], b: &[String]) -> usize {
         row[0] = i + 1;
         for (j, y) in b.iter().enumerate() {
             let cur = row[j + 1];
-            row[j + 1] = if x == y { prev } else { 1 + prev.min(row[j]).min(row[j + 1]) };
+            row[j + 1] = if x == y {
+                prev
+            } else {
+                1 + prev.min(row[j]).min(row[j + 1])
+            };
             prev = cur;
         }
     }
@@ -107,7 +120,10 @@ fn main() {
         long.extend(std::iter::repeat_n(0.0, 4000));
         i += 1;
     }
-    println!("word accuracy {:.0} % ({errors} errors in {total} words)", 100.0 * (1.0 - errors as f32 / total as f32));
+    println!(
+        "word accuracy {:.0} % ({errors} errors in {total} words)",
+        100.0 * (1.0 - errors as f32 / total as f32)
+    );
     // About the SPEC's 15 s budget case: the clips back to back.
     let long: Vec<f32> = long.iter().copied().take(16000 * 15).collect();
     let t = Instant::now();

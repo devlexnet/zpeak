@@ -85,7 +85,9 @@ fn marked(pid: i32, name: &str) -> Option<String> {
 }
 
 fn ghostty_selection() -> Option<String> {
-    let text = ghostty_board().stringForType(unsafe { NSPasteboardTypeString })?.to_string();
+    let text = ghostty_board()
+        .stringForType(unsafe { NSPasteboardTypeString })?
+        .to_string();
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
 }
@@ -295,7 +297,11 @@ mod tests {
     }
 
     fn watch(clipboard: Seen, ghostty: Seen, ours: Option<isize>) -> Watch {
-        Watch { clipboard, ghostty, ours }
+        Watch {
+            clipboard,
+            ghostty,
+            ours,
+        }
     }
 
     fn ago(secs: u64) -> Option<Instant> {
@@ -304,28 +310,58 @@ mod tests {
 
     #[test]
     fn a_copy_seen_a_moment_ago_is_read() {
-        assert!(read_clipboard(&watch(seen(5, ago(1)), Seen::default(), None), 5, None, WINDOW));
+        assert!(read_clipboard(
+            &watch(seen(5, ago(1)), Seen::default(), None),
+            5,
+            None,
+            WINDOW
+        ));
     }
 
     #[test]
     fn an_old_copy_is_not_read() {
-        assert!(!read_clipboard(&watch(seen(5, ago(30)), Seen::default(), None), 5, None, WINDOW));
+        assert!(!read_clipboard(
+            &watch(seen(5, ago(30)), Seen::default(), None),
+            5,
+            None,
+            WINDOW
+        ));
     }
 
     #[test]
     fn the_clipboard_from_before_the_watch_is_not_read() {
-        assert!(!read_clipboard(&watch(seen(5, None), Seen::default(), None), 5, None, WINDOW));
+        assert!(!read_clipboard(
+            &watch(seen(5, None), Seen::default(), None),
+            5,
+            None,
+            WINDOW
+        ));
     }
 
     #[test]
     fn a_change_the_watcher_has_not_seen_yet_is_read() {
-        assert!(read_clipboard(&watch(seen(5, None), Seen::default(), None), 6, None, WINDOW));
+        assert!(read_clipboard(
+            &watch(seen(5, None), Seen::default(), None),
+            6,
+            None,
+            WINDOW
+        ));
     }
 
     #[test]
     fn zpeaks_own_paste_or_restore_is_not_a_copy() {
-        assert!(!read_clipboard(&watch(seen(7, ago(1)), Seen::default(), Some(7)), 7, None, WINDOW));
-        assert!(!read_clipboard(&watch(seen(5, None), Seen::default(), Some(7)), 7, None, WINDOW));
+        assert!(!read_clipboard(
+            &watch(seen(7, ago(1)), Seen::default(), Some(7)),
+            7,
+            None,
+            WINDOW
+        ));
+        assert!(!read_clipboard(
+            &watch(seen(5, None), Seen::default(), Some(7)),
+            7,
+            None,
+            WINDOW
+        ));
     }
 
     #[test]

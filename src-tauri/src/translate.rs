@@ -97,6 +97,7 @@ macro_rules! archive {
             dir: concat!("translate-", $lang),
             needs: 200_000_000,
             file: None,
+            unused: &[],
         };
     };
 }
@@ -447,16 +448,29 @@ mod detect_tests {
 
     #[test]
     fn plain_foreign_sentences_are_still_recognised() {
-        assert_eq!(detect_surely("Le chien de mon voisin aboie chaque matin."), Some(Language::Fr));
-        assert_eq!(detect_surely("Il cane del mio vicino abbaia ogni mattina."), Some(Language::It));
-        assert_eq!(detect_surely("Hola, ¿cómo estás? Hoy hace buen tiempo."), Some(Language::Es));
+        assert_eq!(
+            detect_surely("Le chien de mon voisin aboie chaque matin."),
+            Some(Language::Fr)
+        );
+        assert_eq!(
+            detect_surely("Il cane del mio vicino abbaia ogni mattina."),
+            Some(Language::It)
+        );
+        assert_eq!(
+            detect_surely("Hola, ¿cómo estás? Hoy hace buen tiempo."),
+            Some(Language::Es)
+        );
     }
 
     #[test]
     fn short_english_is_not_taken_for_french_or_italian() {
         let wrong: Vec<(&str, Language)> = ENGLISH
             .iter()
-            .filter_map(|s| detect_surely(s).filter(|l| matches!(l, Language::Fr | Language::It | Language::Es | Language::Pt)).map(|l| (*s, l)))
+            .filter_map(|s| {
+                detect_surely(s)
+                    .filter(|l| matches!(l, Language::Fr | Language::It | Language::Es | Language::Pt))
+                    .map(|l| (*s, l))
+            })
             .collect();
         assert!(wrong.is_empty(), "{wrong:?}");
     }

@@ -480,7 +480,12 @@ fn from_provider(
         let key = provider.kind.filter(|k| k.takes_key()).and_then(crate::provider::key);
         let system = task.system();
         let input = task.input(&text, PROVIDER_SENTENCES);
-        let ask = crate::provider::Ask { system: &system, user: &input, max_tokens: 4000, quick: false };
+        let ask = crate::provider::Ask {
+            system: &system,
+            user: &input,
+            max_tokens: 4000,
+            quick: false,
+        };
         let answer = match crate::provider::complete(&provider, key.as_deref(), &ask, PROVIDER_WITHIN) {
             Ok(answer) => answer,
             Err(err) => {
@@ -513,7 +518,11 @@ fn from_provider(
             };
             crate::result_panel::show(&panel_app, label, &sentences.join(" "));
         }
-        let _ = first_tx.send(if sentences.is_empty() { Err("the answer was empty".into()) } else { Ok(()) });
+        let _ = first_tx.send(if sentences.is_empty() {
+            Err("the answer was empty".into())
+        } else {
+            Ok(())
+        });
         for s in sentences {
             let _ = tx.send(s);
         }

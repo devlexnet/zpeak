@@ -17,6 +17,10 @@ const RESTORE_AFTER: Duration = Duration::from_millis(400);
 const PASTE_GAP: Duration = Duration::from_millis(250);
 /// How long a paste waits for ⌃, ⌥, ⇧ and ⌘ to be let go before the text goes on the clipboard.
 const KEYS_UP_WITHIN: Duration = Duration::from_secs(3);
+/// A modifier that reads as down but hasn't changed for this long is stuck, not held: macOS can
+/// miss a key-up (seen 2026-12-09 after a Dictation ended by voice, with no key touched), and
+/// the next key press clears it. Nobody holds ⌥ still for this long while a paste waits.
+const STUCK_AFTER: Duration = Duration::from_millis(2500);
 
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {
@@ -57,6 +61,10 @@ impl Batch {
     }
 
     pub fn type_text(&mut self, text: &str) -> Result<(), String> {
+        // Without Accessibility macOS drops the ⌘V without a word: the text would vanish.
+        if !crate::selection::trusted(false) {
+            return Err("no Accessibility permission".into());
+        }
         if unsafe { IsSecureEventInputEnabled() } {
             return Err("a password field has secure input on".into());
         }
@@ -67,7 +75,14 @@ impl Batch {
                 log::info!("Paste: waited {} ms for modifier keys to be let go", waited.as_millis());
             }
             Some(_) => {}
-            None => return Err("a modifier key was held down".into()),
+            None if stuck(seconds_since_modifier_change()) => {
+                log::info!(
+                    "Paste: {} read as held but unchanged for {:.0} s; stuck, so pasting",
+                    held_modifiers().join(""),
+                    seconds_since_modifier_change()
+                );
+            }
+            None => return Err(format!("a modifier key was held down ({})", held_modifiers().join(""))),
         }
         if let Some(gap) = self.pasted_at.and_then(|at| PASTE_GAP.checked_sub(at.elapsed())) {
             std::thread::sleep(gap);
@@ -110,16 +125,49 @@ impl Batch {
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGEventSourceKeyState(state: i32, key: u16) -> bool;
+    fn CGEventSourceSecondsSinceLastEventType(state: i32, event_type: u32) -> f64;
 }
 
 /// Whether ⌃, ⌥, ⇧ or ⌘ is physically held: a paste then would arrive as ⌃⌥⌘V, which window
 /// managers and apps may take for something else. Asks for each modifier key, not the modifier
 /// flags: our own ⌘V leaves ⌘ set in the flags, which made it look held for good.
 pub fn modifiers_held() -> bool {
-    const HID_SYSTEM_STATE: i32 = 1;
+    !held_modifiers().is_empty()
+}
+
+const HID_SYSTEM_STATE: i32 = 1;
+
+/// The modifiers that read as held, as symbols ("⌃⌥"), for the log and the hint.
+pub fn held_modifiers() -> Vec<&'static str> {
     // Left and right ⌘, ⇧, ⌥ and ⌃.
-    const KEYS: [u16; 8] = [0x37, 0x36, 0x38, 0x3C, 0x3A, 0x3D, 0x3B, 0x3E];
-    KEYS.iter().any(|&key| unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, key) })
+    const KEYS: [(u16, &str); 8] = [
+        (0x37, "⌘"),
+        (0x36, "⌘"),
+        (0x38, "⇧"),
+        (0x3C, "⇧"),
+        (0x3A, "⌥"),
+        (0x3D, "⌥"),
+        (0x3B, "⌃"),
+        (0x3E, "⌃"),
+    ];
+    let mut held: Vec<&str> = KEYS
+        .iter()
+        .filter(|(key, _)| unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, *key) })
+        .map(|(_, name)| *name)
+        .collect();
+    held.dedup();
+    held
+}
+
+/// Seconds since a modifier key last went down or up.
+fn seconds_since_modifier_change() -> f64 {
+    const FLAGS_CHANGED: u32 = 12;
+    unsafe { CGEventSourceSecondsSinceLastEventType(HID_SYSTEM_STATE, FLAGS_CHANGED) }
+}
+
+/// Whether modifiers that still read as held after waiting are stuck: unchanged for so long.
+fn stuck(seconds_unchanged: f64) -> bool {
+    seconds_unchanged >= STUCK_AFTER.as_secs_f64()
 }
 
 /// Waits while `held` says a key is down; how long it waited, or None if it gave up.
@@ -204,6 +252,14 @@ mod tests {
         };
         assert!(wait_for_release(held, Duration::from_secs(1), Duration::from_millis(1)).is_some());
         assert_eq!(polls.get(), 3);
+    }
+
+    #[test]
+    fn a_modifier_unchanged_while_the_paste_waited_is_stuck() {
+        // Waited 3 s and nothing changed: stuck (a missed key-up).
+        assert!(stuck(3.2));
+        // Pressed a moment ago: really held.
+        assert!(!stuck(0.4));
     }
 
     #[test]

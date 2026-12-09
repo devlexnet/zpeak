@@ -284,7 +284,11 @@ fn sounds(w: &[char]) -> Vec<String> {
             } else {
                 "ɔ"
             }),
-            'u' | 'ù' | 'û' | 'ü' => push(if vowel_at(i + 1) && next != Some('e') { "ɥ" } else { "y" }),
+            'u' | 'ù' | 'û' | 'ü' => push(if vowel_at(i + 1) && next != Some('e') {
+                "ɥ"
+            } else {
+                "y"
+            }),
             'æ' => push("e"),
             'c' if next == Some('h') => {
                 push("ʃ");
@@ -307,7 +311,11 @@ fn sounds(w: &[char]) -> Vec<String> {
                 push("ʒ");
                 step = 2;
             }
-            'g' => push(if matches!(next, Some('e' | 'i' | 'y' | 'é' | 'è' | 'ê')) { "ʒ" } else { "ɡ" }),
+            'g' => push(if matches!(next, Some('e' | 'i' | 'y' | 'é' | 'è' | 'ê')) {
+                "ʒ"
+            } else {
+                "ɡ"
+            }),
             'q' => {
                 push("k");
                 if next == Some('u') {

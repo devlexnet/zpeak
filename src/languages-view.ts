@@ -80,13 +80,17 @@ function renderNote() {
       `${whisper.map(nameOf).join(", ")} ${whisper.length === 1 ? "needs" : "need"} Whisper, which types each phrase when you pause rather than as you speak.`,
     );
   }
-  if (settings.dictation_language === "auto" && whisper.length) {
-    notes.push("Auto-detect sends every Dictation through Whisper, English too: about a second slower to finish.");
+  if (settings.dictation_language === "auto" && whisper.length === langs.length) {
+    notes.push("Auto-detect: Whisper tells these languages apart by itself.");
+  } else if (settings.dictation_language === "auto" && whisper.length) {
+    notes.push(
+      `Auto-detect listens to your first seconds: built-in languages stay as fast as before, and Whisper takes over for ${whisper.map(nameOf).join(", ")}.`,
+    );
   } else if (settings.dictation_language === "auto") {
     notes.push("Auto-detect: Parakeet tells these languages apart by itself.");
   }
   if (!whisper.length && langs.length === 1) {
-    notes.push("Add a language you also dictate in. Languages without “Whisper” are built in; the rest need one 564 MB download.");
+    notes.push("Add a language you also dictate in. Languages without “Whisper” are built in; the rest need one 770 MB download.");
   }
   $("lang-note").textContent = notes.join(" ");
 }

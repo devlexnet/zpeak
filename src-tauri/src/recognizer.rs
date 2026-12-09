@@ -2,14 +2,19 @@
 //! languages it knows, Whisper large-v3-turbo for the rest (SPEC → Languages).
 
 use std::path::Path;
+use std::time::Duration;
+
+use std::sync::Mutex;
 
 use sherpa_onnx::{
     OfflineModelConfig, OfflineRecognizer, OfflineRecognizerConfig, OfflineTransducerModelConfig,
-    OfflineWhisperModelConfig,
+    OfflineWhisperModelConfig, SpokenLanguageIdentification, SpokenLanguageIdentificationConfig,
+    SpokenLanguageIdentificationWhisperConfig,
 };
 
 pub const PARAKEET_DIR: &str = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8";
 pub const WHISPER_DIR: &str = "sherpa-onnx-whisper-turbo";
+pub const LANGUAGE_ID_DIR: &str = "sherpa-onnx-whisper-base";
 const THREADS: i32 = 8;
 
 pub struct Recognizer {
@@ -101,4 +106,75 @@ impl Recognizer {
         }
         text
     }
+}
+
+/// Spoken language ID for auto-detect: Whisper base names the language of some seconds of
+/// speech in about 0.1 s. Measured on 8 English and 6 Norwegian clips (`examples/language_id.rs`):
+/// every English one English from 1.5 s on, no Norwegian one English from 3 s on, though which
+/// Nordic language it names varies. So it decides Parakeet or Whisper, and Whisper's own
+/// detection, stronger, names the language.
+pub struct Detector {
+    // Behind a Mutex as sherpa-onnx doesn't mark it Sync.
+    inner: Mutex<Lid>,
+}
+
+struct Lid(SpokenLanguageIdentification);
+
+// SAFETY: a handle to sherpa-onnx's C++ object, used by one thread at a time (the Mutex),
+// as OfflineRecognizer, from the same library, is marked Send by its bindings.
+unsafe impl Send for Lid {}
+
+impl Detector {
+    pub fn load(models: &Path) -> Result<Self, String> {
+        let dir = models.join(LANGUAGE_ID_DIR);
+        let file = |name: &str| Some(dir.join(name).to_string_lossy().into_owned());
+        let lid = SpokenLanguageIdentification::create(&SpokenLanguageIdentificationConfig {
+            whisper: SpokenLanguageIdentificationWhisperConfig {
+                encoder: file("base-encoder.int8.onnx"),
+                decoder: file("base-decoder.int8.onnx"),
+                tail_paddings: -1,
+            },
+            num_threads: 4,
+            ..Default::default()
+        })
+        .ok_or_else(|| format!("could not load language ID from {}", dir.display()))?;
+        Ok(Self {
+            inner: Mutex::new(Lid(lid)),
+        })
+    }
+
+    /// The language code Whisper hears in `samples` ("en", "no", …), or None.
+    pub fn language(&self, samples: &[f32], rate: u32) -> Option<String> {
+        let lid = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let stream = lid.0.create_stream();
+        stream.accept_waveform(rate as i32, samples);
+        lid.0.compute(&stream).map(|r| r.lang).filter(|l| !l.is_empty())
+    }
+}
+
+/// Auto-detect decides once this much of the recording is speech (loud 20 ms frames, about
+/// 3 s of talking), at the first pause, or at the end, whichever comes first. Whisper base took
+/// one Norwegian clip for English at 1.5 s, none from 2.4 s; deciding later costs English
+/// nothing, as Parakeet previews meanwhile and nothing is typed before the first pause.
+pub const DETECT_AFTER: Duration = Duration::from_millis(2500);
+
+/// Whether `audio`, the recording so far, holds enough speech for language ID.
+pub fn ready_to_detect(audio: &[f32], rate: usize) -> bool {
+    loud_frames(audio, rate) * 20 >= DETECT_AFTER.as_millis() as usize
+}
+
+/// How many 20 ms frames of `audio` are well above its quietest ones: speech, not room noise.
+pub fn loud_frames(audio: &[f32], rate: usize) -> usize {
+    let frame = (rate / 50).max(1);
+    let rms: Vec<f32> = audio
+        .chunks(frame)
+        .map(|f| (f.iter().map(|s| s * s).sum::<f32>() / f.len() as f32).sqrt())
+        .collect();
+    if rms.len() < 12 {
+        return 0;
+    }
+    let mut sorted = rms.clone();
+    sorted.sort_by(f32::total_cmp);
+    let loud = (sorted[sorted.len() / 10] * 4.0).max(0.003);
+    rms.iter().filter(|&&r| r > loud).count()
 }

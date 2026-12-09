@@ -34,7 +34,9 @@ pub fn configured(config: &tauri::Config) -> bool {
 }
 
 /// The updater plugin, when there is a public key to check updates against.
-pub fn plugin<R: tauri::Runtime>(config: &tauri::Config) -> Option<tauri::plugin::TauriPlugin<R, tauri_plugin_updater::Config>> {
+pub fn plugin<R: tauri::Runtime>(
+    config: &tauri::Config,
+) -> Option<tauri::plugin::TauriPlugin<R, tauri_plugin_updater::Config>> {
     if !configured(config) {
         return None;
     }
@@ -79,7 +81,11 @@ async fn check(app: &AppHandle) {
     };
     match updater.check().await {
         Ok(Some(update)) => {
-            log::info!("Updates: {} is available (running {})", update.version, update.current_version);
+            log::info!(
+                "Updates: {} is available (running {})",
+                update.version,
+                update.current_version
+            );
             let version = update.version.clone();
             let first = OFFERED.lock().unwrap().replace(update).is_none();
             crate::tray::offer_update(app, &version);
@@ -113,7 +119,11 @@ pub fn install(app: &AppHandle) {
             }
             Err(err) => {
                 log::error!("Updates: install failed ({err})");
-                indicator::hint_for(&app, "The update failed. Zpeak will offer it again tomorrow.", Duration::from_secs(6));
+                indicator::hint_for(
+                    &app,
+                    "The update failed. Zpeak will offer it again tomorrow.",
+                    Duration::from_secs(6),
+                );
             }
         }
     });
@@ -134,6 +144,8 @@ mod tests {
     fn needs_a_public_key() {
         assert!(!configured(&config(serde_json::json!({}))));
         assert!(!configured(&config(serde_json::json!({"updater": {"pubkey": " "}}))));
-        assert!(configured(&config(serde_json::json!({"updater": {"pubkey": "dW50cnVzdGVk"}}))));
+        assert!(configured(&config(
+            serde_json::json!({"updater": {"pubkey": "dW50cnVzdGVk"}})
+        )));
     }
 }
