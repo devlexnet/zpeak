@@ -31,7 +31,10 @@ fn yes() -> bool {
 
 /// Lowercase letters and digits only, so "Stand-up." matches "standup".
 fn squash(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// The own Command `instruction` names: the whole Instruction is its phrase, give or take
@@ -87,7 +90,11 @@ mod tests {
     use super::*;
 
     fn cmd(phrase: &str, does: Does) -> OwnCommand {
-        OwnCommand { phrase: phrase.into(), does, ask: true }
+        OwnCommand {
+            phrase: phrase.into(),
+            does,
+            ask: true,
+        }
     }
 
     #[test]
@@ -117,13 +124,23 @@ mod tests {
             cmd("empty", Does::App("  ".into())),
         ])
         .unwrap();
-        assert_eq!(tidied, vec![cmd("standup", Does::Link("https://meet.example.com".into()))]);
-        assert!(tidy(vec![cmd("Standup", Does::App("Zoom".into())), cmd("stand up", Does::App("Meet".into()))]).is_err());
+        assert_eq!(
+            tidied,
+            vec![cmd("standup", Does::Link("https://meet.example.com".into()))]
+        );
+        assert!(tidy(vec![
+            cmd("Standup", Does::App("Zoom".into())),
+            cmd("stand up", Does::App("Meet".into()))
+        ])
+        .is_err());
     }
 
     #[test]
     fn settings_store_a_command_as_kind_and_target() {
         let json = serde_json::to_string(&cmd("notes", Does::App("Notes".into()))).unwrap();
-        assert_eq!(json, r#"{"phrase":"notes","does":{"kind":"app","target":"Notes"},"ask":true}"#);
+        assert_eq!(
+            json,
+            r#"{"phrase":"notes","does":{"kind":"app","target":"Notes"},"ask":true}"#
+        );
     }
 }

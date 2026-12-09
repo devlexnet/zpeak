@@ -100,7 +100,11 @@ fn sounds(w: &[char]) -> Vec<Sound> {
                     && next.is_some_and(is_vowel)
                     && (i == 0 || !is_vowel(w[i - 1]))
                     && w.iter().filter(|c| is_vowel(**c)).count() > 2;
-                let (v, g) = if matches!(ch, 'i' | 'ì' | 'í') { ("i", "j") } else { ("u", "w") };
+                let (v, g) = if matches!(ch, 'i' | 'ì' | 'í') {
+                    ("i", "j")
+                } else {
+                    ("u", "w")
+                };
                 out.push(if glide { c(g) } else { vowel(v, ch) });
             }
             'h' => {}
@@ -219,7 +223,16 @@ const UNITS: [&str; 20] = [
     "diciannove",
 ];
 const TENS: [&str; 10] = [
-    "", "", "venti", "trenta", "quaranta", "cinquanta", "sessanta", "settanta", "ottanta", "novanta",
+    "",
+    "",
+    "venti",
+    "trenta",
+    "quaranta",
+    "cinquanta",
+    "sessanta",
+    "settanta",
+    "ottanta",
+    "novanta",
 ];
 
 /// A number as written ("60.000", "3,5", "2026") in Italian words. A dot between groups of

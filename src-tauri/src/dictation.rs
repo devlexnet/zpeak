@@ -941,7 +941,11 @@ fn decode_while_talking(
 /// not) then the words not settled yet. The page keeps the last sentence or two of it.
 fn heard_so_far(early: &Early, unsettled: &str) -> String {
     let parts = early.text.iter().map(String::as_str).chain([unsettled]);
-    let text = parts.map(str::trim).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+    let text = parts
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     // Enough for two long sentences; the page trims to what fits.
     const KEEP: usize = 400;
     match text.char_indices().rev().nth(KEEP) {

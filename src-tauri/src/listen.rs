@@ -67,17 +67,23 @@ pub fn check(phrases: &[&str]) -> Result<(), String> {
     for (i, phrase) in phrases.iter().enumerate() {
         let words: Vec<&str> = phrase.split_whitespace().collect();
         if words.len() < 2 || words.len() > 4 {
-            return Err(format!("\"{phrase}\": use two to four words, so it isn't said by accident."));
+            return Err(format!(
+                "\"{phrase}\": use two to four words, so it isn't said by accident."
+            ));
         }
         if !phrase.chars().all(|c| c.is_ascii_alphabetic() || " ',.!?-".contains(c)) {
-            return Err(format!("\"{phrase}\": use English letters only; the listener knows English words."));
+            return Err(format!(
+                "\"{phrase}\": use English letters only; the listener knows English words."
+            ));
         }
         if let Some(word) = phrase.split_whitespace().find(|w| {
             let known = |p: &String| VOCAB.lines().any(|l| l.split('\t').next() == Some(p.as_str()));
             let letters: String = w.chars().filter(|c| c.is_ascii_alphabetic() || *c == '\'').collect();
             !letters.is_empty() && !pieces(&letters.to_uppercase()).iter().all(known)
         }) {
-            return Err(format!("\"{phrase}\": the listener can't spell \"{word}\". Try another word."));
+            return Err(format!(
+                "\"{phrase}\": the listener can't spell \"{word}\". Try another word."
+            ));
         }
         let squashed = squash(phrase);
         if phrases[..i].iter().any(|p| squash(p) == squashed) {
@@ -127,7 +133,13 @@ fn listen(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
     let mut stream = spotter.create_stream();
     let mut rate = 0;
     let mut reopened = 0;
-    let open = || Mic::start(settings.microphone.clone(), |_| {}, |err| log::warn!("Voice Phrases: {err}"));
+    let open = || {
+        Mic::start(
+            settings.microphone.clone(),
+            |_| {},
+            |err| log::warn!("Voice Phrases: {err}"),
+        )
+    };
     let mut mic = open();
     let mut quiet_since = Instant::now();
     let mut cooldown_until = Instant::now();
@@ -199,9 +211,16 @@ fn act(app: &AppHandle, phrase: usize) {
 /// it. Words are compared without case or punctuation, and the default Wake Word also matches
 /// as "Z peak", "Zee peak" and "Speak", which is how Parakeet writes it.
 pub fn strip_end<'a>(text: &'a str, phrase: &str) -> &'a str {
-    let mut wanted: Vec<String> = ending(phrase).iter().flat_map(|p| variants(p)).map(|v| squash(&v)).collect();
+    let mut wanted: Vec<String> = ending(phrase)
+        .iter()
+        .flat_map(|p| variants(p))
+        .map(|v| squash(&v))
+        .collect();
     // Parakeet writes "Zpeak end" as "Speak and".
-    let and: Vec<String> = wanted.iter().filter_map(|w| w.strip_suffix("end").map(|h| format!("{h}and"))).collect();
+    let and: Vec<String> = wanted
+        .iter()
+        .filter_map(|w| w.strip_suffix("end").map(|h| format!("{h}and")))
+        .collect();
     wanted.extend(and);
     let words: Vec<(usize, &str)> = text
         .split_whitespace()
@@ -218,7 +237,10 @@ pub fn strip_end<'a>(text: &'a str, phrase: &str) -> &'a str {
 }
 
 fn squash(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// The keyword spotter's keyword list for `phrases`, one line per way of saying each, tagged with
@@ -228,7 +250,11 @@ fn squash(s: &str) -> String {
 pub fn keywords(phrases: &[&str]) -> String {
     let mut lines = Vec::new();
     for (i, phrase) in phrases.iter().enumerate() {
-        let sayings = if i == 1 { ending(phrase) } else { vec![phrase.to_string()] };
+        let sayings = if i == 1 {
+            ending(phrase)
+        } else {
+            vec![phrase.to_string()]
+        };
         for said in sayings.iter().flat_map(|p| variants(p)) {
             lines.push(format!("{} @{i}", pieces(&said).join(" ")));
         }
@@ -252,7 +278,12 @@ fn ending(phrase: &str) -> Vec<String> {
 fn variants(phrase: &str) -> Vec<String> {
     let words: Vec<String> = phrase
         .split_whitespace()
-        .map(|w| w.chars().filter(|c| c.is_alphanumeric() || *c == '\'').collect::<String>().to_uppercase())
+        .map(|w| {
+            w.chars()
+                .filter(|c| c.is_alphanumeric() || *c == '\'')
+                .collect::<String>()
+                .to_uppercase()
+        })
         .filter(|w| !w.is_empty())
         .collect();
     let rest = words[1..].join(" ");
@@ -325,13 +356,19 @@ mod tests {
         assert_eq!(strip_end("That is all, Zpeak, stop!", stop), "That is all");
         assert_eq!(strip_end("That is all. Z peak stop", stop), "That is all.");
         assert_eq!(strip_end("Zpeak stop.", stop), "");
-        assert_eq!(strip_end("Speak stop and listen to Anna.", stop), "Speak stop and listen to Anna.");
+        assert_eq!(
+            strip_end("Speak stop and listen to Anna.", stop),
+            "Speak stop and listen to Anna."
+        );
         assert_eq!(strip_end("Please don't stop.", stop), "Please don't stop.");
         assert_eq!(strip_end("We are done. Over and out.", "over and out"), "We are done.");
         assert_eq!(strip_end("That is all. Speak end.", stop), "That is all.");
         assert_eq!(strip_end("That is all. Speak and", stop), "That is all.");
         assert_eq!(strip_end("That is all. Zpeak done.", stop), "That is all.");
-        assert_eq!(strip_end("We need more time to speak and", "Zpeak start"), "We need more time to speak and");
+        assert_eq!(
+            strip_end("We need more time to speak and", "Zpeak start"),
+            "We need more time to speak and"
+        );
     }
 
     #[test]

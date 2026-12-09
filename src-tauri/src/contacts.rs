@@ -25,7 +25,13 @@ pub fn find(name: &str, limit: usize) -> Result<Vec<Recipient>, String> {
     }
     let store = unsafe { CNContactStore::new() };
     let predicate = unsafe { CNContact::predicateForContactsMatchingName(&NSString::from_str(name)) };
-    let keys: [&NSString; 3] = unsafe { [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactEmailAddressesKey] };
+    let keys: [&NSString; 3] = unsafe {
+        [
+            CNContactGivenNameKey,
+            CNContactFamilyNameKey,
+            CNContactEmailAddressesKey,
+        ]
+    };
     let keys: Vec<&ProtocolObject<dyn CNKeyDescriptor>> = keys.iter().map(|k| ProtocolObject::from_ref(*k)).collect();
     let keys = NSArray::from_slice(&keys);
     let contacts = unsafe { store.unifiedContactsMatchingPredicate_keysToFetch_error(&predicate, &keys) }
