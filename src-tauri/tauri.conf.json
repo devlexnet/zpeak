@@ -39,5 +39,11 @@
       "models/kokoro-multi-lang-v1_0/lexicon-gb-en.txt": "models/kokoro-multi-lang-v1_0/lexicon-gb-en.txt",
       "models/kokoro-multi-lang-v1_0/LICENSE": "models/kokoro-multi-lang-v1_0/LICENSE"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": ["https://github.com/devlexnet/zpeak/releases/latest/download/latest.json"]
+    }
   }
 }

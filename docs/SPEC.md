@@ -99,7 +99,7 @@ Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 has no Mod
 
 ## Distribution
 
-- MIT license. A DMG on GitHub Releases is the only install channel for now; the Tauri auto-updater comes later.
+- MIT license. A DMG on GitHub Releases is the only install channel. **Updates** (built 2026-12-07): the Tauri updater checks the latest release's `latest.json` on GitHub a minute after launch and then daily (Settings → Updates → Check for updates, on by default); a newer version adds "Update to Zpeak x.y.z…" to the top of the Tray menu, and choosing it downloads the update, verifies its signature, replaces the app and restarts. The update archive is signed with a key of the owner's (`scripts/updater-key.sh` makes it, puts the public key in tauri.conf.json and the private key in the repository secrets); without the public key the updater isn't loaded, and without the private key the Release workflow builds only the DMG. Builds from source never check.
 - Releases are signed with the maintainer's Developer ID Application certificate, with the hardened runtime, and notarized by Apple (decided 2026-11-25, replacing "unsigned at first"), so a downloaded DMG opens without Open Anyway and updates keep the Accessibility and microphone grants. The hardened runtime needs the microphone and Apple Events entitlements (`src-tauri/Entitlements.plist`). The Release workflow signs and notarizes with the certificate and an App Store Connect API key (Developer role) kept as repository secrets; local builds use the same certificate when the keychain has it, otherwise the self-signed "Zpeak Local".
 
 ## Open items
@@ -112,7 +112,7 @@ Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 has no Mod
 - [ ] Tray icon states (below). Built 2026-12-07 on `tray-states`, awaiting the user's check.
 - [ ] Voices tab with downloads, and British Voices (below). Built 2026-12-07 on `british-voices`, awaiting the user's check; what a download button should fetch is still open.
 - [ ] French and Italian speech for Translate (slice 4). Built 2026-12-07 on `french-italian` (Parakeet heard 95–97 % of the words back), awaiting the user's listening check.
-- [ ] The Tauri auto-updater (Distribution).
+- [ ] The Tauri auto-updater (Distribution). Built 2026-12-07 on `updater`; open: the owner runs `scripts/updater-key.sh`, and the first update can only be tested between two published releases.
 - [ ] A setting for terminals that draw their own selection (herdr, tmux mouse mode): read the clipboard when it changed in the last few seconds and the Selection is empty. Off by default (decided by the user 2026-12-07). Built 2026-12-07 on `terminal-clipboard`: Settings → Read Aloud → Read what I just copied (10 seconds), awaiting the user's check.
 - [ ] The user also listed the Later items (Model Provider with the Result Panel and the Cleanup model pass, Norwegian Dictation, the user's own Commands, Windows) in this scope. 2026-12-07 the user asked to build as much of the list as possible in one go (Tray states, Voices tab and British Voices, French and Italian speech, the auto-updater, then these), each on its own branch; which of these Later items truly gate the release is still unanswered.
 

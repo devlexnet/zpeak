@@ -25,6 +25,7 @@ First public release, for macOS on Apple Silicon. Read Aloud speaks American and
 - **Voice Phrases** (opt-in): say "Zpeak start" and "Zpeak stop" (or "end", or "done") to start and finish Dictation, "Zpeak read" to hear the marked text and "Zpeak stop" to stop it. The phrases can be changed. A small on-device keyword spotter (18 MB download) listens while it is on. Setup offers it in its own step and ticks off each phrase as it hears it, with a practice box for the dictated words.
 - The menu-bar icon shows what Zpeak is doing: its speed lines pulse while it speaks, and dots fill in while a Skill thinks or Dictation finishes. Click it to stop speaking.
 - The Vocabulary's fix for one-letter slips never rewrites a real English word: with "Docker" in the Vocabulary, "locker" stays "locker".
+- **Updates**: Zpeak checks GitHub once a day for a newer version and offers it in the menu-bar menu; choosing it installs the signed update and restarts. Turn it off in Settings → Updates.
 - **French and Italian speech**: Read Aloud reads French and Italian text, and translations into them, with Kokoro's French and Italian Voices and Zpeak's own pronunciation rules, as for Spanish and Portuguese.
 - **British Voices**: four female and four male British English Voices, reading with British pronunciation from Kokoro's British lexicon, in the one bundled model.
 - **Voices** in the Console lists every Voice by language with a sample, and lets you choose your English Voice.
