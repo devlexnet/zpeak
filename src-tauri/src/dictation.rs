@@ -497,7 +497,7 @@ fn finish_live(app: &AppHandle, heard: Heard, rest: &str, speech_ms: i64, finish
     batch.end();
     if let Err(err) = typed {
         log::warn!("Dictation: couldn't type the end: {err}");
-        rescue(app, &cleaned, "Couldn't type the end of it");
+        rescue(app, &cleaned, held_or(&err, "Couldn't type the end of it"));
         return;
     }
     let process_ms = finished_at.elapsed().as_millis() as i64;
@@ -534,11 +534,20 @@ impl From<&str> for Failure {
     }
 }
 
+/// The hint's reason: a key held down too long, or `otherwise`.
+fn held_or<'a>(err: &str, otherwise: &'a str) -> &'a str {
+    if err.contains("modifier key") {
+        "A key was still held down"
+    } else {
+        otherwise
+    }
+}
+
 /// Types `text`, or when that fails (a password field, no permission), puts it on the clipboard.
 fn type_or_rescue(app: &AppHandle, text: &str) -> Result<(), Failure> {
     paste::type_text(&format!("{text} ")).map_err(|err| {
         log::warn!("Dictation: couldn't type: {err}");
-        rescue(app, text, "Couldn't type it here");
+        rescue(app, text, held_or(&err, "Couldn't type it here"));
         Failure::Rescued
     })
 }
