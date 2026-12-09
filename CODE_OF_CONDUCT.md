@@ -6,4 +6,4 @@ In short: be kind and constructive, assume good intent, and keep criticism about
 
 ## Reporting
 
-Report unacceptable behaviour privately to the maintainers at **[contact address to be added before release]**. All reports are reviewed and kept confidential. Maintainers may remove comments and contributions, or ban contributors, who break this code.
+Report unacceptable behaviour privately to the maintainers at [conduct@devlex.net](mailto:conduct@devlex.net). All reports are reviewed and kept confidential. Maintainers may remove comments and contributions, or ban contributors, who break this code.

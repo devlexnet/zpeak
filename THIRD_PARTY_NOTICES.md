@@ -29,4 +29,4 @@ Zpeak is MIT licensed. It bundles or downloads the following, each under its own
 
 ## Rust and JavaScript dependencies
 
-The Rust crates Zpeak links are under permissive licences: mostly MIT and/or Apache 2.0, and also BSD-2/3-Clause, ISC, Zlib, Unicode-3.0, CC0, 0BSD, bzip2-1.0.6, CDLA-Permissive-2.0 and MPL-2.0 (the last only for unmodified crates used by Tauri). None is GPL. The full list with licence texts is generated for each release (see [docs/RELEASING.md](docs/RELEASING.md)). The web pages use `@tauri-apps/api` (MIT or Apache 2.0).
+The Rust crates Zpeak links are under permissive licences: mostly MIT and/or Apache 2.0, and also BSD-2/3-Clause, ISC, Zlib, Unicode-3.0, CC0, 0BSD, bzip2-1.0.6, CDLA-Permissive-2.0 and MPL-2.0 (the last only for unmodified crates used by Tauri). None is GPL. CI checks every pull request against that list (`src-tauri/deny.toml`). The full list with licence texts, `THIRD_PARTY_LICENSES.md`, is attached to each release; `scripts/licenses.sh` writes it locally. The web pages use `@tauri-apps/api` (MIT or Apache 2.0).

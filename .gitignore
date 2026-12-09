@@ -5,3 +5,4 @@ src-tauri/target/
 *.log
 src-tauri/models/
 src-tauri/vendor/
+THIRD_PARTY_LICENSES.md
