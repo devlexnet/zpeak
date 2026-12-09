@@ -4,6 +4,8 @@ pub mod cleanup;
 pub mod command;
 mod contacts;
 pub mod own_commands;
+pub mod provider;
+mod result_panel;
 mod console;
 pub mod control;
 pub mod decision;
@@ -109,6 +111,13 @@ pub fn run() {
             settings::set_read_copied,
             settings::set_check_updates,
             settings::set_own_commands,
+            settings::set_provider,
+            settings::set_provider_key,
+            settings::provider_has_key,
+            settings::test_provider,
+            settings::ollama_models,
+            result_panel::result_hide,
+            result_panel::result_copy,
             voices::voice_catalog,
             settings::set_indicator_place,
             settings::set_phrases,
@@ -170,6 +179,7 @@ pub fn run() {
             tray::create(app.handle())?;
             tray::check_hidden(app.handle());
             indicator::create(app.handle())?;
+            result_panel::create(app.handle())?;
             hotkey::register_all(app.handle());
             mouse::start(app.handle().clone());
             selection::watch_clipboard(app.state::<settings::Store>().get().read_copied);

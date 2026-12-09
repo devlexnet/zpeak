@@ -30,6 +30,7 @@ First public release, for macOS on Apple Silicon. Read Aloud speaks American and
 - **British Voices**: four female and four male British English Voices, reading with British pronunciation from Kokoro's British lexicon, in the one bundled model.
 - **Voices** in the Console lists every Voice by language with a sample, and lets you choose your English Voice.
 - **Read what I just copied** (opt-in, Settings → Read Aloud): when nothing is marked, Read Aloud reads what you copied in the last 10 seconds, for terminal programs such as herdr or tmux that copy their own selection.
+- **Model Provider** (Settings): Ollama on this Mac, Anthropic, or any OpenAI-compatible endpoint. It can tidy each Dictation (false starts, misheard Vocabulary words), guarded so it never types something you didn't say, and answer Summarize and Explain, with the answer also shown as text in the Result Panel next to the cursor. API keys live in the Keychain.
 - **Your own Commands**: give a phrase something to do in the Console's Commands view (open a link, an app or a file, run a Shortcut, or type a piece of text), then say "Zpeak, standup". They work without the Decision Model.
 - Setup's last step asks whether Zpeak may check for a new version once a day.
 - Dictation waits for you to let go of ⌃, ⌥, ⇧ and ⌘ before it pastes, so the end of a held-Hotkey Dictation can't turn into another shortcut.
@@ -42,7 +43,7 @@ Each is optional and runs on the Mac; turn them on or off, and download their mo
 - **Summarize**: mark text and press ⌃⌥M to hear its key sentences instead of all of it, with nothing to download. With the Language Model installed (2.5 GB), it speaks a written summary instead, starting about half a second after the Hotkey for a page. Short or Longer, set in Settings.
 - **Explain**: with the Language Model installed, mark a word, a name, a sentence or a command and press ⌃⌥X to hear briefly what it is or means.
 - **Translate**: mark text and press ⌃⌥L to translate it between English, Spanish, French, Italian and Portuguese, with Firefox's translation models (about 48 MB per language, downloaded on first use). Translations are spoken in all five languages. In Dictation, "Zpeak, translate to Spanish: …" types the rest in Spanish, and the Console's Type in switch translates every Dictation.
-- **Commands**: start a Dictation with "Zpeak" and the rest is carried out instead of typed: open an app or a file, change the volume, run one of your Shortcuts, start an email to someone in your Contacts. Every Command asks first (Return to go ahead, Esc to cancel) and none deletes, sends or types anything. Uses Zpeak's Decision Model (290 MB), downloaded when Commands is turned on.
+- **Commands**: start a Dictation with "Zpeak" and the rest is carried out instead of typed: open an app or a file, change the volume, run one of your Shortcuts, start an email to someone in your Contacts. Every built-in Command asks first (Return to go ahead, Esc to cancel) and none deletes, sends or types anything. The built-in ones use Zpeak's Decision Model (290 MB), downloaded when Commands is turned on; your own Commands need no download.
 
 [Unreleased]: https://github.com/devlexnet/zpeak/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/devlexnet/zpeak/releases/tag/v0.1.0

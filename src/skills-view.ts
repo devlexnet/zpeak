@@ -83,6 +83,16 @@ function modelControl(el: HTMLElement, model: Model, installed: boolean, on: boo
       invoke("skill_download", { model });
     });
     el.append(get);
+    // Your own Commands need no Decision Model: the switch works without the download.
+    if (model === "decision" && settings.commands?.length) {
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = on;
+      box.title = "On for your own Commands; download the model for the built-in ones";
+      box.setAttribute("aria-label", "Commands");
+      box.addEventListener("change", () => set({ command: box.checked }));
+      el.append(box);
+    }
   } else if (typeof model === "object") {
     const remove = document.createElement("button");
     remove.textContent = "Delete";

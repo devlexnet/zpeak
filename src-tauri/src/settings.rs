@@ -59,6 +59,8 @@ pub struct Settings {
     pub check_updates: bool,
     /// The user's own Commands ("Zpeak, standup").
     pub commands: Vec<crate::own_commands::OwnCommand>,
+    /// The Model Provider; its key is in the Keychain, never here.
+    pub provider: crate::provider::Provider,
 }
 
 /// A corner or edge of the screen's usable area (inside the menu bar and the Dock).
@@ -174,6 +176,7 @@ impl Default for Settings {
             read_copied: false,
             check_updates: true,
             commands: Vec::new(),
+            provider: Default::default(),
         }
     }
 }
@@ -383,6 +386,69 @@ pub fn set_own_commands(
     let commands = crate::own_commands::tidy(commands)?;
     store.update(|s| s.commands = commands);
     Ok(())
+}
+
+#[tauri::command]
+pub fn set_provider(store: tauri::State<'_, Store>, provider: crate::provider::Provider) {
+    store.update(|s| s.provider = provider);
+}
+
+/// Saves the key straight into the Keychain; it is never sent back to the web view.
+#[tauri::command]
+pub fn set_provider_key(kind: crate::provider::Kind, key: String) -> Result<(), String> {
+    crate::provider::set_key(kind, &key)
+}
+
+/// The models an Ollama server has pulled, for the Model field's suggestions.
+#[tauri::command]
+pub async fn ollama_models(url: String) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let base = if url.trim().is_empty() { crate::provider::Kind::Ollama.default_url().to_owned() } else { url.trim().to_owned() };
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(std::time::Duration::from_secs(3)))
+            .build()
+            .into();
+        let body = agent
+            .get(&format!("{}/api/tags", base.trim_end_matches('/')))
+            .call()
+            .ok()
+            .and_then(|r| r.into_body().read_to_string().ok())
+            .unwrap_or_default();
+        serde_json::from_str::<serde_json::Value>(&body)
+            .ok()
+            .and_then(|v| v.get("models").and_then(|m| m.as_array()).cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(str::to_owned))
+            .filter(|n| !n.contains("embed"))
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn provider_has_key(kind: crate::provider::Kind) -> bool {
+    crate::provider::key(kind).is_some()
+}
+
+/// Sends a short test request; how long it took, or why it failed.
+#[tauri::command]
+pub async fn test_provider(provider: crate::provider::Provider) -> Result<u64, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let started = std::time::Instant::now();
+        let key = provider.kind.filter(|k| k.takes_key()).and_then(crate::provider::key);
+        let ask = crate::provider::Ask {
+            system: "Reply with the single word OK.",
+            user: "Test",
+            max_tokens: 16,
+            quick: true,
+        };
+        crate::provider::complete(&provider, key.as_deref(), &ask, std::time::Duration::from_secs(30))
+            .map(|_| started.elapsed().as_millis() as u64)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

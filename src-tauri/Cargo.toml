@@ -51,6 +51,7 @@ objc2-app-kit = "0.3"
 objc2-av-foundation = { version = "0.3", features = ["AVCaptureDevice", "AVMediaFormat", "block2"] }
 objc2-contacts = { version = "0.3", features = ["CNContactStore", "CNContact", "CNLabeledValue", "block2"] }
 objc2-foundation = "0.3"
+security-framework = "3"
 
 [dev-dependencies]
 # The Translate spike downloads models through fxtranslate's own client.

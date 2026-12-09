@@ -419,6 +419,8 @@ body[data-status="listening"] .rec .rec-dot { animation: rec 1.1s ease-in-out in
 .voice-group p { margin: 0; }
 .voice-row { display: grid; grid-template-columns: minmax(0, 1fr) 36px 64px; gap: 10px; align-items: center; padding: 5px 0; border-top: 1px solid var(--phosphor-faint); }
 .voice-row[data-current] span { color: var(--phosphor); font-weight: 600; }
+.mp-key { display: flex; gap: 6px; }
+#mp-details input:not([type="checkbox"]) { width: 24ch; }
 .cmd-form { flex-wrap: wrap; }
 .cmd-form select { flex: none; }
 .cmd-form #cmd-phrase { flex: 1 1 50%; }

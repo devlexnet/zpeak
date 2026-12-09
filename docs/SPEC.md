@@ -60,7 +60,7 @@ Decided 2026-11-06. Zpeak's one window, after the user's reference image of 1980
 
 ## Skills
 
-Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 has no Model Provider.
+Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 had no Model Provider (one was added for 0.1.0 on 2026-12-08, off by default: see Open items).
 
 - **Per Mode**: Read Aloud has Translate, Summarize and Explain; Dictation has Translate and Command. Each Skill is turned on or off in Settings. A Skill's model downloads the first time it is turned on, with its size shown first and a pinned SHA-256, like the speech model; nothing new is bundled.
 - **Read Aloud Skills** are chosen by Hotkey (translated ⌃⌥L, summarized ⌃⌥M, explained ⌃⌥X), by Pick, or by the Console's "Read: As written / Translated / Summary / Explained" switch. All three speak their result with the matching Language Voice and show it on the Console screen while it is open.
@@ -131,7 +131,7 @@ Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 has no Mod
 - [ ] Later: Model Provider (Cloud key or Ollama) for users who want a bigger model, and the Result Panel for answers shown as text.
 - [ ] Later: Norwegian Dictation through Whisper; Norwegian Read Aloud once a Voice with a shippable licence exists; the user's own Commands ("standup" opens a link). Decided 2026-12-08 (all gate 0.1.0):
   - **Own Commands** (built on `own-commands`): a phrase after the Wake Word opens a link, an app or a file, runs a Shortcut, or types a snippet. Kept in Settings, edited in the Console's Commands view. Matched before the Decision Model on the whole Instruction (give or take "please", "run", punctuation), so they work without that model; each asks first unless "Ask first" is unticked. Help now says only built-in Commands never type.
-  - **Model Provider**: Ollama, Anthropic and any OpenAI-compatible endpoint. A key is typed only in Settings and kept in the Keychain.
+  - **Model Provider** (built on `model-provider`): Ollama, Anthropic and any OpenAI-compatible endpoint, set in Settings → Model Provider with a Test button; a key is typed only there and kept in the Keychain (service `net.devlex.zpeak.model-provider`), never in settings.json or the log. Anthropic defaults to `claude-opus-5-5` at low effort for Cleanup, with the server-side refusal fallback. Two switches: Tidy Dictation (the Cleanup model pass) and Answer Summarize and Explain. Cleanup waits 1.3 s at most and is accepted only when it stays close to what was said (word edit distance ≤ 35 %, ≤ 50 % under six words, never more than two words longer): measured against Ollama, mistral obeyed a dictated "write a poem" and the guard refused it. Ollama's model is loaded when a Dictation starts, as a cold load took about 4 s; warm, a cleanup took 180–300 ms. Answers come in one request, are spoken sentence by sentence and shown in the Result Panel (a floating panel near the cursor, Copy, Esc). The status line says "Local · Ollama", or "Anthropic · online" while an online provider is set.
   - **Norwegian Dictation**: all three ways, configurable: a Dictation language setting (with a Tray switch), auto-detect, and a second Hotkey.
   - **Windows**: skipped for now (2026-12-08).
 - [ ] Voices tab with downloads from upstream hosts. (Voices view built 2026-12-07; see "Before 0.1.0 ships". Downloads still open.)

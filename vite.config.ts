@@ -13,6 +13,7 @@ export default defineConfig({
         console: resolve(__dirname, "console.html"),
         indicator: resolve(__dirname, "indicator.html"),
         setup: resolve(__dirname, "setup.html"),
+        result: resolve(__dirname, "result.html"),
       },
     },
   },

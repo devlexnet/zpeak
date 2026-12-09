@@ -398,6 +398,10 @@ fn from_model(
     stop: &Arc<AtomicBool>,
     started: Instant,
 ) -> Option<std::sync::mpsc::Receiver<String>> {
+    let provider = app.state::<Store>().get().provider;
+    if provider.answers && provider.kind.is_some() {
+        return from_provider(app, provider, task, text, stop, started);
+    }
     let root = models::locate(app, LANGUAGE_DIR)?;
     let name = match task {
         Task::Summarize(_) => "Summarize",
@@ -452,6 +456,88 @@ fn from_model(
         None
     }
 }
+
+/// Like `from_model`, through the Model Provider: one request, then its sentences in order.
+/// More of the Selection fits than the local model takes, and the answer may run longer.
+fn from_provider(
+    app: &AppHandle,
+    provider: crate::provider::Provider,
+    task: Task,
+    text: String,
+    stop: &Arc<AtomicBool>,
+    started: Instant,
+) -> Option<std::sync::mpsc::Receiver<String>> {
+    let name = match task {
+        Task::Summarize(_) => "Summarize",
+        Task::Explain => "Explain",
+    };
+    indicator::working(app);
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let (first_tx, first_rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    let stopped = stop.clone();
+    let panel_app = app.clone();
+    std::thread::spawn(move || {
+        let key = provider.kind.filter(|k| k.takes_key()).and_then(crate::provider::key);
+        let system = task.system();
+        let input = task.input(&text, PROVIDER_SENTENCES);
+        let ask = crate::provider::Ask { system: &system, user: &input, max_tokens: 4000, quick: false };
+        let answer = match crate::provider::complete(&provider, key.as_deref(), &ask, PROVIDER_WITHIN) {
+            Ok(answer) => answer,
+            Err(err) => {
+                log::warn!("{name}: the Model Provider failed: {err}");
+                let _ = first_tx.send(Err(err));
+                return;
+            }
+        };
+        if stopped.load(Ordering::Relaxed) {
+            let _ = first_tx.send(Err(String::new()));
+            return;
+        }
+        let mut stream = crate::summarize::SentenceStream::default();
+        let mut sentences = stream.push(&answer);
+        sentences.extend(stream.finish());
+        let sentences: Vec<String> = sentences
+            .iter()
+            .filter_map(|s| crate::summarize::tidy(s))
+            .take(task.most() * 2)
+            .collect();
+        log::info!(
+            "{name}: the Model Provider answered {} sentences {} ms after the Hotkey",
+            sentences.len(),
+            started.elapsed().as_millis()
+        );
+        if !sentences.is_empty() {
+            let label = match task {
+                Task::Summarize(_) => "Summary",
+                Task::Explain => "Explain",
+            };
+            crate::result_panel::show(&panel_app, label, &sentences.join(" "));
+        }
+        let _ = first_tx.send(if sentences.is_empty() { Err("the answer was empty".into()) } else { Ok(()) });
+        for s in sentences {
+            let _ = tx.send(s);
+        }
+    });
+    if let Err(err) = load_voice(app) {
+        log::error!("Read Aloud: {err}");
+    }
+    match first_rx.recv() {
+        Ok(Ok(())) => Some(rx),
+        Ok(Err(err)) if !err.is_empty() => {
+            indicator::hint(app, &format!("Model Provider: {err}"));
+            None
+        }
+        _ => {
+            indicator::hide(app);
+            None
+        }
+    }
+}
+
+/// How much of the Selection goes to the Model Provider, in sentences, and how long an answer
+/// may take.
+const PROVIDER_SENTENCES: usize = 400;
+const PROVIDER_WITHIN: std::time::Duration = std::time::Duration::from_secs(45);
 
 /// Passes each sentence on to be spoken, showing it on the Console screen as it starts.
 fn shown(
