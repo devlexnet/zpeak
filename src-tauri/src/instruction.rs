@@ -48,12 +48,16 @@ impl Default for Instructions {
 static ASKED: AtomicU64 = AtomicU64::new(0);
 
 /// The Instruction after the Wake Word, if `transcript` starts with it. Commands are on when
-/// their switch is on and the Decision Model is installed; otherwise Dictation types as always.
+/// their switch is on and the Decision Model is installed, or the user has own Commands;
+/// otherwise Dictation types as always.
 pub fn wake(app: &AppHandle, transcript: &str) -> Option<String> {
-    if !crate::skills::on(app, crate::skills::Skill::Command) {
+    let settings = app.state::<Store>().get();
+    // The user's own Commands need no Decision Model, only the Commands switch.
+    let own = settings.skills.command && !settings.commands.is_empty();
+    if !own && !crate::skills::on(app, crate::skills::Skill::Command) {
         return None;
     }
-    strip_wake(transcript, &app.state::<Store>().get().wake_word).map(str::to_string)
+    strip_wake(transcript, &settings.wake_word).map(str::to_string)
 }
 
 /// "Zpeak, open Safari." → "open Safari". "Z peak" and "Zee peak" count for the default Wake
@@ -109,6 +113,17 @@ pub fn carry_out(app: &AppHandle, instruction: &str) {
         return;
     }
     let instructions = app.state::<Instructions>();
+    // The user's own Commands come first and don't need the Decision Model.
+    let own = app.state::<Store>().get().commands;
+    if let Some(own) = crate::own_commands::find(instruction, &own) {
+        log::info!("Instruction: one of the user's own Commands");
+        match own_action(&own.does, &instructions.catalog.apps()) {
+            Ok(action) if own.ask => ask(app, vec![action]),
+            Ok(action) => run(app, action),
+            Err(say) => indicator::private_hint(app, &say),
+        }
+        return;
+    }
     let Some(root) = models::locate(app, DECISION_DIR) else {
         log::warn!("Instruction: the Decision Model isn't installed");
         indicator::private_hint(app, "Instructions need the Decision Model: see Settings → Skills");
@@ -258,6 +273,38 @@ fn resolve(operation: &str, instruction: &str, apps: &[command::App], shortcuts:
     }
 }
 
+/// The Action an own Command stands for; Err says why it can't run.
+fn own_action(does: &crate::own_commands::Does, apps: &[command::App]) -> Result<Action, String> {
+    use crate::own_commands::Does;
+    Ok(match does {
+        Does::Link(url) => Action::OpenUrl(url.clone()),
+        Does::App(name) => {
+            let wanted = name.to_lowercase();
+            apps.iter()
+                .find(|a| a.name.to_lowercase() == wanted)
+                .cloned()
+                .map(Action::OpenApp)
+                .ok_or_else(|| format!("No app called “{name}”"))?
+        }
+        Does::File(path) => {
+            let path = match path.strip_prefix("~/") {
+                Some(rest) => dirs_home().join(rest),
+                None => std::path::PathBuf::from(path),
+            };
+            if !path.exists() {
+                return Err(format!("{} isn't there any more", path.display()));
+            }
+            Action::OpenPath(path)
+        }
+        Does::Shortcut(name) => Action::RunShortcut(name.clone()),
+        Does::Type(text) => Action::Type(text.clone()),
+    })
+}
+
+fn dirs_home() -> std::path::PathBuf {
+    std::env::var_os("HOME").map(Into::into).unwrap_or_default()
+}
+
 fn control(c: Control) -> Vec<Action> {
     vec![Action::Control(c)]
 }
@@ -322,7 +369,12 @@ fn answer(app: &AppHandle, pick: Option<usize>) {
         log::info!("Instruction: cancelled");
         return;
     };
-    // Off the Hotkey thread: an app's first Automation prompt waits for the user.
+    run(app, action);
+}
+
+/// Runs `action` off the Hotkey thread (an app's first Automation prompt waits for the user)
+/// and says how it went.
+fn run(app: &AppHandle, action: Action) {
     let app = app.clone();
     std::thread::spawn(move || match action.run() {
         Ok(()) => {

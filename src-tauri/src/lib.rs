@@ -3,6 +3,7 @@ mod cache;
 pub mod cleanup;
 pub mod command;
 mod contacts;
+pub mod own_commands;
 mod console;
 pub mod control;
 pub mod decision;
@@ -107,6 +108,7 @@ pub fn run() {
             settings::set_type_live,
             settings::set_read_copied,
             settings::set_check_updates,
+            settings::set_own_commands,
             voices::voice_catalog,
             settings::set_indicator_place,
             settings::set_phrases,
