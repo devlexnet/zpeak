@@ -601,7 +601,7 @@ fn finish_live(
     batch.end();
     if let Err(err) = typed {
         log::warn!("Dictation: couldn't type the end: {err}");
-        rescue(app, &cleaned, held_or(&err, "Couldn't type the end of it"));
+        rescue(app, &cleaned, &held_or(&err, "Couldn't type the end of it"));
         return;
     }
     let process_ms = finished_at.elapsed().as_millis() as i64;
@@ -638,14 +638,19 @@ impl From<&str> for Failure {
     }
 }
 
-/// The hint's reason: a key held down too long, or `otherwise`.
-fn held_or<'a>(err: &str, otherwise: &'a str) -> &'a str {
+/// The hint's reason: a key held down too long (named), no Accessibility, or `otherwise`.
+fn held_or(err: &str, otherwise: &str) -> String {
     if err.contains("modifier key") {
-        "A key was still held down"
+        // "a modifier key was held down (⌥)"
+        let keys = err.split_once('(').map_or("", |(_, k)| k.trim_end_matches(')'));
+        match keys {
+            "" => "A key was still held down".into(),
+            keys => format!("{keys} was still held down"),
+        }
     } else if err.contains("Accessibility") {
-        "Zpeak can't type without Accessibility (System Settings → Privacy & Security)"
+        "Zpeak can't type without Accessibility (System Settings → Privacy & Security)".into()
     } else {
-        otherwise
+        otherwise.into()
     }
 }
 
@@ -653,7 +658,7 @@ fn held_or<'a>(err: &str, otherwise: &'a str) -> &'a str {
 fn type_or_rescue(app: &AppHandle, text: &str) -> Result<(), Failure> {
     paste::type_text(&format!("{text} ")).map_err(|err| {
         log::warn!("Dictation: couldn't type: {err}");
-        rescue(app, text, held_or(&err, "Couldn't type it here"));
+        rescue(app, text, &held_or(&err, "Couldn't type it here"));
         Failure::Rescued
     })
 }
