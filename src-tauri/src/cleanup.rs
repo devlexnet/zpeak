@@ -123,8 +123,141 @@ fn clean_words(
     tokens = drop_stutters(tokens, &mut changes);
     tokens = apply_vocabulary(tokens, vocabulary, is_word, &mut changes);
     let text = render(&tokens);
-    let text = if english { spoken_addresses(&text) } else { text };
+    let text = if english {
+        questions(&spoken_addresses(&text))
+    } else {
+        text
+    };
     (text, changes)
+}
+
+const WH: &[&str] = &["what", "where", "when", "why", "who", "whom", "whose", "which", "how"];
+const WH_IS: &[&str] = &[
+    "what's", "where's", "who's", "how's", "when's", "why's", "what're", "who're",
+];
+const AUX: &[&str] = &[
+    "is",
+    "are",
+    "was",
+    "were",
+    "am",
+    "do",
+    "does",
+    "did",
+    "can",
+    "could",
+    "will",
+    "would",
+    "should",
+    "shall",
+    "may",
+    "might",
+    "must",
+    "have",
+    "has",
+    "had",
+    "isn't",
+    "aren't",
+    "wasn't",
+    "weren't",
+    "don't",
+    "doesn't",
+    "didn't",
+    "can't",
+    "couldn't",
+    "won't",
+    "wouldn't",
+    "shouldn't",
+    "haven't",
+    "hasn't",
+];
+const SUBJECT: &[&str] = &[
+    "i",
+    "you",
+    "we",
+    "he",
+    "she",
+    "it",
+    "they",
+    "there",
+    "this",
+    "that",
+    "these",
+    "those",
+    "the",
+    "a",
+    "an",
+    "your",
+    "my",
+    "our",
+    "his",
+    "her",
+    "their",
+    "its",
+    "someone",
+    "anyone",
+    "anybody",
+    "everyone",
+    "everything",
+    "anything",
+];
+/// Words that lead into a sentence without changing what it is: "So what is left?"
+const LEAD_IN: &[&str] = &[
+    "so", "and", "but", "okay", "ok", "hey", "well", "then", "now", "also", "anyway",
+];
+
+/// Ends English questions with "?" where Parakeet wrote "." (a flat voice, as people dictate):
+/// a question word and a verb ("What is left to build", "Where should I put it"), or a verb
+/// before its subject ("Is the build green", "Can you send it"). A question word before its
+/// subject starts a statement ("What I need is coffee", "When I get home, I'll call").
+pub fn questions(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut start = 0;
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    for (k, &(i, c)) in chars.iter().enumerate() {
+        let at_end = chars.get(k + 1).is_none_or(|&(_, n)| n.is_whitespace());
+        if !matches!(c, '.' | '!' | '?') || !at_end {
+            continue;
+        }
+        let sentence = &text[start..i];
+        out.push_str(sentence);
+        out.push(if c == '.' && is_question(sentence) { '?' } else { c });
+        start = i + c.len_utf8();
+    }
+    out.push_str(&text[start..]);
+    out
+}
+
+fn is_question(sentence: &str) -> bool {
+    let words: Vec<String> = sentence
+        .split_whitespace()
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'')
+                .replace('’', "'")
+                .to_lowercase()
+        })
+        .filter(|w| !w.is_empty())
+        .collect();
+    let words = match words.first() {
+        Some(w) if LEAD_IN.contains(&w.as_str()) => &words[1..],
+        _ => &words[..],
+    };
+    let (Some(first), Some(second)) = (words.first(), words.get(1)) else {
+        return false;
+    };
+    let (first, second) = (first.as_str(), second.as_str());
+    if WH_IS.contains(&first) {
+        return true;
+    }
+    if WH.contains(&first) {
+        // "What is left is the hard part": a second verb makes it a statement.
+        let again = words[2..]
+            .iter()
+            .any(|w| matches!(w.as_str(), "is" | "are" | "was" | "were"));
+        return AUX.contains(&second) && !again
+            || first == "how" && matches!(second, "many" | "much" | "long" | "often" | "far" | "old" | "big");
+    }
+    AUX.contains(&first) && SUBJECT.contains(&second)
 }
 
 /// Endings a spoken "dot" joins: "example dot com" → "example.com".
@@ -425,6 +558,38 @@ mod tests {
 
     fn clean_plain(raw: &str) -> String {
         clean(raw, &[])
+    }
+
+    #[test]
+    fn questions_said_flat_get_their_question_mark() {
+        for (said, written) in [
+            ("What is left to build.", "What is left to build?"),
+            ("So what is left to build.", "So what is left to build?"),
+            (
+                "Where should I put the new settings page.",
+                "Where should I put the new settings page?",
+            ),
+            (
+                "Can you send me the report before Friday.",
+                "Can you send me the report before Friday?",
+            ),
+            ("Is the build green on main.", "Is the build green on main?"),
+            ("Do we need a model for this.", "Do we need a model for this?"),
+            ("How many tests failed.", "How many tests failed?"),
+            ("What's next.", "What's next?"),
+            ("It works. Did you merge it.", "It works. Did you merge it?"),
+            // Statements stay.
+            ("What I need is coffee.", "What I need is coffee."),
+            ("When I get home, I will call.", "When I get home, I will call."),
+            ("What is left is the hard part.", "What is left is the hard part."),
+            ("I wonder what is left.", "I wonder what is left."),
+            ("Could be worse.", "Could be worse."),
+            ("That is amazing!", "That is amazing!"),
+            ("Is it done? Yes.", "Is it done? Yes."),
+            ("Go to example.com.", "Go to example.com."),
+        ] {
+            assert_eq!(questions(said), written);
+        }
     }
 
     #[test]

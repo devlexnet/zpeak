@@ -10,7 +10,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
-- Dictation hears a short sentence as a whole before typing it, so a question cut by a pause keeps its question mark.
+- English questions end with a question mark even when said flat: "what is left to build" types "What is left to build?". A short sentence is also heard as a whole before typing, so a question cut by a pause keeps its sense.
 - Email and web addresses said aloud are written as addresses: "anna at example dot com" types anna@example.com, "example dot com slash docs" types example.com/docs.
 - While you dictate, the Listening Indicator keeps showing your last two sentences until you finish, instead of clearing at each pause as the words are typed.
 
