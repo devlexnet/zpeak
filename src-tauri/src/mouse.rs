@@ -104,6 +104,13 @@ pub fn record_mouse(on: bool) {
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         let tap = loop {
+            // Creating a tap without Accessibility makes macOS show its prompt at once, before
+            // Setup reaches the step that explains it; wait for the grant with a check that
+            // never prompts.
+            if !crate::selection::trusted(false) {
+                std::thread::sleep(Duration::from_secs(2));
+                continue;
+            }
             let app = app.clone();
             let tap = CGEventTap::new(
                 CGEventTapLocation::Session,

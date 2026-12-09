@@ -16,12 +16,13 @@ First public release, for macOS on Apple Silicon. Read Aloud speaks English, Spa
 - **Console**: a window in the style of 1980s broadcast gear, with Read Aloud and Dictation controls, a live waveform and level meter, Voice and microphone choice, and volume. "Play reads" plays the text box as written, as a Summary, Explained or Translated, and shows the result on the screen as it is spoken.
 - **Pronunciations**: tell Read Aloud how to say a word or name.
 - **History** (opt-in): searchable past Dictations with what Cleanup changed, retention of 7 days to forever, export to a text file.
-- **Setup**: permissions, microphone check, speech model download, and a check that each Hotkey reaches Zpeak.
+- **Setup**: permissions, microphone check, speech model download, and a check that each Hotkey reaches Zpeak. The Accessibility and microphone prompts open when their step does, Setup comes forward once a permission is granted, and one click on Continue is enough after coming back from System Settings, even before Setup has noticed the grant. macOS's Accessibility prompt no longer appears at launch, before the step that explains it. The Hotkey check lists only the Hotkeys that are on, and closing Setup midway gives the Hotkeys back.
 - **Help** inside the Console: getting started, FAQ, troubleshooting, Voices and models, what each Skill does and needs, Pronunciations, privacy and data locations.
 - Hotkeys can be any key combination or an extra mouse button.
+- Opening Zpeak while it runs brings the running one forward instead of starting a second copy.
 - **Type as I speak**: Dictation types each phrase when you pause, and shows the words not typed yet inside the Listening Indicator. On by default; off in Settings → Dictation.
 - The Listening Indicator can sit at the bottom or top centre or in any corner of the screen (Settings → Dictation). Its bars are green while listening and blue while working.
-- **Voice Phrases** (opt-in): say "Zpeak start" and "Zpeak stop" (or "end", or "done") to start and finish Dictation, "Zpeak read" to hear the marked text and "Zpeak stop" to stop it. The phrases can be changed. A small on-device keyword spotter (18 MB download) listens while it is on. Setup offers it in its own step.
+- **Voice Phrases** (opt-in): say "Zpeak start" and "Zpeak stop" (or "end", or "done") to start and finish Dictation, "Zpeak read" to hear the marked text and "Zpeak stop" to stop it. The phrases can be changed. A small on-device keyword spotter (18 MB download) listens while it is on. Setup offers it in its own step and ticks off each phrase as it hears it, with a practice box for the dictated words.
 - Dictation never drops what you said without saying so. Text it can't type goes on the clipboard, with a hint. If the microphone stops sending sound, Dictation finishes with what it heard. **Paste Last Dictation** in the menu types the last Dictation again; it's kept in memory only, even with History off.
 
 ### Skills

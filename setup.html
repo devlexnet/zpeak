@@ -79,10 +79,14 @@
 
       <section data-step="phrases">
         <h1>Or just say it</h1>
-        <p>Like "Hey Siri", with nothing to press: say <b>"Zpeak start"</b> to dictate and <b>"Zpeak stop"</b> (or "end", or "done") to finish. <b>"Zpeak read"</b> reads the text you marked; "Zpeak stop" stops it.</p>
-        <p class="muted">Zpeak then listens to the microphone all the time, on this Mac only; nothing it hears is saved or sent. macOS shows the microphone as in use. It's an 18 MB download, and you can turn it off or change the phrases in Settings → Skills.</p>
+        <p>Like "Hey Siri", with nothing to press: say <b>"Zpeak start"</b> to dictate, <b>"Zpeak stop"</b> (or "end", or "done") to finish, and <b>"Zpeak read"</b> to hear the text you marked.</p>
+        <p class="muted">Zpeak then listens all the time, on this Mac only; nothing it hears is saved or sent, and macOS shows the microphone in use. An 18 MB download; change or turn it off in Settings → Skills.</p>
         <label class="phrases-on"><input type="checkbox" id="phrases-on" /> Turn on Voice Phrases</label>
         <p class="status-line" id="phrases-line"></p>
+        <div class="phrases-try" id="phrases-try" hidden>
+          <div class="rows" id="phrase-rows"></div>
+          <textarea id="phrases-box" rows="2" aria-label="Practice box"></textarea>
+        </div>
       </section>
 
       <section data-step="done">

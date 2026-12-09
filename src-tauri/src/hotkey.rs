@@ -45,6 +45,7 @@ pub fn plugin() -> TauriPlugin<Wry> {
 pub fn dispatch(app: &AppHandle, target: Target, pressed: bool) {
     if TESTING.load(Ordering::Relaxed) {
         if pressed {
+            log::info!("Setup: Hotkey {target:?} pressed");
             let _ = app.emit("setup-hotkey", target);
         }
         return;

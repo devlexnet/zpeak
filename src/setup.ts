@@ -69,7 +69,8 @@ function render() {
   });
   $("back").hidden = step === 0;
   $<HTMLButtonElement>("next").textContent = name === "done" ? "Finish" : "Continue";
-  $<HTMLButtonElement>("next").disabled = !canContinue();
+  // Looks disabled but stays clickable: a click re-checks first (see the Continue handler).
+  $("next").setAttribute("aria-disabled", String(!canContinue()));
 
   switch (name) {
     case "welcome":
@@ -193,6 +194,36 @@ interface Skills {
   downloading: { model: unknown; read: number; total: number }[];
 }
 
+type PhraseName = "start" | "stop" | "read";
+const PHRASE_ROWS: [PhraseName, string][] = [
+  ["start", "Starts Dictation"],
+  ["stop", "Finishes it"],
+  ["read", "Reads marked text"],
+];
+/** The user's phrases, and which of them Setup has heard. */
+let phrases: Record<PhraseName, string> | undefined;
+const heardPhrases = new Set<PhraseName>();
+
+function renderPhraseRows() {
+  if (!phrases) return;
+  $("phrase-rows").replaceChildren(
+    ...PHRASE_ROWS.map(([name, what]) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const said = document.createElement("b");
+      said.textContent = `"${phrases![name]}"`;
+      const state = document.createElement("span");
+      state.className = "check";
+      state.dataset.ok = String(heardPhrases.has(name));
+      state.textContent = heardPhrases.has(name) ? "✓ Heard" : "Say it";
+      row.append(label(what), said, state);
+      return row;
+    }),
+  );
+  $<HTMLTextAreaElement>("phrases-box").placeholder =
+    `Say "${phrases.start}", then a sentence, then "${phrases.stop}". Mark words here and say "${phrases.read}".`;
+}
+
 function renderPhrases(skills: Skills) {
   const box = $<HTMLInputElement>("phrases-on");
   const on = skills.switches.voice_phrases;
@@ -200,9 +231,21 @@ function renderPhrases(skills: Skills) {
   const download = skills.downloading.find((d) => d.model === "keywords");
   const line = $("phrases-line");
   if (download) setStatus(line, false, `Downloading… ${mb(download.read)} of ${mb(download.total)}`);
-  else if (on && skills.keywords_installed) setStatus(line, true, 'Listening. Try "Zpeak start" now.');
+  else if (on && skills.keywords_installed) {
+    setStatus(
+      line,
+      true,
+      heardPhrases.size === PHRASE_ROWS.length ? "All Voice Phrases work." : "Listening. Say each phrase below.",
+    );
+  }
   else if (on) setStatus(line, false, "Couldn't download. Turn it off and on to try again.");
   else line.textContent = "";
+  const listening = on && skills.keywords_installed && !download;
+  const wasHidden = $("phrases-try").hidden;
+  $("phrases-try").hidden = !listening;
+  renderPhraseRows();
+  // Dictation types into the focused field, so the words land in the practice box.
+  if (listening && wasHidden) $("phrases-box").focus();
 }
 
 async function setPhrases(on: boolean) {
@@ -212,21 +255,40 @@ async function setPhrases(on: boolean) {
   renderPhrases(next);
 }
 
+/** Permissions Setup has asked for by itself, so going Back doesn't ask again. */
+const asked = new Set<"accessibility" | "microphone">();
+
 // Steps start and stop what they need as they are entered and left.
 async function enter(name: string | undefined) {
   clearInterval(poll);
   stopRecording?.();
   stopRecording = undefined;
-  await invoke("mic_test", { on: name === "microphone" && status.microphone === "granted" });
   await invoke("hotkey_test", { on: name === "hotkeys" });
+  await invoke("mic_test", { on: name === "microphone" && status.microphone === "granted" });
+  // Ask by themselves when the step opens. The microphone alert is not awaited: the poll
+  // below notices the answer, even if the user has moved on.
+  if (name === "accessibility" && !status.accessibility && !asked.has(name)) {
+    asked.add(name);
+    invoke("prompt_accessibility");
+  }
+  if (name === "microphone" && status.microphone === "undetermined" && !asked.has(name)) {
+    asked.add(name);
+    invoke("request_microphone");
+  }
   if (name === "accessibility" || name === "microphone") {
     // macOS has no permission-change event, so watch for the grant.
     poll = window.setInterval(async () => {
       const before = status;
       await refresh();
-      if (name === "microphone" && before.microphone !== "granted" && status.microphone === "granted") {
-        await invoke("mic_test", { on: true });
-      }
+      if (sections[step].dataset.step !== name) return;
+      const granted =
+        name === "accessibility"
+          ? !before.accessibility && status.accessibility
+          : before.microphone !== "granted" && status.microphone === "granted";
+      if (!granted) return;
+      // Back from System Settings or the alert: Setup comes forward, ready for Continue.
+      invoke("focus_setup");
+      if (name === "microphone") await invoke("mic_test", { on: true });
     }, 1000);
   }
   if (name === "model") await invoke("download_model");
@@ -235,7 +297,10 @@ async function enter(name: string | undefined) {
     armHotkeyTimer();
   }
   if (name === "try") $("try-box").focus();
-  if (name === "phrases") renderPhrases(await invoke<Skills>("skills_status"));
+  if (name === "phrases") {
+    phrases = (await invoke<{ phrases: Record<PhraseName, string> }>("get_settings")).phrases;
+    renderPhrases(await invoke<Skills>("skills_status"));
+  }
 }
 
 async function go(to: number) {
@@ -257,12 +322,21 @@ function kbd(text: string) {
 }
 
 $("next").addEventListener("click", async () => {
+  // WebKit slows the permission poll while Setup is hidden behind System Settings, so the
+  // grant may not be seen yet when the user comes back and clicks: check now, not on the
+  // next tick, so one click is enough.
+  if (!canContinue()) {
+    await refresh();
+    if (!canContinue()) return;
+  }
   if (sections[step].dataset.step === "done") return invoke("finish_setup");
   // Download in the background even if the user skipped past the model step.
   if (sections[step].dataset.step === "microphone") invoke("download_model");
   go(step + 1);
 });
 $("back").addEventListener("click", () => go(step - 1));
+// Back in Setup from System Settings or the microphone alert: show the grant at once.
+window.addEventListener("focus", () => status && refresh());
 $("ax-open").addEventListener("click", () => invoke("request_accessibility"));
 $("mic-allow").addEventListener("click", async () => {
   if (status.microphone === "denied") return invoke("open_microphone_settings");
@@ -274,6 +348,10 @@ $("model-retry").addEventListener("click", () => invoke("download_model"));
 $<HTMLInputElement>("phrases-on").addEventListener("change", (e) => setPhrases((e.target as HTMLInputElement).checked));
 listen<Skills>("skills-changed", ({ payload }) => {
   if (sections[step].dataset.step === "phrases") renderPhrases(payload);
+});
+listen<PhraseName>("phrase-heard", async ({ payload }) => {
+  heardPhrases.add(payload);
+  if (sections[step].dataset.step === "phrases") renderPhrases(await invoke<Skills>("skills_status"));
 });
 $("try-sample").addEventListener("click", () => invoke("speak_sample"));
 
