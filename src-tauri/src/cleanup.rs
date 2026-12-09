@@ -122,7 +122,140 @@ fn clean_words(
     }
     tokens = drop_stutters(tokens, &mut changes);
     tokens = apply_vocabulary(tokens, vocabulary, is_word, &mut changes);
-    (render(&tokens), changes)
+    let text = render(&tokens);
+    let text = if english { spoken_addresses(&text) } else { text };
+    (text, changes)
+}
+
+/// Endings a spoken "dot" joins: "example dot com" → "example.com".
+const TLDS: &[&str] = &[
+    "com", "net", "org", "io", "dev", "app", "ai", "co", "no", "se", "dk", "fi", "de", "uk", "eu", "us", "edu", "gov",
+    "me", "info", "xyz", "tech", "cloud", "sh",
+];
+
+/// Words before "at" that are never an email address's start: "look at github.com", "find it
+/// at example.com".
+const NOT_A_NAME: &[&str] = &[
+    "look",
+    "looked",
+    "looking",
+    "find",
+    "found",
+    "check",
+    "see",
+    "read",
+    "go",
+    "it",
+    "you",
+    "me",
+    "us",
+    "them",
+    "him",
+    "her",
+    "this",
+    "that",
+    "here",
+    "there",
+    "available",
+    "online",
+    "live",
+    "hosted",
+    "posted",
+    "published",
+    "docs",
+    "documentation",
+    "website",
+    "site",
+    "page",
+    "stuff",
+    "everything",
+    "more",
+    "details",
+    "info",
+    "out",
+    "up",
+    "is",
+    "are",
+    "was",
+    "be",
+    "sign",
+    "signed",
+    "log",
+    "logged",
+    "work",
+    "works",
+    "working",
+];
+
+/// Email and web addresses said aloud, as Parakeet writes them: "anna at example.com" →
+/// "anna@example.com", "example.com slash docs" → "example.com/docs", and a "dot" Parakeet
+/// left as a word ("example dot com", "anna dot berg at …").
+pub fn spoken_addresses(text: &str) -> String {
+    let mut words: Vec<String> = text.split_whitespace().map(str::to_owned).collect();
+    let bare = |w: &str| w.trim_end_matches(['.', ',', '!', '?', ';', ':']).to_owned();
+    let ends_clause = |w: &str| w.ends_with(['.', ',', '!', '?', ';', ':']);
+    // "x dot y": joined when y is an ending, or an "at" or "dot" follows (an address goes on).
+    let mut i = 1;
+    while i + 1 < words.len() {
+        let next = bare(&words[i + 1]).to_lowercase();
+        let goes_on = words
+            .get(i + 2)
+            .is_some_and(|w| matches!(bare(w).to_lowercase().as_str(), "at" | "dot"));
+        if words[i].eq_ignore_ascii_case("dot")
+            && !ends_clause(&words[i - 1])
+            && !ends_clause(&words[i])
+            && (TLDS.contains(&next.as_str()) || goes_on && !ends_clause(&words[i + 1]))
+        {
+            let joined = format!("{}.{}", words[i - 1], words[i + 1].to_lowercase());
+            words.splice(i - 1..i + 2, [joined]);
+        } else {
+            i += 1;
+        }
+    }
+    // "x at domain" → "x@domain".
+    let mut i = 1;
+    while i + 1 < words.len() {
+        let local = words[i - 1].to_lowercase();
+        let domain = bare(&words[i + 1]);
+        if words[i].eq_ignore_ascii_case("at")
+            && !ends_clause(&words[i - 1])
+            && is_domain(&domain)
+            && local
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+            && !NOT_A_NAME.contains(&local.as_str())
+        {
+            let tail = &words[i + 1][domain.len()..];
+            let joined = format!("{local}@{}{tail}", domain.to_lowercase());
+            words.splice(i - 1..i + 2, [joined]);
+        } else {
+            i += 1;
+        }
+    }
+    // "domain slash path" → "domain/path".
+    let mut i = 1;
+    while i + 1 < words.len() {
+        let before = words[i - 1].clone();
+        let host = before.split('/').next().unwrap_or("");
+        if words[i].eq_ignore_ascii_case("slash") && !ends_clause(&before) && (is_domain(host) || before.contains('/'))
+        {
+            let joined = format!("{before}/{}", words[i + 1].to_lowercase());
+            words.splice(i - 1..i + 2, [joined]);
+        } else {
+            i += 1;
+        }
+    }
+    words.join(" ")
+}
+
+/// "example.com", "mail.devlex.net": letters, digits and hyphens in parts, a known ending.
+fn is_domain(word: &str) -> bool {
+    let parts: Vec<&str> = word.split('.').collect();
+    parts.len() >= 2
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        && TLDS.contains(&parts[parts.len() - 1].to_lowercase().as_str())
 }
 
 fn drop_fillers(tokens: Vec<Token>, changes: &mut Vec<Change>) -> Vec<Token> {
@@ -292,6 +425,38 @@ mod tests {
 
     fn clean_plain(raw: &str) -> String {
         clean(raw, &[])
+    }
+
+    #[test]
+    fn email_and_web_addresses_said_aloud() {
+        assert_eq!(
+            spoken_addresses("Send it to Anna at example.com."),
+            "Send it to anna@example.com."
+        );
+        assert_eq!(
+            spoken_addresses("Mail anna dot berg at devlex dot net"),
+            "Mail anna.berg@devlex.net"
+        );
+        assert_eq!(
+            spoken_addresses("Go to example.com slash docs."),
+            "Go to example.com/docs."
+        );
+        assert_eq!(
+            spoken_addresses("Open example dot com slash docs slash api"),
+            "Open example.com/docs/api"
+        );
+        // Not addresses.
+        assert_eq!(
+            spoken_addresses("Look at github.com today."),
+            "Look at github.com today."
+        );
+        assert_eq!(spoken_addresses("Find it at example.com."), "Find it at example.com.");
+        assert_eq!(spoken_addresses("We met at noon."), "We met at noon.");
+        assert_eq!(spoken_addresses("Put a dot at the end."), "Put a dot at the end.");
+        assert_eq!(
+            spoken_addresses("It was a slash and burn plan."),
+            "It was a slash and burn plan."
+        );
     }
 
     #[test]

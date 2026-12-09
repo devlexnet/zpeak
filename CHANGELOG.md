@@ -10,6 +10,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- Dictation hears a short sentence as a whole before typing it, so a question cut by a pause keeps its question mark.
+- Email and web addresses said aloud are written as addresses: "anna at example dot com" types anna@example.com, "example dot com slash docs" types example.com/docs.
 - While you dictate, the Listening Indicator keeps showing your last two sentences until you finish, instead of clearing at each pause as the words are typed.
 
 ### Fixed
