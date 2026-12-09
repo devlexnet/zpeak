@@ -174,6 +174,10 @@
                 <span>Speed</span>
                 <span class="speed"><input type="range" id="speed" min="0.5" max="2" step="0.05" /><output id="speed-value"></output></span>
               </label>
+              <label class="row">
+                <span>Read what I just copied <span class="sub">when nothing is marked, for terminals such as herdr or tmux that copy their own selection</span></span>
+                <input type="checkbox" id="read-copied" />
+              </label>
 
               <h3>Dictation</h3>
               <label class="row"><span>Microphone</span><select id="mic-all"></select></label>
@@ -346,7 +350,7 @@
                   <h4>Does anything leave my Mac?</h4>
                   <p>No. Read Aloud, Dictation and every Skill run on this Mac. The only network use is downloading models: the speech model during Setup, and a Skill's model when you turn it on or first use it, each from its public host and checked against a fixed fingerprint.</p>
                   <h4>Does Zpeak use my clipboard?</h4>
-                  <p>Only in two cases: to type a Dictation, where it pastes the text and then puts your clipboard back, and when you press Copy in History. Reading the Selection never uses the clipboard.</p>
+                  <p>Only in two cases: to type a Dictation, where it pastes the text and then puts your clipboard back, and when you press Copy in History. Reading the Selection never uses the clipboard, unless you turn on <b>Read what I just copied</b> in Settings: then, when nothing is marked, Read Aloud reads what you copied in the last 10 seconds.</p>
                   <h4>Why does nothing happen when I press Read Aloud?</h4>
                   <p>Zpeak needs Accessibility permission to read the Selection, and the text must be marked. If nothing is marked, Zpeak shows "No text selected".</p>
                   <h4>Can Dictation write a word my way?</h4>
@@ -364,7 +368,7 @@
                   <p>With a laptop's lid closed, its built-in microphone records only silence. Automatic picks a headset instead; if you chose the built-in mic in Settings, switch to Automatic or your headset.</p>
                   <p>If the text didn't land where you wanted it, for example because another window took the focus, choose <strong>Paste Last Dictation</strong> from Zpeak's menu-bar menu. Zpeak keeps the last Dictation in memory until it quits, even with History off. When Zpeak can't type at all, it puts the text on the clipboard and says so: press ⌘V. If the microphone stops sending sound, Dictation stops and types what it heard until then.</p>
                   <h4>Read Aloud doesn't read text in my terminal</h4>
-                  <p>Terminals don't share their Selection through Accessibility. In Ghostty, Zpeak reads Ghostty's own selection. Programs that draw their own selection inside the terminal, such as tmux with the mouse on, need Shift+drag to make a selection Ghostty knows about. iTerm2 is not supported yet.</p>
+                  <p>Terminals don't share their Selection through Accessibility. In Ghostty, Zpeak reads Ghostty's own selection. Programs that draw their own selection inside the terminal, such as tmux with the mouse on, need Shift+drag to make a selection Ghostty knows about, or turn on <b>Read what I just copied</b> in Settings → Read Aloud: when nothing is marked, Read Aloud then reads what the terminal copied in the last 10 seconds. iTerm2 is not supported yet.</p>
                   <h4>A Hotkey moves windows instead</h4>
                   <p>Window managers such as Rectangle use many ⌃⌥ keys. Zpeak's defaults avoid Rectangle's, but if a Hotkey still clashes, set a new one in Settings. A side mouse button works too.</p>
                   <h4>"Open Setup to download the speech model"</h4>
