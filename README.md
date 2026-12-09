@@ -22,21 +22,23 @@
 ## What it does
 
 - **Read Aloud**: mark text in any app and press <kbd>⌃⌥R</kbd>. Zpeak reads it with a bundled neural Voice. Press again to stop.
-- **Dictation**: tap <kbd>⌃⌥S</kbd>, talk, and tap again (or hold it while you talk). Zpeak types what you said where your cursor is, without the "um"s.
+- **Dictation**: tap <kbd>⌃⌥S</kbd>, talk, and tap again (or hold it while you talk). Zpeak types what you said where your cursor is, without the "um"s. It understands 25 European languages out of the box and about 100 with Whisper (a 770 MB download), and can detect which one you speak. Or turn on Voice Phrases and say "Zpeak start" and "Zpeak stop".
 - **Skills**, each optional and switched in Settings → Skills:
   - **Summarize** (<kbd>⌃⌥M</kbd>): hear a text's key points instead of all of it.
   - **Explain** (<kbd>⌃⌥X</kbd>): hear briefly what a word, name, command or passage means. Uses a local language model (a 2.5 GB download).
   - **Translate** (<kbd>⌃⌥L</kbd>): translate the Selection between English, Spanish, French, Italian and Portuguese, or say "Zpeak, translate to Spanish:" while dictating. Translations are spoken in all five languages.
-  - **Commands**: start a Dictation with "Zpeak" to open an app, change the volume or run a Shortcut. Every Command asks first.
+  - **Commands**: start a Dictation with "Zpeak" to open an app, change the volume or run a Shortcut. Every built-in Command asks first. Add your own in the Console: "Zpeak, standup" opens a link.
+- **Model Provider** (optional): Ollama on your Mac, Anthropic, or any OpenAI-compatible service, for bigger-model Summaries and Explanations and a Cleanup pass over each Dictation.
 - **The Console**: a small window in the style of 1980s broadcast gear, opened from the menu bar. Read or dictate into its text box, pick a Voice and a microphone, and reach History, Pronunciations, Settings and Help.
 
 Every Hotkey can be changed, and a side mouse button works too. Zpeak lives in the menu bar; it has no Dock icon unless the Console is open.
 
 ## Private by design
 
-- Speech is turned into text, and text into speech, **on your Mac**, and so is every Skill. Nothing you read or say is sent anywhere.
+- Speech is turned into text, and text into speech, **on your Mac**, and so is every Skill. Nothing you read or say is sent anywhere, unless you set a cloud Model Provider; then only the text it works on goes to it, and its key stays in the Keychain.
 - Audio is never saved. Dictation History is **off** unless you turn it on, and you choose how long it keeps entries.
-- The only downloads are models: the speech model in Setup, and a Skill's model when you turn it on or first use it. Each comes once from its public host and is checked against a pinned SHA-256.
+- The only downloads are models: the speech model in Setup, and a model when you turn on a Skill or a Dictation language, or first use it. Each comes once from its public host and is checked against a pinned SHA-256.
+- If you allow it in Setup, Zpeak asks GitHub once a day whether a newer version is out.
 
 ## Install
 
@@ -72,7 +74,7 @@ A name you both dictate and listen to, such as your own, usually belongs in both
 
 ## Status
 
-Zpeak is early. Working now: Read Aloud, Dictation, the Console, History, Pronunciations, Setup and the Skills (Summarize, Explain, Translate and Commands), on macOS. Zpeak speaks American and British English, Spanish, French, Italian and Brazilian Portuguese, and understands English. Planned: Windows and Linux. The plan is in [docs/SPEC.md](docs/SPEC.md).
+Zpeak is early. Working now: Read Aloud, Dictation, the Console, History, Pronunciations, Setup and the Skills (Summarize, Explain, Translate and Commands), on macOS. Zpeak speaks American and British English, Spanish, French, Italian and Brazilian Portuguese, and understands about 100 languages. Planned: Windows and Linux. The plan is in [docs/SPEC.md](docs/SPEC.md).
 
 ## How it works
 
@@ -128,4 +130,4 @@ Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Pl
 
 ## Credits and license
 
-Zpeak is [MIT licensed](LICENSE). It stands on [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) for its Voice, [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC-BY-4.0) for Dictation, [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and [Tauri](https://tauri.app). Its Skills use [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) (Apache 2.0) through [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT), Mozilla's [Firefox translation models](https://github.com/mozilla/translations) (MPL-2.0) through [fxtranslate](https://crates.io/crates/fxtranslate) (MPL-2.0), and a Decision Model built on [ModernBERT](https://huggingface.co/answerdotai/ModernBERT-base) (Apache 2.0). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Zpeak is [MIT licensed](LICENSE). It stands on [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) for its Voice, [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC-BY-4.0) and [OpenAI Whisper](https://github.com/openai/whisper) (MIT) for Dictation, [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and [Tauri](https://tauri.app). Its Skills use [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) (Apache 2.0) through [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT), Mozilla's [Firefox translation models](https://github.com/mozilla/translations) (MPL-2.0) through [fxtranslate](https://crates.io/crates/fxtranslate) (MPL-2.0), and a Decision Model built on [ModernBERT](https://huggingface.co/answerdotai/ModernBERT-base) (Apache 2.0). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
