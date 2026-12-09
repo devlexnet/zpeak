@@ -4,7 +4,7 @@
 
 These are done once. Items marked **(owner)** need the repository owner, because they publish something or change repository settings.
 
-- [ ] Decide the open "Decide:" items in [SPEC.md](SPEC.md#open-items), at least stable signing and the budget breaks.
+- [ ] Decide the open "Decide:" items in [SPEC.md](SPEC.md#open-items), at least the budget breaks.
 - [ ] **(owner)** Make the repository public: Settings → General → Danger Zone → Change visibility.
 - [ ] **(owner)** Add a description, the website and topics (macos, text-to-speech, dictation, speech-recognition, tauri, rust, on-device) under About on the repository page.
 - [ ] **(owner)** Upload a social preview image (Settings → General → Social preview); `site/images/console-read.png` fits.
@@ -22,6 +22,6 @@ These are done once. Items marked **(owner)** need the repository owner, because
 4. Update the screenshots in `site/images/` if the windows changed.
 5. Optional: run the Release workflow by hand (Actions → Release → Run workflow) on `main`. It builds the DMG without releasing it and keeps it as a workflow artifact, to check the CI build before tagging.
 6. Commit, then tag: `git tag v0.1.0 && git push origin main v0.1.0`. **(owner)**
-7. The Release workflow checks that the tag matches the app's version, builds the DMG and creates a **draft** release with the version's CHANGELOG section, the "Open Anyway" step, the DMG, its `.sha256` and the crate licences (`THIRD_PARTY_LICENSES.md`), and, while the repository is public, a build attestation. Check the draft and publish it. **(owner)**
+7. The Release workflow checks that the tag matches the app's version, builds the DMG and creates a **draft** release with the version's CHANGELOG section, the signed and notarized DMG, its `.sha256` and the crate licences (`THIRD_PARTY_LICENSES.md`), and, while the repository is public, a build attestation. Check the draft and publish it. **(owner)**
 
-Releases are unsigned until signing is decided; the notes repeat the README's "Open Anyway" step for that reason.
+Signing uses the Developer ID Application certificate of team AA4BN76SVR and an App Store Connect API key, stored in the repository as secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_API_KEY_P8`) and variables (`APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID`, `APPLE_API_KEY`, `APPLE_API_ISSUER`). The certificate expires in December 2027: make a new one on developer.apple.com, export it as .p12 and replace the two certificate secrets. If the key leaks, revoke it in App Store Connect → Users and Access → Integrations and store a new one.

@@ -21,4 +21,4 @@ Only the latest release gets fixes.
 - Audio is never written to disk. History (off by default) is stored locally in `~/Library/Application Support/net.devlex.zpeak/history.sqlite`.
 - The log (`~/Library/Logs/net.devlex.zpeak/Zpeak.log`) holds timings and errors, never the text you read or dictate.
 - Each release lists the DMG's SHA-256, and releases from the public repository carry a GitHub build attestation (`gh attestation verify Zpeak_….dmg -R devlexnet/zpeak`).
-- Builds are not yet signed or notarised by Apple. Download Zpeak only from this repository's Releases page.
+- Releases are signed with the maintainer's Developer ID and notarised by Apple, so macOS checks them before the first open (`spctl -a -vv /Applications/Zpeak.app` shows the signer). Download Zpeak only from this repository's Releases page.
