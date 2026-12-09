@@ -110,6 +110,8 @@ pub fn carry_out(app: &AppHandle, instruction: &str) {
     }
     let instructions = app.state::<Instructions>();
     let Some(root) = models::locate(app, DECISION_DIR) else {
+        log::warn!("Instruction: the Decision Model isn't installed");
+        indicator::private_hint(app, "Instructions need the Decision Model: see Settings → Skills");
         return;
     };
     let model = match instructions

@@ -19,6 +19,7 @@ First public release, for macOS on Apple Silicon. Read Aloud speaks English, Spa
 - **Setup**: permissions, microphone check, speech model download, and a check that each Hotkey reaches Zpeak.
 - **Help** inside the Console: getting started, FAQ, troubleshooting, Voices and models, what each Skill does and needs, Pronunciations, privacy and data locations.
 - Hotkeys can be any key combination or an extra mouse button.
+- Dictation never drops what you said without saying so. Text it can't type goes on the clipboard, with a hint. If the microphone stops sending sound, Dictation finishes with what it heard. **Paste Last Dictation** in the menu types the last Dictation again; it's kept in memory only, even with History off.
 
 ### Skills
 
