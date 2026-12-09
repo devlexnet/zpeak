@@ -6,7 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [0.1.0] - not yet released
 
-First public release, for macOS on Apple Silicon. Read Aloud speaks English, Spanish and Brazilian Portuguese; Dictation understands English.
+First public release, for macOS on Apple Silicon. Read Aloud speaks American and British English, Spanish, French, Italian and Brazilian Portuguese; Dictation understands English.
 
 ### Added
 
@@ -25,6 +25,7 @@ First public release, for macOS on Apple Silicon. Read Aloud speaks English, Spa
 - **Voice Phrases** (opt-in): say "Zpeak start" and "Zpeak stop" (or "end", or "done") to start and finish Dictation, "Zpeak read" to hear the marked text and "Zpeak stop" to stop it. The phrases can be changed. A small on-device keyword spotter (18 MB download) listens while it is on. Setup offers it in its own step and ticks off each phrase as it hears it, with a practice box for the dictated words.
 - The menu-bar icon shows what Zpeak is doing: its speed lines pulse while it speaks, and dots fill in while a Skill thinks or Dictation finishes. Click it to stop speaking.
 - The Vocabulary's fix for one-letter slips never rewrites a real English word: with "Docker" in the Vocabulary, "locker" stays "locker".
+- **French and Italian speech**: Read Aloud reads French and Italian text, and translations into them, with Kokoro's French and Italian Voices and Zpeak's own pronunciation rules, as for Spanish and Portuguese.
 - **British Voices**: four female and four male British English Voices, reading with British pronunciation from Kokoro's British lexicon, in the one bundled model.
 - **Voices** in the Console lists every Voice by language with a sample, and lets you choose your English Voice.
 - **Read what I just copied** (opt-in, Settings → Read Aloud): when nothing is marked, Read Aloud reads what you copied in the last 10 seconds, for terminal programs such as herdr or tmux that copy their own selection.
@@ -36,7 +37,7 @@ Each is optional and runs on the Mac; turn them on or off, and download their mo
 
 - **Summarize**: mark text and press ⌃⌥M to hear its key sentences instead of all of it, with nothing to download. With the Language Model installed (2.5 GB), it speaks a written summary instead, starting about half a second after the Hotkey for a page. Short or Longer, set in Settings.
 - **Explain**: with the Language Model installed, mark a word, a name, a sentence or a command and press ⌃⌥X to hear briefly what it is or means.
-- **Translate**: mark text and press ⌃⌥L to translate it between English, Spanish, French, Italian and Portuguese, with Firefox's translation models (about 48 MB per language, downloaded on first use). Translations into English, Spanish and Portuguese are spoken; French and Italian show in the Console until Zpeak can speak them. In Dictation, "Zpeak, translate to Spanish: …" types the rest in Spanish, and the Console's Type in switch translates every Dictation.
+- **Translate**: mark text and press ⌃⌥L to translate it between English, Spanish, French, Italian and Portuguese, with Firefox's translation models (about 48 MB per language, downloaded on first use). Translations are spoken in all five languages. In Dictation, "Zpeak, translate to Spanish: …" types the rest in Spanish, and the Console's Type in switch translates every Dictation.
 - **Commands**: start a Dictation with "Zpeak" and the rest is carried out instead of typed: open an app or a file, change the volume, run one of your Shortcuts. Every Command asks first (Return to go ahead, Esc to cancel) and none deletes, sends or types anything. Uses Zpeak's Decision Model (290 MB), downloaded when Commands is turned on.
 
 [Unreleased]: https://github.com/devlexnet/zpeak/compare/v0.1.0...HEAD

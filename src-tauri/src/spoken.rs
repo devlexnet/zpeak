@@ -34,11 +34,20 @@ pub fn sentences(text: &str, rules: &Rules) -> Vec<String> {
     while i < chars.len() {
         let c = chars[i];
         if c.is_alphabetic() {
-            let start = i;
-            while i < chars.len() && chars[i].is_alphabetic() {
+            // An elision joins its word: "l'homme", "d'arancia" are said as one word.
+            let mut word = String::new();
+            while i < chars.len()
+                && (chars[i].is_alphabetic()
+                    || (matches!(chars[i], '\'' | '’')
+                        && !word.is_empty()
+                        && chars.get(i + 1).is_some_and(|c| c.is_alphabetic())))
+            {
+                if chars[i].is_alphabetic() {
+                    word.push(chars[i]);
+                }
                 i += 1;
             }
-            say(&mut current, &chars[start..i].iter().collect::<String>());
+            say(&mut current, &word);
             continue;
         }
         if c.is_ascii_digit() {

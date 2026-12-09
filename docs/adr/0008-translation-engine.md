@@ -72,6 +72,12 @@ Portuguese next, not Italian: Kokoro's Portuguese Voices (`pf_dora`, `pm_alex`, 
 - **Speed**: as Spanish, about 0.15 s of synthesis per second of speech.
 - **In the app** (accepted by the user after listening, 2026-11-18): as Spanish, with `pf_dora` or `pm_alex` by the English Voice's gender. `pm_santa` is not used.
 
+Italian and French followed on 2026-12-07, the same way (`italian.rs`, `french.rs`), with no word list to measure against, so measured only by Parakeet hearing the speech back (`examples/french_italian.rs`, six sentences each, one with a year, numbers and a decimal):
+
+- **Italian**: c, g and sc soften before e and i; gn, gli, qu and z are single sounds; s between vowels or before a voiced consonant is z; doubled letters stay long. Stress falls on the second-to-last syllable unless a final accent says otherwise, so words stressed earlier ("telefono", "musica") are stressed wrong; e and o are open only when written è and ò. Parakeet heard 71 of 74 words from `if_sara` and 72 of 74 from `im_nicola`, by the English Voice's gender.
+- **French**: rules for silent final letters (e, and s, x, z, t, d, p, g), vowel groups ("eau", "ou", "oi", "ai", "eu"), nasal vowels before n or m, ch, gn, ç, soft c and g, qu, ph, "tion", "ill", and "-er" as é; about 80 common short words whose spelling misleads ("les", "est", "femme", "monsieur") are listed with their sounds. Stress on the last syllable. Known misses: verb endings "-ent" said as ɑ̃ ("ils parlent"), no liaison, and loanwords. Parakeet heard 72 of 76 words from `ff_siwis`, Kokoro's only French Voice, used whatever the English Voice's gender.
+- **Elisions**: "l'homme", "d'arancia" and "c'est" are joined into one word before the rules see them (`spoken.rs`).
+
 ## Consequences
 
 - The Translate slice adds the fxtranslate dependency, a Zpeak-hosted model release (eight files, about 295 MB in all, each downloaded on first use) and the byte-piece fix.
