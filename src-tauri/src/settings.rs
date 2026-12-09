@@ -46,6 +46,32 @@ pub struct Settings {
     pub summary_length: crate::summarize::Length,
     pub skills: Skills,
     pub translation: Translation,
+    /// Dictation types each settled phrase while the user is still talking.
+    pub type_live: bool,
+    /// What to say instead of pressing a Hotkey, when the Voice Phrases Skill is on.
+    pub phrases: Phrases,
+}
+
+/// The Voice Phrases (SPEC → Voice Phrases).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Phrases {
+    /// Starts Dictation.
+    pub start: String,
+    /// Finishes Dictation, or stops Read Aloud.
+    pub stop: String,
+    /// Reads the Selection aloud.
+    pub read: String,
+}
+
+impl Default for Phrases {
+    fn default() -> Self {
+        Self {
+            start: "Zpeak start".into(),
+            stop: "Zpeak stop".into(),
+            read: "Zpeak read".into(),
+        }
+    }
 }
 
 /// Translate's languages (GLOSSARY: Target Language, Fallback Language).
@@ -80,6 +106,8 @@ pub struct Skills {
     pub command: bool,
     /// The shared Language Model: Better Summarize and Explain.
     pub language_model: bool,
+    /// Voice Phrases keep the microphone open, so they are off until the user turns them on.
+    pub voice_phrases: bool,
 }
 
 impl Default for Skills {
@@ -90,6 +118,7 @@ impl Default for Skills {
             translate: true,
             command: true,
             language_model: true,
+            voice_phrases: false,
         }
     }
 }
@@ -117,6 +146,8 @@ impl Default for Settings {
             summary_length: Default::default(),
             skills: Skills::default(),
             translation: Translation::default(),
+            type_live: true,
+            phrases: Phrases::default(),
         }
     }
 }
@@ -300,8 +331,30 @@ pub fn microphones(store: tauri::State<'_, Store>) -> Microphones {
 }
 
 #[tauri::command]
-pub fn set_microphone(store: tauri::State<'_, Store>, name: Option<String>) {
-    store.update(|s| s.microphone = name);
+pub fn set_microphone(app: AppHandle, name: Option<String>) {
+    app.state::<Store>().update(|s| s.microphone = name);
+    // Voice Phrases listen on the chosen microphone too.
+    crate::listen::restart(&app);
+}
+
+#[tauri::command]
+pub fn set_type_live(store: tauri::State<'_, Store>, on: bool) {
+    store.update(|s| s.type_live = on);
+}
+
+/// Saves the Voice Phrases after checking the keyword spotter can listen for them.
+#[tauri::command]
+pub fn set_phrases(app: AppHandle, phrases: Phrases) -> Result<Phrases, String> {
+    let tidy = |p: &str| p.split_whitespace().collect::<Vec<_>>().join(" ");
+    let phrases = Phrases {
+        start: tidy(&phrases.start),
+        stop: tidy(&phrases.stop),
+        read: tidy(&phrases.read),
+    };
+    crate::listen::check(&[&phrases.start, &phrases.stop, &phrases.read])?;
+    app.state::<Store>().update(|s| s.phrases = phrases.clone());
+    crate::listen::restart(&app);
+    Ok(phrases)
 }
 
 #[cfg(test)]

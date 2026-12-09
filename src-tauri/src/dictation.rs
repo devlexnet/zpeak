@@ -2,8 +2,9 @@
 //! Instruction carried out when it starts with the Wake Word.
 //!
 //! Tap the Hotkey to start and again to finish, or hold it while talking.
-//! Long dictations are decoded at pauses while the user is still talking, so
-//! finishing only waits for the last stretch.
+//! Dictations are decoded at pauses while the user is still talking: each settled phrase is
+//! typed at once (Settings: "Type as I speak"), the words not yet settled show in the Listening
+//! Indicator, and finishing only waits for the last stretch.
 //!
 //! What the user said is never lost silently: if typing it fails, it goes on the clipboard and a
 //! hint says so; if the microphone stops sending sound, Dictation finishes with what it heard;
@@ -23,15 +24,20 @@ use crate::mic::{Mic, Recording};
 use crate::recognizer::{Recognizer, PARAKEET_DIR};
 use crate::settings::Store;
 use crate::translate::{self, Language};
-use crate::{cleanup, history, hotkey, indicator, instruction, models, paste, selection, setup, skills};
+use crate::{cleanup, history, hotkey, indicator, instruction, listen, models, paste, selection, setup, skills};
 
 /// Held longer than this, the Hotkey works push-to-talk: release finishes.
 const HOLD: Duration = Duration::from_millis(350);
 /// Shorter recordings are treated as an accidental press.
 const MIN_SPEECH: Duration = Duration::from_millis(300);
-/// Decode early only at a pause this long, after at least `MIN_SEGMENT` of audio.
-const PAUSE: Duration = Duration::from_millis(700);
-const MIN_SEGMENT: Duration = Duration::from_secs(6);
+/// Settle a phrase at a pause this long, after at least `MIN_SEGMENT` of audio.
+const PAUSE: Duration = Duration::from_millis(600);
+const MIN_SEGMENT: Duration = Duration::from_secs(3);
+/// Without a pause, settle at the quietest moment once this much is waiting, so the preview's
+/// re-decoding stays short and no stretch is decoded all at once at the end.
+const MAX_SEGMENT: Duration = Duration::from_secs(20);
+/// How often the preview is decoded again, at most.
+const PREVIEW_EVERY: Duration = Duration::from_millis(600);
 /// A microphone that sends nothing for this long has stopped (unplugged, asleep, taken over).
 /// A Bluetooth headset can take a couple of seconds to switch to its microphone, so the first
 /// sound gets longer.
@@ -75,11 +81,39 @@ struct Session {
     early_thread: JoinHandle<Option<Arc<Recognizer>>>,
 }
 
-/// Text decoded at pauses so far, and where the undecoded audio starts.
+/// Text decoded at pauses so far, where the undecoded audio starts, and what was typed of it.
 #[derive(Default)]
 struct Early {
     text: Vec<String>,
     cut: usize,
+    /// How many of `text` were typed while the user talked.
+    typed: usize,
+    /// What was typed, after Cleanup.
+    typed_text: Vec<String>,
+    changes: Vec<Change>,
+    live: Live,
+    /// The clipboard, saved once for all of this Dictation's pastes.
+    batch: Option<paste::Batch>,
+}
+
+/// Whether settled phrases are typed while the user talks.
+#[derive(Default, PartialEq)]
+enum Live {
+    /// Not until the first phrase shows whether this is an Instruction.
+    #[default]
+    Undecided,
+    On,
+    Off,
+}
+
+/// What typing while the user talks needs.
+struct Typing {
+    app: AppHandle,
+    allowed: bool,
+    vocabulary: Vec<String>,
+    wake_word: String,
+    /// The Voice Phrase that ends Dictation, removed from what is typed.
+    stop: Option<String>,
 }
 
 /// Locks even after a panic elsewhere: the data is plain text, still worth keeping.
@@ -96,6 +130,11 @@ pub fn press(app: &AppHandle) {
         State::Recording(_) => finish(app, &mut state, None),
         State::Finishing => {}
     }
+}
+
+/// Whether Dictation is listening.
+pub fn recording(app: &AppHandle) -> bool {
+    matches!(&*lock(&app.state::<Dictation>().state), State::Recording(_))
 }
 
 /// The Console's Record key: starts Dictation, or finishes it.
@@ -118,6 +157,10 @@ pub fn cancel(app: &AppHandle) {
     if let State::Recording(session) = std::mem::replace(&mut *state, State::Idle) {
         session.stop_early.store(true, Ordering::Relaxed);
         session.mic.stop();
+        // What was already typed stays; the clipboard goes back.
+        if let Some(batch) = lock(&session.early).batch.take() {
+            batch.end();
+        }
         hotkey::grab_escape(app, false);
         indicator::hide(app);
         console::status(app, Status::Ready);
@@ -167,6 +210,16 @@ fn start(app: &AppHandle, dictation: &Dictation) -> Session {
     let early = Arc::new(Mutex::new(Early::default()));
     let stop_early = Arc::new(AtomicBool::new(false));
     let (rec, e, stop) = (mic.recording.clone(), early.clone(), stop_early.clone());
+    let settings = app.state::<Store>().get();
+    let typing = Typing {
+        app: app.clone(),
+        // A Dictation translated before typing is typed whole at the end.
+        allowed: settings.type_live
+            && !(settings.translation.type_in.is_some() && skills::on(app, skills::Skill::Translate)),
+        vocabulary: settings.vocabulary,
+        wake_word: settings.wake_word,
+        stop: stop_phrase(app),
+    };
     // Returns the model, so finishing uses the one it held all along: the idle unloader can't
     // take it away between the two, however long the dictation ran.
     let early_thread = std::thread::spawn(move || {
@@ -174,7 +227,7 @@ fn start(app: &AppHandle, dictation: &Dictation) -> Session {
             .get_or_load(|| Recognizer::load(&root.ok_or("Parakeet model not found; run scripts/fetch-models.sh")?));
         match model {
             Ok(model) => {
-                decode_at_pauses(&model, &rec, &e, &stop);
+                decode_while_talking(&model, &rec, &e, &stop, &typing);
                 Some(model)
             }
             Err(err) => {
@@ -301,12 +354,26 @@ fn complete(
     note: Option<&str>,
 ) {
     let speech_ms = (recording.len() as u64 * 1000 / u64::from(recording.rate().max(1))) as i64;
-    let result = transcribe_rest(app, recording, early, stop_early, early_thread);
-    if let Ok(text) = &result {
-        if !text.is_empty() {
-            *lock(&app.state::<Dictation>().last) = Some(text.clone());
+    let heard = transcribe_rest(app, recording, early, stop_early, early_thread);
+    let stop = stop_phrase(app);
+    let unstopped = |text: &str| match &stop {
+        Some(phrase) => listen::strip_end(text, phrase).to_string(),
+        None => text.to_string(),
+    };
+    if let Ok(heard) = &heard {
+        if !heard.all.is_empty() {
+            *lock(&app.state::<Dictation>().last) = Some(heard.all.clone());
         }
     }
+    let heard = match heard {
+        Ok(heard) if !heard.typed.is_empty() => {
+            let rest = unstopped(&heard.rest);
+            return finish_live(app, heard, &rest, speech_ms, finished_at, note);
+        }
+        Ok(heard) => Ok(unstopped(&heard.all)),
+        Err(err) => Err(err),
+    };
+    let result = heard;
     let settings = app.state::<Store>().get();
     // "Zpeak, translate to Spanish: …" types the rest in Spanish, with or without Commands.
     let once = result
@@ -391,6 +458,53 @@ fn complete(
     }
 }
 
+/// The Voice Phrase that ends Dictation, when Voice Phrases are on.
+fn stop_phrase(app: &AppHandle) -> Option<String> {
+    skills::on(app, skills::Skill::VoicePhrases).then(|| app.state::<Store>().get().phrases.stop)
+}
+
+/// Ends a Dictation that was partly typed while the user talked: types the rest.
+fn finish_live(app: &AppHandle, heard: Heard, rest: &str, speech_ms: i64, finished_at: Instant, note: Option<&str>) {
+    let vocabulary = app.state::<Store>().get().vocabulary;
+    let (cleaned, mut changes) = if rest.trim().is_empty() {
+        (String::new(), Vec::new())
+    } else {
+        cleanup::clean_with_changes(rest, &vocabulary)
+    };
+    let mut all = heard.typed;
+    if !cleaned.is_empty() {
+        all.push(cleaned.clone());
+    }
+    let text = all.join(" ");
+    *lock(&app.state::<Dictation>().last) = Some(text.clone());
+    indicator::hide(app);
+    let mut batch = heard.batch.unwrap_or_else(paste::Batch::begin);
+    let typed = if cleaned.is_empty() {
+        Ok(())
+    } else {
+        batch.type_text(&format!("{cleaned} "))
+    };
+    batch.end();
+    if let Err(err) = typed {
+        log::warn!("Dictation: couldn't type the end: {err}");
+        rescue(app, &cleaned, "Couldn't type the end of it");
+        return;
+    }
+    let process_ms = finished_at.elapsed().as_millis() as i64;
+    let typed_into = selection::frontmost().map(|(_, name, _)| name).unwrap_or_default();
+    log::info!(
+        "Dictation: typed {} chars into {typed_into}, {} of them while talking, {process_ms} ms after finishing",
+        text.chars().count(),
+        text.chars().count() - cleaned.chars().count()
+    );
+    if let Some(note) = note {
+        indicator::hint_for(app, note, FAILURE_HINT);
+    }
+    let mut all_changes = heard.changes;
+    all_changes.append(&mut changes);
+    history::record(app, &typed_into, &text, speech_ms, process_ms, &all_changes);
+}
+
 enum Failure {
     /// Typing failed and the text went on the clipboard instead.
     Rescued,
@@ -449,13 +563,25 @@ fn translated(app: &AppHandle, text: &str, to: Language) -> Result<Option<(Langu
     }
 }
 
+/// Everything heard, and what of it was typed while the user talked.
+struct Heard {
+    /// All of it, as Parakeet wrote it.
+    all: String,
+    /// The phrases typed while talking, after Cleanup; empty when none were.
+    typed: Vec<String>,
+    changes: Vec<Change>,
+    /// The part not typed yet, as Parakeet wrote it.
+    rest: String,
+    batch: Option<paste::Batch>,
+}
+
 fn transcribe_rest(
     app: &AppHandle,
     recording: &Recording,
     early: &Mutex<Early>,
     stop_early: &AtomicBool,
     early_thread: JoinHandle<Option<Arc<Recognizer>>>,
-) -> Result<String, Failure> {
+) -> Result<Heard, Failure> {
     let rate = recording.rate() as usize;
     stop_early.store(true, Ordering::Relaxed);
     log::info!(
@@ -463,44 +589,57 @@ fn transcribe_rest(
         recording.len() as f32 / rate.max(1) as f32,
         recording.peak()
     );
-    if recording.len() < rate * MIN_SPEECH.as_millis() as usize / 1000 {
-        indicator::hide(app);
-        return Ok(String::new());
-    }
-    indicator::working(app);
-    let model = match early_thread.join() {
-        Ok(Some(model)) => model,
-        Ok(None) => return Err("Parakeet failed to load".into()),
-        Err(_) => {
-            log::error!("Dictation: the early decoder failed");
-            app.state::<Dictation>()
-                .recognizer
-                .get_or_load(|| Err("Parakeet failed to load".into()))?
-        }
+    let model = if recording.len() < rate * MIN_SPEECH.as_millis() as usize / 1000 {
+        None
+    } else {
+        indicator::working(app);
+        Some(match early_thread.join() {
+            Ok(Some(model)) => model,
+            Ok(None) => return Err("Parakeet failed to load".into()),
+            Err(_) => {
+                log::error!("Dictation: the early decoder failed");
+                app.state::<Dictation>()
+                    .recognizer
+                    .get_or_load(|| Err("Parakeet failed to load".into()))?
+            }
+        })
     };
     let mut early = lock(early);
-    let rest = recording.slice(early.cut, recording.len());
-    let started = Instant::now();
-    let tail = model.transcribe(&rest, recording.rate());
-    log::info!(
-        "Dictation: decoded the last {:.1} s in {} ms ({} parts decoded early)",
-        rest.len() as f32 / rate.max(1) as f32,
-        started.elapsed().as_millis(),
-        early.text.len()
-    );
-    early.text.push(tail);
-    Ok(early
-        .text
-        .iter()
-        .map(|t| t.trim())
-        .filter(|t| !t.is_empty())
-        .collect::<Vec<_>>()
-        .join(" "))
+    if let Some(model) = model {
+        let rest = recording.slice(early.cut, recording.len());
+        let started = Instant::now();
+        let tail = model.transcribe(&rest, recording.rate());
+        log::info!(
+            "Dictation: decoded the last {:.1} s in {} ms ({} parts decoded while talking, {} typed)",
+            rest.len() as f32 / rate.max(1) as f32,
+            started.elapsed().as_millis(),
+            early.text.len(),
+            early.typed
+        );
+        early.text.push(tail);
+    } else if early.typed == 0 {
+        indicator::hide(app);
+    }
+    let join = |parts: &[String]| {
+        parts
+            .iter()
+            .map(|t| t.trim())
+            .filter(|t| !t.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    Ok(Heard {
+        all: join(&early.text),
+        rest: join(&early.text[early.typed.min(early.text.len())..]),
+        typed: std::mem::take(&mut early.typed_text),
+        changes: std::mem::take(&mut early.changes),
+        batch: early.batch.take(),
+    })
 }
 
-/// While recording, decodes everything up to a long pause once enough audio
-/// has built up.
-fn decode_at_pauses(model: &Recognizer, rec: &Recording, early: &Mutex<Early>, stop: &AtomicBool) {
+/// While recording: settles each phrase at a pause and types it, and shows the words not yet
+/// settled in the Listening Indicator. One thread, so Parakeet never decodes twice at once.
+fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early>, stop: &AtomicBool, typing: &Typing) {
     while rec.rate() == 0 {
         if stop.load(Ordering::Relaxed) {
             return;
@@ -508,35 +647,173 @@ fn decode_at_pauses(model: &Recognizer, rec: &Recording, early: &Mutex<Early>, s
         std::thread::sleep(Duration::from_millis(20));
     }
     let rate = rec.rate() as usize;
-    let frame = rate / 50; // 20 ms
-    let pause_frames = PAUSE.as_millis() as usize / 20;
-    let min_segment = rate * MIN_SEGMENT.as_secs() as usize;
+    let mut previewed = Instant::now();
+    let mut preview_took = Duration::ZERO;
+    let mut shown = false;
     while !stop.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(150));
         let cut = lock(early).cut;
         let audio = rec.slice(cut, rec.len());
-        if audio.len() < min_segment + pause_frames * frame {
+        if let Some(mid) = settle_point(&audio, rate) {
+            let text = model.transcribe(&audio[..mid], rec.rate());
+            {
+                let mut early = lock(early);
+                early.text.push(text);
+                early.cut = cut + mid;
+            }
+            type_settled(typing, early, stop);
+            if shown && !stop.load(Ordering::Relaxed) {
+                indicator::preview(&typing.app, "");
+            }
             continue;
         }
-        let rms: Vec<f32> = audio
-            .chunks(frame)
-            .map(|f| (f.iter().map(|s| s * s).sum::<f32>() / f.len() as f32).sqrt())
-            .collect();
-        let peak = rms.iter().cloned().fold(0.0, f32::max);
-        let quiet = (peak * 0.1).max(0.004);
-        // Find the first long pause after the minimum segment length.
-        let start = min_segment / frame;
-        let mut run = 0;
-        let pause_end = (start..rms.len()).find(|&i| {
-            run = if rms[i] < quiet { run + 1 } else { 0 };
-            run >= pause_frames
-        });
-        if let Some(end) = pause_end {
-            let mid = (end + 1 - pause_frames / 2) * frame;
-            let text = model.transcribe(&audio[..mid], rec.rate());
-            let mut early = lock(early);
-            early.text.push(text);
-            early.cut = cut + mid;
+        // Phrases held back while a modifier was down.
+        type_settled(typing, early, stop);
+        let wait = PREVIEW_EVERY.max(preview_took * 2);
+        if previewed.elapsed() < wait || audio.len() < rate * 4 / 10 {
+            continue;
         }
+        let started = Instant::now();
+        let words = model.transcribe(&audio, rec.rate());
+        preview_took = started.elapsed();
+        previewed = Instant::now();
+        // Finishing has begun: the Indicator now shows Working.
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        indicator::preview(&typing.app, &words);
+        shown = !words.is_empty();
+    }
+}
+
+/// Where to settle the audio waiting to be decoded, if anywhere yet: the middle of the first
+/// long pause after `MIN_SEGMENT`, or past `MAX_SEGMENT` the quietest moment.
+fn settle_point(audio: &[f32], rate: usize) -> Option<usize> {
+    let frame = rate / 50; // 20 ms
+    let pause_frames = PAUSE.as_millis() as usize / 20;
+    let min_segment = rate * MIN_SEGMENT.as_secs() as usize;
+    if audio.len() < min_segment + pause_frames * frame {
+        return None;
+    }
+    let rms: Vec<f32> = audio
+        .chunks(frame)
+        .map(|f| (f.iter().map(|s| s * s).sum::<f32>() / f.len() as f32).sqrt())
+        .collect();
+    let peak = rms.iter().cloned().fold(0.0, f32::max);
+    let quiet = (peak * 0.1).max(0.004);
+    let start = min_segment / frame;
+    let mut run = 0;
+    let pause_end = (start..rms.len()).find(|&i| {
+        run = if rms[i] < quiet { run + 1 } else { 0 };
+        run >= pause_frames
+    });
+    if let Some(end) = pause_end {
+        return Some((end + 1 - pause_frames / 2) * frame);
+    }
+    if audio.len() < rate * MAX_SEGMENT.as_secs() as usize {
+        return None;
+    }
+    // No pause: the quietest 200 ms in the second half, so a word is unlikely to be split.
+    let window = 10;
+    let from = rms.len() / 2;
+    let quietest = (from..rms.len().saturating_sub(window))
+        .min_by(|&a, &b| {
+            let sum = |i: usize| rms[i..i + window].iter().sum::<f32>();
+            sum(a).total_cmp(&sum(b))
+        })
+        .unwrap_or(rms.len() - 1);
+    Some((quietest + window / 2) * frame)
+}
+
+/// Types the settled phrases not typed yet, as one paste, unless typing while talking is off,
+/// the Dictation is an Instruction, a modifier is held (they wait for its release), or Dictation
+/// is finishing or cancelled (`stop`): finishing types them itself, and Esc types nothing more.
+fn type_settled(typing: &Typing, early: &Mutex<Early>, stop: &AtomicBool) {
+    if !typing.allowed {
+        return;
+    }
+    let mut early = lock(early);
+    if early.live == Live::Undecided {
+        let Some(first) = early.text.first() else { return };
+        // An Instruction ("Zpeak, open Safari") or a one-off translation is never typed as said.
+        early.live = if instruction::strip_wake(first, &typing.wake_word).is_some() {
+            Live::Off
+        } else {
+            Live::On
+        };
+    }
+    if early.live != Live::On || early.typed >= early.text.len() || paste::modifiers_held() {
+        return;
+    }
+    let mut parts = Vec::new();
+    let mut changes = Vec::new();
+    for raw in &early.text[early.typed..] {
+        let raw = match &typing.stop {
+            Some(phrase) => listen::strip_end(raw, phrase),
+            None => raw.as_str(),
+        };
+        if raw.trim().is_empty() {
+            continue;
+        }
+        let (cleaned, more) = cleanup::clean_with_changes(raw, &typing.vocabulary);
+        parts.push(cleaned);
+        changes.extend(more);
+    }
+    let pending = early.text.len();
+    if parts.is_empty() {
+        early.typed = pending;
+        return;
+    }
+    if stop.load(Ordering::Relaxed) {
+        return;
+    }
+    let batch = early.batch.get_or_insert_with(paste::Batch::begin);
+    match batch.type_text(&format!("{} ", parts.join(" "))) {
+        Ok(()) => {
+            early.typed = pending;
+            early.typed_text.extend(parts);
+            early.changes.extend(changes);
+        }
+        // The rest is typed, or rescued, when Dictation finishes.
+        Err(err) => {
+            log::warn!("Dictation: couldn't type while talking: {err}");
+            early.live = Live::Off;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RATE: usize = 16_000;
+
+    fn speech(seconds: f32) -> Vec<f32> {
+        (0..(seconds * RATE as f32) as usize).map(|i| 0.2 * ((i as f32) * 0.05).sin()).collect()
+    }
+
+    fn silence(seconds: f32) -> Vec<f32> {
+        vec![0.0; (seconds * RATE as f32) as usize]
+    }
+
+    #[test]
+    fn settles_at_the_first_pause_after_three_seconds() {
+        assert_eq!(settle_point(&[speech(2.0), silence(1.0), speech(0.5)].concat(), RATE), None);
+        let audio = [speech(4.0), silence(1.0), speech(2.0)].concat();
+        let at = settle_point(&audio, RATE).expect("a pause") as f32 / RATE as f32;
+        assert!((4.0..4.7).contains(&at), "settled at {at} s");
+        // Still talking: wait.
+        assert_eq!(settle_point(&[speech(4.0), silence(0.3), speech(2.0)].concat(), RATE), None);
+    }
+
+    #[test]
+    fn settles_long_speech_without_a_pause_at_its_quietest() {
+        let mut audio = speech(25.0);
+        for s in &mut audio[16 * RATE..(16 * RATE + RATE / 4)] {
+            *s *= 0.5;
+        }
+        assert_eq!(settle_point(&speech(15.0), RATE), None);
+        let at = settle_point(&audio, RATE).expect("a cut") as f32 / RATE as f32;
+        assert!((16.0..16.3).contains(&at), "cut at {at} s");
     }
 }

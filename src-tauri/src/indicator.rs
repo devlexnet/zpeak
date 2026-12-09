@@ -111,6 +111,11 @@ pub fn ask(app: &AppHandle, options: &[String]) {
     show(app, Show::Ask { options });
 }
 
+/// What Dictation has heard so far, shown beside the bars while listening. Never logged.
+pub fn preview(app: &AppHandle, text: &str) {
+    let _ = app.emit_to(LABEL, "indicator-text", text);
+}
+
 pub fn level(app: &AppHandle, rms: f32) {
     let _ = app.emit_to(LABEL, "indicator-level", rms);
 }

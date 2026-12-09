@@ -19,6 +19,14 @@ export interface Settings {
   pronunciations: Pronunciation[];
   history: boolean;
   retention: "week" | "month" | "year" | "forever";
+  type_live: boolean;
+  phrases: Phrases;
+}
+
+export interface Phrases {
+  start: string;
+  stop: string;
+  read: string;
 }
 
 export interface VoiceInfo {
@@ -178,6 +186,12 @@ export function initSettings(voices: VoiceInfo[]) {
 
   microphonePicker($<HTMLSelectElement>("mic-all"));
 
+  const typeLive = $<HTMLInputElement>("type-live");
+  typeLive.addEventListener("change", async () => {
+    await invoke("set_type_live", { on: typeLive.checked });
+    await reload();
+  });
+
   document.addEventListener("settings-changed", () => {
     renderHotkeys();
     renderVocabulary();
@@ -185,6 +199,7 @@ export function initSettings(voices: VoiceInfo[]) {
     $("speed-value").textContent = `${settings.speed.toFixed(2)}×`;
     fillVoices(voice, voices, true);
     historyOn.checked = settings.history;
+    typeLive.checked = settings.type_live;
     if (settings.history) $("history-off-confirm").hidden = true;
     retention.value = settings.retention;
     retention.disabled = !settings.history;

@@ -3,10 +3,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { pretty, type Target } from "./keys";
-import { $, settings } from "./settings-view";
+import { $, reload, settings, type Phrases } from "./settings-view";
 
 type Lang = "en" | "es" | "fr" | "it" | "pt";
-type Model = "decision" | "language" | { translation: Lang };
+type Model = "decision" | "language" | "keywords" | { translation: Lang };
 export type ReadAs = "as_written" | "summary" | "explain" | "translate";
 
 interface Translation {
@@ -23,6 +23,7 @@ interface Switches {
   command: boolean;
   language_model: boolean;
   translate: boolean;
+  voice_phrases: boolean;
 }
 
 interface Status {
@@ -32,6 +33,8 @@ interface Status {
   decision_installed: boolean;
   language_size: number;
   decision_size: number;
+  keywords_installed: boolean;
+  keywords_size: number;
   downloading: { model: Model; read: number; total: number }[];
   translation: Translation;
   languages: { language: Lang; name: string; installed: boolean; size: number }[];
@@ -76,6 +79,7 @@ function modelControl(el: HTMLElement, model: Model, installed: boolean, on: boo
       note("");
       if (model === "language") await set({ language_model: true });
       else if (model === "decision") await set({ command: true });
+      else if (model === "keywords") await set({ voice_phrases: true });
       invoke("skill_download", { model });
     });
     el.append(get);
@@ -92,9 +96,13 @@ function modelControl(el: HTMLElement, model: Model, installed: boolean, on: boo
     const box = document.createElement("input");
     box.type = "checkbox";
     box.checked = on;
-    box.setAttribute("aria-label", model === "language" ? "Local language model" : "Commands");
+    box.setAttribute(
+      "aria-label",
+      model === "language" ? "Local language model" : model === "keywords" ? "Voice Phrases" : "Commands",
+    );
     box.addEventListener("change", async () => {
       if (model === "decision") return set({ command: box.checked });
+      if (model === "keywords") return set({ voice_phrases: box.checked });
       await set({ language_model: box.checked });
       $("lm-off-confirm").hidden = box.checked;
     });
@@ -125,6 +133,14 @@ function render() {
   $("lm-free").textContent = size(status.language_size);
   modelControl($("lm-control"), "language", status.language_installed, s.language_model, status.language_size);
   modelControl($("dm-control"), "decision", status.decision_installed, s.command, status.decision_size);
+  $("kw-size").textContent = size(status.keywords_size);
+  modelControl($("kw-control"), "keywords", status.keywords_installed, s.voice_phrases, status.keywords_size);
+  if (settings) {
+    for (const key of ["start", "stop", "read"] as const) {
+      const input = $<HTMLInputElement>(`phrase-${key}`);
+      if (document.activeElement !== input) input.value = settings.phrases[key];
+    }
+  }
 
   // Translate: its switch, languages, and one row per downloadable language.
   $<HTMLInputElement>("skill-translate").checked = s.translate;
@@ -234,10 +250,34 @@ export async function initSkills() {
   });
   listen<[Model, string]>("skill-download-error", ({ payload: [model, message] }) => {
     const name =
-      model === "language" ? "language model" : model === "decision" ? "Commands model" : `${model.translation} translation models`;
+      model === "language"
+        ? "language model"
+        : model === "decision"
+          ? "Commands model"
+          : model === "keywords"
+            ? "Voice Phrases model"
+            : `${model.translation} translation models`;
     note(`Couldn't download the ${name}: ${message}. Try again.`, "error");
   });
   document.addEventListener("settings-changed", render);
+  $("phrases-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const phrases: Phrases = {
+      start: $<HTMLInputElement>("phrase-start").value,
+      stop: $<HTMLInputElement>("phrase-stop").value,
+      read: $<HTMLInputElement>("phrase-read").value,
+    };
+    const el = $("phrases-note");
+    try {
+      await invoke<Phrases>("set_phrases", { phrases });
+      el.textContent = "Saved.";
+      el.dataset.kind = "";
+      await reload();
+    } catch (err) {
+      el.textContent = String(err);
+      el.dataset.kind = "error";
+    }
+  });
   try {
     const read = localStorage.getItem("read-as");
     if (read) $<HTMLSelectElement>("read-as").value = read;

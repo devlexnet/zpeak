@@ -10,10 +10,10 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::download::{self, Archive, DECISION, LANGUAGE};
+use crate::download::{self, Archive, DECISION, KEYWORDS, LANGUAGE};
 use crate::settings::{Skills, Store, Target, Translation};
 use crate::summarize::Length;
-use crate::{hotkey, models, translate};
+use crate::{hotkey, listen, models, translate};
 
 /// A model a Skill downloads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, serde::Deserialize)]
@@ -25,6 +25,8 @@ pub enum Model {
     Language,
     /// Translate's two models for English and one other language (ADR 0008).
     Translation(translate::Language),
+    /// The keyword spotter for Voice Phrases.
+    Keywords,
 }
 
 impl Model {
@@ -33,6 +35,7 @@ impl Model {
             Model::Decision => &DECISION,
             Model::Language => &LANGUAGE,
             Model::Translation(l) => l.archive().unwrap_or(&translate::ES),
+            Model::Keywords => &KEYWORDS,
         }
     }
 }
@@ -50,6 +53,7 @@ pub fn on(app: &AppHandle, skill: Skill) -> bool {
         Skill::Explain => s.explain && s.language_model && installed(app, Model::Language),
         Skill::Command => s.command && installed(app, Model::Decision),
         Skill::Translate => s.translate,
+        Skill::VoicePhrases => s.voice_phrases && installed(app, Model::Keywords),
     }
 }
 
@@ -63,6 +67,8 @@ pub enum Skill {
     /// On without a download; each language downloads the first time it is used or from
     /// Settings.
     Translate,
+    /// "Zpeak start", "Zpeak stop" and "Zpeak read" instead of Hotkeys.
+    VoicePhrases,
 }
 
 /// Whether a Hotkey's target is on. Read Aloud and Dictation always are.
@@ -111,6 +117,8 @@ pub struct Status {
     pub decision_installed: bool,
     pub language_size: u64,
     pub decision_size: u64,
+    pub keywords_installed: bool,
+    pub keywords_size: u64,
     pub downloading: Vec<Progress>,
     pub translation: Translation,
     pub languages: Vec<LanguageStatus>,
@@ -126,6 +134,8 @@ pub fn skills_status(app: AppHandle) -> Status {
         decision_installed: installed(&app, Model::Decision),
         language_size: LANGUAGE.size,
         decision_size: DECISION.size,
+        keywords_installed: installed(&app, Model::Keywords),
+        keywords_size: KEYWORDS.size,
         downloading: app.state::<Downloads>().running.lock().unwrap().clone(),
         translation: settings.translation,
         languages: translate::OTHERS
@@ -146,6 +156,7 @@ pub fn set_skills(app: AppHandle, skills: Skills) -> Status {
     app.state::<Store>().update(|s| s.skills = skills);
     log::info!("Skills: {skills:?}");
     hotkey::sync_skills(&app);
+    listen::sync(&app);
     changed(&app)
 }
 
@@ -218,6 +229,7 @@ pub fn skill_download(app: AppHandle, model: Model) {
             }
         }
         hotkey::sync_skills(&app);
+        listen::sync(&app);
         changed(&app);
     });
 }
@@ -243,6 +255,7 @@ pub fn skill_delete(app: AppHandle, model: Model) -> Result<Status, String> {
         log::info!("Skills: {} deleted", model.archive().name);
     }
     hotkey::sync_skills(&app);
+    listen::sync(&app);
     Ok(changed(&app))
 }
 

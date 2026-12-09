@@ -31,6 +31,11 @@ impl Recording {
         self.samples.lock().unwrap().iter().fold(0.0, |m, s| m.max(s.abs()))
     }
 
+    /// Takes everything recorded so far, for a listener that runs for hours.
+    pub fn drain(&self) -> Vec<f32> {
+        std::mem::take(&mut *self.samples.lock().unwrap())
+    }
+
     pub fn slice(&self, from: usize, to: usize) -> Vec<f32> {
         let s = self.samples.lock().unwrap();
         s[from.min(s.len())..to.min(s.len())].to_vec()
@@ -71,8 +76,6 @@ impl Mic {
     }
 }
 
-/// The names of the microphones the user can choose from.
-/// The names of the microphones the user can choose from.
 pub fn debug() {
     for (_, d) in inputs() {
         println!("{} {:?}", d.name(), d.interface_type());
@@ -83,6 +86,7 @@ pub fn debug() {
     println!("lid closed: {}", lid_closed());
 }
 
+/// The names of the microphones the user can choose from.
 pub fn names() -> Vec<String> {
     inputs().into_iter().map(|(_, d)| d.name().to_string()).collect()
 }

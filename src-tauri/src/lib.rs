@@ -11,6 +11,7 @@ mod hotkey;
 mod indicator;
 pub mod instruction;
 pub mod language_model;
+pub mod listen;
 pub mod mic;
 mod models;
 mod mouse;
@@ -21,7 +22,7 @@ pub mod pronounce;
 mod read_aloud;
 pub mod recognizer;
 mod selection;
-mod settings;
+pub mod settings;
 mod setup;
 mod skills;
 pub mod spanish;
@@ -65,6 +66,7 @@ pub fn run() {
         .plugin(hotkey::plugin())
         .manage(hotkey::Bindings::default())
         .manage(dictation::Dictation::default())
+        .manage(listen::Listener::default())
         .manage(instruction::Instructions::default())
         .manage(setup::Setup::default())
         .manage(history::Db::default())
@@ -77,6 +79,8 @@ pub fn run() {
             settings::set_pronunciations,
             settings::microphones,
             settings::set_microphone,
+            settings::set_type_live,
+            settings::set_phrases,
             hotkey::set_hotkey,
             mouse::record_mouse,
             setup::setup_status,
@@ -135,6 +139,7 @@ pub fn run() {
             indicator::create(app.handle())?;
             hotkey::register_all(app.handle());
             mouse::start(app.handle().clone());
+            listen::sync(app.handle());
 
             // Setup asks for Accessibility; prompting here would cover its window.
             log::info!(

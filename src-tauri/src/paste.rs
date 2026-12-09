@@ -13,6 +13,8 @@ use objc2_foundation::{NSArray, NSData, NSString};
 const KEY_V: u16 = 9;
 /// Long enough for the target app to read the pasteboard before we restore it.
 const RESTORE_AFTER: Duration = Duration::from_millis(400);
+/// Between two pastes of one Batch, so the app reads the first before the clipboard changes.
+const PASTE_GAP: Duration = Duration::from_millis(250);
 
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {
@@ -28,32 +30,81 @@ pub fn copy_text(text: String) {
 }
 
 pub fn type_text(text: &str) -> Result<(), String> {
-    if unsafe { IsSecureEventInputEnabled() } {
-        return Err("a password field has secure input on".into());
-    }
-    let board = NSPasteboard::generalPasteboard();
-    let saved = Saved(save(&board));
+    let mut batch = Batch::begin();
+    let typed = batch.type_text(text);
+    batch.end();
+    typed
+}
 
-    board.clearContents();
-    let item = NSPasteboardItem::new();
-    item.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
-    // Ask clipboard managers to ignore this short-lived entry.
-    item.setData_forType(&NSData::new(), &NSString::from_str("org.nspasteboard.TransientType"));
-    board.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(item)]));
-    let ours = board.changeCount();
+/// Several pastes with one save and restore of the user's clipboard, for Dictation typing while
+/// the user talks: saving per paste could save the previous paste instead of the user's text.
+pub struct Batch {
+    saved: Option<Saved>,
+    /// The clipboard's change count after our last paste.
+    ours: Option<isize>,
+    pasted_at: Option<std::time::Instant>,
+}
 
-    press_paste()?;
-
-    std::thread::spawn(move || {
-        let saved = saved; // capture the Send wrapper, not its field
-        std::thread::sleep(RESTORE_AFTER);
-        let board = NSPasteboard::generalPasteboard();
-        // Something else wrote to the clipboard meanwhile: leave it alone.
-        if board.changeCount() == ours {
-            restore(&board, saved.0);
+impl Batch {
+    pub fn begin() -> Self {
+        Self {
+            saved: None,
+            ours: None,
+            pasted_at: None,
         }
-    });
-    Ok(())
+    }
+
+    pub fn type_text(&mut self, text: &str) -> Result<(), String> {
+        if unsafe { IsSecureEventInputEnabled() } {
+            return Err("a password field has secure input on".into());
+        }
+        if let Some(gap) = self.pasted_at.and_then(|at| PASTE_GAP.checked_sub(at.elapsed())) {
+            std::thread::sleep(gap);
+        }
+        let board = NSPasteboard::generalPasteboard();
+        // Saved before the first paste, and again if the user copied something since the last.
+        if self.saved.is_none() || self.ours.is_some_and(|ours| board.changeCount() != ours) {
+            self.saved = Some(Saved(save(&board)));
+        }
+        board.clearContents();
+        let item = NSPasteboardItem::new();
+        item.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+        // Ask clipboard managers to ignore this short-lived entry.
+        item.setData_forType(&NSData::new(), &NSString::from_str("org.nspasteboard.TransientType"));
+        board.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(item)]));
+        self.ours = Some(board.changeCount());
+        self.pasted_at = Some(std::time::Instant::now());
+        press_paste()
+    }
+
+    /// Puts the user's clipboard back once the last paste has been read.
+    pub fn end(self) {
+        let (Some(saved), Some(ours)) = (self.saved, self.ours) else {
+            return;
+        };
+        std::thread::spawn(move || {
+            let saved = saved; // capture the Send wrapper, not its field
+            std::thread::sleep(RESTORE_AFTER);
+            let board = NSPasteboard::generalPasteboard();
+            // Something else wrote to the clipboard meanwhile: leave it alone.
+            if board.changeCount() == ours {
+                restore(&board, saved.0);
+            }
+        });
+    }
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGEventSourceFlagsState(state: i32) -> u64;
+}
+
+/// Whether ⌃, ⌥, ⇧ or ⌘ is held: a paste then would arrive as ⌃⌥⌘V, which window managers
+/// and apps may take for something else.
+pub fn modifiers_held() -> bool {
+    const HID_SYSTEM_STATE: i32 = 1;
+    const MODIFIERS: u64 = 0x0002_0000 | 0x0004_0000 | 0x0008_0000 | 0x0010_0000;
+    unsafe { CGEventSourceFlagsState(HID_SYSTEM_STATE) & MODIFIERS != 0 }
 }
 
 type Items = Vec<Vec<(Retained<NSString>, Retained<NSData>)>>;
