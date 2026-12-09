@@ -453,6 +453,16 @@ fn complete(
         if !heard.all.is_empty() {
             *lock(&app.state::<Dictation>().last) = Some(heard.all.clone());
         }
+        // Started and stopped without a word, or only the stop phrase: nothing went wrong, so
+        // Dictation ends quietly. "Didn't catch that" is for speech that made no words.
+        let audio = recording.slice(0, recording.len());
+        let silent = heard.all.is_empty() && !has_speech(&audio, recording.rate() as usize);
+        let only_stop = !heard.all.is_empty() && heard.typed.is_empty() && unstopped(&heard.all).trim().is_empty();
+        if note.is_none() && (silent || only_stop) {
+            log::info!("Dictation: nothing said");
+            indicator::hide(app);
+            return;
+        }
     }
     let heard = match heard {
         Ok(heard) if !heard.typed.is_empty() => {

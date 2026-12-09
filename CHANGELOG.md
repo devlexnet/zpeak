@@ -14,6 +14,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Starting and stopping Dictation without saying anything, or saying only the stop phrase, ends quietly instead of saying "Didn't catch that".
 - Dictation no longer refuses to type with "a key was still held down" when no key is: a modifier that macOS still reports as down but that hasn't changed for 2.5 s is taken as stuck. When a key really is held, the hint names it.
 - Dictation without the Accessibility permission no longer looks typed while nothing arrives: the text goes on the clipboard and the Indicator says why.
 - Cleanup no longer drops words that look like English fillers from other languages: Norwegian and Danish "er", Portuguese "um".
