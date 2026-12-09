@@ -11,11 +11,11 @@ LINES = [((6, 18), (26, 18)), ((2, 26), (20, 26)), ((10, 34), (24, 34)), ((4, 42
 CAP = (217, 212, 200, 255)  # the Console's key-cap cream
 
 
-def glyph(draw, x, y, unit, color, line_width):
+def glyph(draw, x, y, unit, color, line_width, lines=LINES):
     """The plate's Z at (x, y), one artwork unit = `unit` pixels."""
     draw.polygon([(x + px * unit, y + py * unit) for px, py in Z], fill=color)
     w = line_width * unit
-    for (ax, ay), (bx, by) in LINES:
+    for (ax, ay), (bx, by) in lines:
         a = (x + ax * unit, y + ay * unit)
         b = (x + bx * unit, y + by * unit)
         draw.line([a, b], fill=color, width=round(w))
@@ -46,3 +46,27 @@ render(1024, plate).save("src-tauri/icons/app-icon.png")
 # Tray: black on transparent; macOS recolours it as a template image. Thicker
 # speed lines, or they vanish at menu-bar size.
 render(44, lambda d, s: glyph(d, 0.5 * s, 8.5 * s, 0.36 * s, (0, 0, 0, 255), 5)).save("src-tauri/icons/tray.png")
+
+# Tray states (SPEC → Tray icon), a few frames each, cycled by tray.rs.
+# Speaking: the speed lines pulse like a level meter, each a step behind the one above.
+LEVELS = [1.0, 0.55, 0.8, 0.35]
+for frame in range(4):
+    lines = []
+    for i, ((ax, ay), (bx, by)) in enumerate(LINES):
+        level = LEVELS[(i + frame) % len(LEVELS)]
+        lines.append(((bx - (bx - ax) * level, ay), (bx, by)))
+    render(44, lambda d, s, lines=lines: glyph(d, 0.5 * s, 8.5 * s, 0.36 * s, (0, 0, 0, 255), 5, lines)).save(
+        f"src-tauri/icons/tray-speaking-{frame}.png"
+    )
+
+# Working: the speed lines give way to dots that fill in one by one, like "...".
+DOTS = [(5, 34), (15, 34), (25, 34)]
+for frame in range(4):
+    def working(d, s, frame=frame):
+        unit = 0.36 * s
+        x, y = 0.5 * s, 8.5 * s
+        glyph(d, x, y, unit, (0, 0, 0, 255), 5, lines=[])
+        for i, (cx, cy) in enumerate(DOTS):
+            r = (3.6 if i < frame else 1.8) * unit
+            d.ellipse([x + cx * unit - r, y + cy * unit - r, x + cx * unit + r, y + cy * unit + r], fill=(0, 0, 0, 255))
+    render(44, working).save(f"src-tauri/icons/tray-working-{frame}.png")

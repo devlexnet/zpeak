@@ -207,6 +207,10 @@ fn run(
     );
 
     console::status(app, Status::Speaking);
+    if skill != Skill::AsWritten {
+        // Until the first audio, which shows Speaking again.
+        crate::tray::show(app, crate::tray::State::Thinking);
+    }
     let result = match skill {
         Skill::AsWritten => {
             console::result(app, None);
@@ -532,6 +536,7 @@ fn speak_in(
             "Read Aloud: first audio {} ms after Hotkey",
             started.elapsed().as_millis()
         );
+        crate::tray::show(&hide, crate::tray::State::Speaking);
         if working {
             indicator::hide(&hide);
         }
