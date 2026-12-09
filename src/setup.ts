@@ -186,6 +186,32 @@ function armHotkeyTimer() {
   }, HOTKEY_WAIT_MS);
 }
 
+/** The Skills' switches and the keyword model, for the Voice Phrases step. */
+interface Skills {
+  switches: Record<string, boolean>;
+  keywords_installed: boolean;
+  downloading: { model: unknown; read: number; total: number }[];
+}
+
+function renderPhrases(skills: Skills) {
+  const box = $<HTMLInputElement>("phrases-on");
+  const on = skills.switches.voice_phrases;
+  box.checked = on;
+  const download = skills.downloading.find((d) => d.model === "keywords");
+  const line = $("phrases-line");
+  if (download) setStatus(line, false, `Downloading… ${mb(download.read)} of ${mb(download.total)}`);
+  else if (on && skills.keywords_installed) setStatus(line, true, 'Listening. Try "Zpeak start" now.');
+  else if (on) setStatus(line, false, "Couldn't download. Turn it off and on to try again.");
+  else line.textContent = "";
+}
+
+async function setPhrases(on: boolean) {
+  const skills = await invoke<Skills>("skills_status");
+  const next = await invoke<Skills>("set_skills", { skills: { ...skills.switches, voice_phrases: on } });
+  if (on && !next.keywords_installed) invoke("skill_download", { model: "keywords" });
+  renderPhrases(next);
+}
+
 // Steps start and stop what they need as they are entered and left.
 async function enter(name: string | undefined) {
   clearInterval(poll);
@@ -209,6 +235,7 @@ async function enter(name: string | undefined) {
     armHotkeyTimer();
   }
   if (name === "try") $("try-box").focus();
+  if (name === "phrases") renderPhrases(await invoke<Skills>("skills_status"));
 }
 
 async function go(to: number) {
@@ -244,6 +271,10 @@ $("mic-allow").addEventListener("click", async () => {
   await enter("microphone");
 });
 $("model-retry").addEventListener("click", () => invoke("download_model"));
+$<HTMLInputElement>("phrases-on").addEventListener("change", (e) => setPhrases((e.target as HTMLInputElement).checked));
+listen<Skills>("skills-changed", ({ payload }) => {
+  if (sections[step].dataset.step === "phrases") renderPhrases(payload);
+});
 $("try-sample").addEventListener("click", () => invoke("speak_sample"));
 
 listen<Model>("model-download", ({ payload }) => {

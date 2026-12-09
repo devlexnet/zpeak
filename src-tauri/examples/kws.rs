@@ -10,6 +10,10 @@ use zpeak_lib::voice::Voice;
 const SAID: &[&str] = &[
     "Zpeak start.",
     "Zpeak stop.",
+    "Zpeak end.",
+    "Zpeak done.",
+    "We need more time to speak and think.",
+    "That was the end of the story, and we were done.",
     "Zpeak read.",
     "Okay, Zpeak start.",
     "Speak start.",
