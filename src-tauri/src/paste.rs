@@ -57,6 +57,10 @@ impl Batch {
     }
 
     pub fn type_text(&mut self, text: &str) -> Result<(), String> {
+        // Without Accessibility macOS drops the ⌘V without a word: the text would vanish.
+        if !crate::selection::trusted(false) {
+            return Err("no Accessibility permission".into());
+        }
         if unsafe { IsSecureEventInputEnabled() } {
             return Err("a password field has secure input on".into());
         }

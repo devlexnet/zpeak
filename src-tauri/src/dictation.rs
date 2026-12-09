@@ -272,6 +272,9 @@ fn start(app: &AppHandle, dictation: &Dictation, engine: Engine) -> Session {
         _ => None,
     };
     log::info!("Dictation: {engine:?}");
+    if !selection::trusted(false) {
+        log::warn!("Dictation: no Accessibility permission, so the text goes on the clipboard");
+    }
     let early = Arc::new(Mutex::new(Early {
         whisper: matches!(engine, Engine::Whisper(_)),
         language: match &engine {
@@ -639,6 +642,8 @@ impl From<&str> for Failure {
 fn held_or<'a>(err: &str, otherwise: &'a str) -> &'a str {
     if err.contains("modifier key") {
         "A key was still held down"
+    } else if err.contains("Accessibility") {
+        "Zpeak can't type without Accessibility (System Settings → Privacy & Security)"
     } else {
         otherwise
     }
@@ -845,8 +850,8 @@ fn decode_while_talking(
             early.whisper = chosen.whisper_language().is_some();
             early.language = heard;
             if early.whisper && shown && !stop.load(Ordering::Relaxed) {
-                // Parakeet's guess at another language: gone until Whisper's phrase is typed.
-                indicator::preview(&typing.app, "");
+                // Parakeet's guess at another language: gone until Whisper's phrase settles.
+                indicator::preview(&typing.app, &heard_so_far(&early, ""));
             }
             *model = chosen;
         }
@@ -874,8 +879,11 @@ fn decode_while_talking(
                 stop_by_voice(typing);
             }
             type_settled(typing, early, stop);
-            if shown && !stop.load(Ordering::Relaxed) {
-                indicator::preview(&typing.app, "");
+            // The phrase stays in view, typed or not: the panel shows the last sentences heard.
+            if !stop.load(Ordering::Relaxed) {
+                let text = heard_so_far(&lock(early), "");
+                indicator::preview(&typing.app, &text);
+                shown = !text.is_empty();
             }
             continue;
         }
@@ -905,12 +913,26 @@ fn decode_while_talking(
         {
             stop_by_voice(typing);
         }
-        indicator::preview(&typing.app, &words);
-        shown = !words.is_empty();
+        let text = heard_so_far(&lock(early), &words);
+        indicator::preview(&typing.app, &text);
+        shown = !text.is_empty();
     }
     // A short Dictation: decided on all of it.
     decide(&mut model, &mut detect, false);
     model
+}
+
+/// What the Listening Indicator shows: the end of what was heard, settled phrases (typed or
+/// not) then the words not settled yet. The page keeps the last sentence or two of it.
+fn heard_so_far(early: &Early, unsettled: &str) -> String {
+    let parts = early.text.iter().map(String::as_str).chain([unsettled]);
+    let text = parts.map(str::trim).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+    // Enough for two long sentences; the page trims to what fits.
+    const KEEP: usize = 400;
+    match text.char_indices().rev().nth(KEEP) {
+        Some((cut, _)) => text[cut..].to_owned(),
+        None => text,
+    }
 }
 
 /// Whether `audio` holds speech, not only room noise: some 240 ms of 20 ms frames well above the

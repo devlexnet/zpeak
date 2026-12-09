@@ -92,7 +92,7 @@ body {
   white-space: nowrap;
 }
 
-/* What Dictation has heard but not typed yet: inside the pill, which grows into a rounded panel
+/* The last sentences Dictation has heard, typed or not, until it ends: inside the pill, which grows into a rounded panel
    with the words over the bars (under them at the top of the screen, so the bars stay put). */
 .live {
   display: none;
@@ -104,7 +104,7 @@ body {
   line-height: 1.35;
   text-align: center;
   overflow: hidden;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
 .pill[data-state="listening"] .live:not(:empty) { display: -webkit-box; }

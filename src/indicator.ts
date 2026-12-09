@@ -15,8 +15,8 @@ const pill = document.getElementById("pill")!;
 const hint = document.getElementById("hint")!;
 const ask = document.getElementById("ask")!;
 const live = document.getElementById("live")!;
-/** How much of what Dictation has heard fits above the pill (two lines); the newest words show. */
-const LIVE_CHARS = 110;
+/** How much of what Dictation has heard fits in the panel (three lines); the newest words show. */
+const LIVE_CHARS = 160;
 const barsEl = pill.querySelector(".bars")!;
 const bars = SHAPE.map((_, i) => {
   const bar = document.createElement("span");
@@ -77,9 +77,16 @@ listen<string>("indicator-place", ({ payload }) => {
 
 listen<string>("indicator-text", ({ payload }) => {
   if (pill.dataset.state !== "listening") return;
-  const text = payload.trim();
-  live.textContent = text.length > LIVE_CHARS ? `…${text.slice(-LIVE_CHARS).replace(/^\S*\s/, "")}` : text;
+  live.textContent = lastSentences(payload.trim());
 });
+
+/** The last two sentences of `text` (the one being spoken counts), cut at the start to fit. */
+function lastSentences(text: string): string {
+  const sentences = text.match(/[^.!?]+(?:[.!?]+["')\]]*|$)\s*/g) ?? [text];
+  let shown = sentences.slice(-2).join("").trim();
+  if (shown.length > LIVE_CHARS) shown = shown.slice(-LIVE_CHARS).replace(/^\S*\s/, "");
+  return shown.length < text.length ? `…${shown}` : shown;
+}
 
 listen<number>("indicator-level", ({ payload }) => {
   // Speech RMS sits around 0.01–0.2; map it onto a perceptual 0–1 range.

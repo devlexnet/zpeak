@@ -8,8 +8,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - **Dictation languages**: add any of 100 languages in Settings → Dictation → Languages. Parakeet's 25 European languages, English among them, are built in; the rest (Norwegian, Japanese, Turkish and others) use OpenAI's Whisper, a 770 MB download. Choose the Dictation Hotkey's language in Settings or the menu-bar menu, or let it detect the language: it listens to your first seconds, so English stays as fast as before and Whisper takes over only for its languages. A second Hotkey (⌃⌥N) dictates in your second language.
 
+### Changed
+
+- While you dictate, the Listening Indicator keeps showing your last two sentences until you finish, instead of clearing at each pause as the words are typed.
+
 ### Fixed
 
+- Dictation without the Accessibility permission no longer looks typed while nothing arrives: the text goes on the clipboard and the Indicator says why.
 - Cleanup no longer drops words that look like English fillers from other languages: Norwegian and Danish "er", Portuguese "um".
 - The Skills section no longer stops drawing its controls when it opens before Settings has loaded.
 
