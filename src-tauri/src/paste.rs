@@ -96,15 +96,17 @@ impl Batch {
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
-    fn CGEventSourceFlagsState(state: i32) -> u64;
+    fn CGEventSourceKeyState(state: i32, key: u16) -> bool;
 }
 
-/// Whether ⌃, ⌥, ⇧ or ⌘ is held: a paste then would arrive as ⌃⌥⌘V, which window managers
-/// and apps may take for something else.
+/// Whether ⌃, ⌥, ⇧ or ⌘ is physically held: a paste then would arrive as ⌃⌥⌘V, which window
+/// managers and apps may take for something else. Asks for each modifier key, not the modifier
+/// flags: our own ⌘V leaves ⌘ set in the flags, which made it look held for good.
 pub fn modifiers_held() -> bool {
     const HID_SYSTEM_STATE: i32 = 1;
-    const MODIFIERS: u64 = 0x0002_0000 | 0x0004_0000 | 0x0008_0000 | 0x0010_0000;
-    unsafe { CGEventSourceFlagsState(HID_SYSTEM_STATE) & MODIFIERS != 0 }
+    // Left and right ⌘, ⇧, ⌥ and ⌃.
+    const KEYS: [u16; 8] = [0x37, 0x36, 0x38, 0x3C, 0x3A, 0x3D, 0x3B, 0x3E];
+    KEYS.iter().any(|&key| unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, key) })
 }
 
 type Items = Vec<Vec<(Retained<NSString>, Retained<NSData>)>>;

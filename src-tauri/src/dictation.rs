@@ -43,6 +43,9 @@ const PREVIEW_EVERY: Duration = Duration::from_millis(600);
 /// sound gets longer.
 const FIRST_SOUND: Duration = Duration::from_secs(4);
 const STALL: Duration = Duration::from_secs(2);
+/// Recording goes on this long after the Hotkey finishes Dictation: the headset's last audio is
+/// still on its way, and people press as they say the last word.
+const TAIL: Duration = Duration::from_millis(400);
 /// Long enough to read a hint that says where the text went.
 const FAILURE_HINT: Duration = Duration::from_secs(8);
 
@@ -301,7 +304,6 @@ fn finish(app: &AppHandle, state: &mut State, note: Option<&'static str>) {
         early_thread,
         ..
     } = session;
-    let recording = mic.stop();
     // Also stops the microphone watch, which would otherwise see the stopped stream as a stall.
     stop_early.store(true, Ordering::Relaxed);
     let app = app.clone();
@@ -310,6 +312,11 @@ fn finish(app: &AppHandle, state: &mut State, note: Option<&'static str>) {
     *lock(&app.state::<Dictation>().last) = None;
     std::thread::spawn(move || {
         let mut ending = Ending { app: app.clone(), done: false };
+        // A stopped microphone has nothing more to send.
+        if note.is_none() {
+            std::thread::sleep(TAIL);
+        }
+        let recording = mic.stop();
         complete(&app, &recording, &early, &stop_early, early_thread, finished_at, note);
         ending.done = true;
     });
@@ -608,7 +615,7 @@ fn transcribe_rest(
     if let Some(model) = model {
         let rest = recording.slice(early.cut, recording.len());
         let started = Instant::now();
-        let tail = model.transcribe(&rest, recording.rate());
+        let tail = transcribe_speech(&model, &rest, recording.rate());
         log::info!(
             "Dictation: decoded the last {:.1} s in {} ms ({} parts decoded while talking, {} typed)",
             rest.len() as f32 / rate.max(1) as f32,
@@ -655,7 +662,7 @@ fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early
         let cut = lock(early).cut;
         let audio = rec.slice(cut, rec.len());
         if let Some(mid) = settle_point(&audio, rate) {
-            let text = model.transcribe(&audio[..mid], rec.rate());
+            let text = transcribe_speech(model, &audio[..mid], rec.rate());
             {
                 let mut early = lock(early);
                 early.text.push(text);
@@ -674,7 +681,8 @@ fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early
             continue;
         }
         let started = Instant::now();
-        let words = model.transcribe(&audio, rec.rate());
+        // Only what was said since the last pause, so silence after a phrase shows nothing.
+        let words = transcribe_speech(model, &audio, rec.rate());
         preview_took = started.elapsed();
         previewed = Instant::now();
         // Finishing has begun: the Indicator now shows Working.
@@ -683,6 +691,33 @@ fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early
         }
         indicator::preview(&typing.app, &words);
         shown = !words.is_empty();
+    }
+}
+
+/// Whether `audio` holds speech, not only room noise: some 240 ms of 20 ms frames well above the
+/// quietest ones. Parakeet makes up words ("Yeah.", "Okay.") for audio without speech, so that is
+/// never decoded.
+fn has_speech(audio: &[f32], rate: usize) -> bool {
+    let frame = (rate / 50).max(1);
+    let rms: Vec<f32> = audio
+        .chunks(frame)
+        .map(|f| (f.iter().map(|s| s * s).sum::<f32>() / f.len() as f32).sqrt())
+        .collect();
+    if rms.len() < 12 {
+        return false;
+    }
+    let mut sorted = rms.clone();
+    sorted.sort_by(f32::total_cmp);
+    let loud = (sorted[sorted.len() / 10] * 4.0).max(0.003);
+    rms.iter().filter(|&&r| r > loud).count() >= 12
+}
+
+/// Transcribes `audio`, or nothing when it holds no speech.
+fn transcribe_speech(model: &Recognizer, audio: &[f32], rate: u32) -> String {
+    if has_speech(audio, rate as usize) {
+        model.transcribe(audio, rate)
+    } else {
+        String::new()
     }
 }
 
@@ -794,6 +829,14 @@ mod tests {
 
     fn silence(seconds: f32) -> Vec<f32> {
         vec![0.0; (seconds * RATE as f32) as usize]
+    }
+
+    #[test]
+    fn hears_speech_but_not_room_noise() {
+        let noise: Vec<f32> = (0..RATE * 2).map(|i| 0.0008 * ((i * 7919 % 13) as f32 - 6.0) / 6.0).collect();
+        assert!(!has_speech(&noise, RATE));
+        assert!(!has_speech(&silence(2.0), RATE));
+        assert!(has_speech(&[noise.clone(), speech(0.6), noise].concat(), RATE));
     }
 
     #[test]

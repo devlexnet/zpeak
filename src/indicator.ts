@@ -15,8 +15,8 @@ const pill = document.getElementById("pill")!;
 const hint = document.getElementById("hint")!;
 const ask = document.getElementById("ask")!;
 const live = document.getElementById("live")!;
-/** How much of what Dictation has heard fits beside the bars; the newest words show. */
-const LIVE_CHARS = 46;
+/** How much of what Dictation has heard fits above the pill (two lines); the newest words show. */
+const LIVE_CHARS = 110;
 const barsEl = pill.querySelector(".bars")!;
 const bars = SHAPE.map((_, i) => {
   const bar = document.createElement("span");
@@ -35,6 +35,7 @@ listen<Show>("indicator", ({ payload }) => {
   ask.replaceChildren(...(payload.state === "ask" ? question(payload.options) : []));
   if (payload.state !== "listening") target = 0;
   live.textContent = "";
+  live.dataset.state = payload.state;
   for (const bar of bars) bar.style.transform = "";
 });
 

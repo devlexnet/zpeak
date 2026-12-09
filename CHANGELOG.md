@@ -19,7 +19,7 @@ First public release, for macOS on Apple Silicon. Read Aloud speaks English, Spa
 - **Setup**: permissions, microphone check, speech model download, and a check that each Hotkey reaches Zpeak.
 - **Help** inside the Console: getting started, FAQ, troubleshooting, Voices and models, what each Skill does and needs, Pronunciations, privacy and data locations.
 - Hotkeys can be any key combination or an extra mouse button.
-- **Type as I speak**: Dictation types each phrase when you pause, and shows the words not typed yet beside the Listening Indicator's bars. On by default; off in Settings → Dictation.
+- **Type as I speak**: Dictation types each phrase when you pause, and shows the words not typed yet above the Listening Indicator. On by default; off in Settings → Dictation.
 - **Voice Phrases** (opt-in): say "Zpeak start" and "Zpeak stop" to start and finish Dictation, "Zpeak read" to hear the marked text and "Zpeak stop" to stop it. The phrases can be changed. A small on-device keyword spotter (18 MB download) listens while it is on.
 - Dictation never drops what you said without saying so. Text it can't type goes on the clipboard, with a hint. If the microphone stops sending sound, Dictation finishes with what it heard. **Paste Last Dictation** in the menu types the last Dictation again; it's kept in memory only, even with History off.
 

@@ -1,7 +1,8 @@
 :root {
   --pill-bg: rgba(22, 22, 26, 0.86);
   --pill-border: rgba(255, 255, 255, 0.09);
-  --bar: #f4f4f6;
+  /* Green while it hears you, blue while it turns speech into text. */
+  --bar: #7ee2a8;
   --bar-working: #8fc8ff;
   --hint: #f4f4f6;
   --key-bg: rgba(255, 255, 255, 0.1);
@@ -22,8 +23,10 @@ body {
 /* The panel is taller than the pill so a question fits; the pill keeps its place at the bottom. */
 body {
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   padding-bottom: 8px;
   box-sizing: border-box;
 }
@@ -90,20 +93,29 @@ body {
   white-space: nowrap;
 }
 
-/* What Dictation has heard so far, beside the bars. */
+/* What Dictation has heard but not typed yet, in its own bubble above the pill: the same dark
+   glass, two lines at most, the newest words last. */
 .live {
   display: none;
+  margin: 0;
+  max-width: 420px;
+  padding: 7px 14px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   color: var(--hint);
   font-size: 13px;
   font-weight: 500;
-  white-space: nowrap;
+  line-height: 1.35;
+  text-align: center;
   overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-  max-width: 340px;
-  opacity: 0.92;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
-.pill[data-state="listening"] .live:not(:empty) { display: block; }
+.live[data-state="listening"]:not(:empty) { display: -webkit-box; }
 
 .pill[data-state="hint"] .bars { display: none; }
 .pill[data-state="hint"] .hint { display: block; }
