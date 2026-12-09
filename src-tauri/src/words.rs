@@ -32,6 +32,11 @@ pub fn is_word(word: &str) -> bool {
     set.contains(word)
 }
 
+/// Whether the English word list is there to ask.
+pub fn have_lexicon() -> bool {
+    PATH.get().is_some_and(|p| p.is_file())
+}
+
 /// Frees the words when no Dictation has needed them for `after`.
 pub fn unload_if_idle(after: Duration) {
     let mut words = WORDS.lock().unwrap();
@@ -57,7 +62,12 @@ fn load() -> HashSet<String> {
 fn parse(text: &str) -> HashSet<String> {
     text.lines()
         .filter_map(|l| l.split_whitespace().next())
-        .map(|w| w.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase())
+        .map(|w| {
+            w.chars()
+                .filter(|c| c.is_alphanumeric())
+                .collect::<String>()
+                .to_lowercase()
+        })
         .filter(|w| !w.is_empty())
         .collect()
 }
@@ -76,7 +86,10 @@ mod tests {
 
     #[test]
     fn the_bundled_lexicon_knows_common_words_but_not_misspellings() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/models/kokoro-multi-lang-v1_0/lexicon-us-en.txt");
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/models/kokoro-multi-lang-v1_0/lexicon-us-en.txt"
+        );
         let Ok(text) = std::fs::read_to_string(path) else {
             return; // models not fetched
         };

@@ -231,6 +231,23 @@
                 <span>Type as I speak <span class="sub">each phrase is typed when you pause</span></span>
                 <input type="checkbox" id="type-live" />
               </label>
+              <div class="row">
+                <span>Languages <span class="sub">the first is your main one; the second has its own Hotkey</span></span>
+              </div>
+              <ul class="chips" id="lang-list"></ul>
+              <form id="lang-form" class="add">
+                <select id="lang-add" aria-label="Add a language"></select>
+                <button type="submit">Add</button>
+              </form>
+              <label class="row" id="lang-chosen-row">
+                <span>Dictation Hotkey dictates in <span class="sub">also in the menu-bar menu</span></span>
+                <select id="lang-chosen"></select>
+              </label>
+              <div class="row" id="whisper-row" hidden>
+                <span>Whisper <span class="sub">for <span id="whisper-for"></span> · <span id="whisper-size"></span></span></span>
+                <span class="model" id="whisper-control"></span>
+              </div>
+              <p class="muted" id="lang-note"></p>
               <label class="row">
                 <span>Keep Dictation history</span>
                 <input type="checkbox" id="history-on" />
@@ -459,7 +476,7 @@
                 <article data-page="voices" hidden>
                   <h3>Voices and models</h3>
                   <p>Read Aloud uses Kokoro (Apache 2.0), a neural voice model that ships inside Zpeak and runs on this Mac. The Voice menu offers its American and British English Voices: one female and one male on the panel, and all of them in Settings and under Voices, best first by Kokoro's own grades. A British Voice reads English with British pronunciation ("tomato", "schedule"). Spanish and Portuguese text is read with Kokoro's Spanish and Brazilian Voices, female or male to match your Voice. Every Voice comes with Zpeak; nothing is downloaded.</p>
-                  <p>Dictation uses NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), downloaded during Setup. It runs on this Mac too.</p>
+                  <p>Dictation uses NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), downloaded during Setup. It runs on this Mac too, and understands 25 European languages, English among them. For other languages, added in Settings → Dictation → Languages, Dictation uses OpenAI's Whisper large-v3-turbo (MIT), a 564 MB download. Whisper types each phrase when you pause rather than as you speak. Auto-detect lets Whisper tell the language, English included, which makes finishing about a second slower than with a language chosen. Commands and Voice Phrases stay in English.</p>
                   <p>Skills download their models from Settings → Skills when you turn them on. Commands use Zpeak's Decision Model, built on ModernBERT (Apache 2.0). Translate uses Mozilla's Firefox translation models (MPL 2.0), run by fxtranslate. Better summaries and Explain use Qwen3-4B-Instruct-2507 (Apache 2.0), run through llama.cpp (MIT). Voice Phrases use sherpa-onnx's GigaSpeech keyword spotter (Apache 2.0).</p>
                   <p>All models load on first use and unload after 10 minutes unused, so the first press after a while takes a little longer: about half a second for the Voice and Dictation, about a second for the language model.</p>
                 </article>

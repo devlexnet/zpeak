@@ -2,11 +2,8 @@ pub mod british;
 mod cache;
 pub mod cleanup;
 pub mod command;
-mod contacts;
-pub mod own_commands;
-pub mod provider;
-mod result_panel;
 mod console;
+mod contacts;
 pub mod control;
 pub mod decision;
 mod dictation;
@@ -18,16 +15,20 @@ mod indicator;
 pub mod instruction;
 pub mod italian;
 pub mod language_model;
+pub mod languages;
 pub mod listen;
 pub mod mic;
 mod models;
 mod mouse;
+pub mod own_commands;
 mod paste;
 pub mod player;
 pub mod portuguese;
 pub mod pronounce;
+pub mod provider;
 mod read_aloud;
 pub mod recognizer;
+mod result_panel;
 mod selection;
 pub mod settings;
 mod setup;
@@ -101,6 +102,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             settings::get_settings,
             settings::set_vocabulary,
+            settings::set_languages,
+            languages::language_list,
+            settings::set_dictation_language,
             settings::set_speed,
             settings::set_volume,
             settings::set_voice,
@@ -177,6 +181,7 @@ pub fn run() {
                 }
             });
             tray::create(app.handle())?;
+            tray::sync_languages(app.handle());
             tray::check_hidden(app.handle());
             indicator::create(app.handle())?;
             result_panel::create(app.handle())?;
@@ -224,6 +229,10 @@ pub fn run() {
                     .state::<dictation::Dictation>()
                     .recognizer
                     .unload_if_idle(UNLOAD_AFTER);
+                handle
+                    .state::<dictation::Dictation>()
+                    .whisper
+                    .unload_if_idle(UNLOAD_AFTER);
                 words::unload_if_idle(UNLOAD_AFTER);
                 handle
                     .state::<instruction::Instructions>()
@@ -259,7 +268,8 @@ fn log_panics() {
         log::error!(
             "Panic on thread {} at {}",
             thread.name().unwrap_or("unnamed"),
-            info.location().map_or_else(|| "an unknown place".into(), ToString::to_string)
+            info.location()
+                .map_or_else(|| "an unknown place".into(), ToString::to_string)
         );
         default(info);
     }));

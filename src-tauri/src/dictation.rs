@@ -20,8 +20,9 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::cache::Cached;
 use crate::cleanup::Change;
 use crate::console::{self, Status};
+use crate::languages::{self, Engine};
 use crate::mic::{Mic, Recording};
-use crate::recognizer::{Recognizer, PARAKEET_DIR};
+use crate::recognizer::{Recognizer, PARAKEET_DIR, WHISPER_DIR};
 use crate::settings::Store;
 use crate::translate::{self, Language};
 use crate::{cleanup, history, hotkey, indicator, instruction, listen, models, paste, selection, setup, skills};
@@ -55,6 +56,8 @@ const MIC_SILENT: &str = "No sound from the microphone";
 pub struct Dictation {
     state: Mutex<State>,
     pub recognizer: Arc<Cached<Recognizer>>,
+    /// Whisper in one language at a time, for the languages Parakeet doesn't know.
+    pub whisper: Arc<Cached<Recognizer>>,
     /// The last transcript, for Paste Last Dictation and for rescue when typing fails. Memory only,
     /// so it respects History being off.
     last: Mutex<Option<String>>,
@@ -65,6 +68,7 @@ impl Default for Dictation {
         Self {
             state: Mutex::new(State::Idle),
             recognizer: Arc::new(Cached::new("Parakeet")),
+            whisper: Arc::new(Cached::new("Whisper")),
             last: Mutex::new(None),
         }
     }
@@ -97,6 +101,10 @@ struct Early {
     live: Live,
     /// The clipboard, saved once for all of this Dictation's pastes.
     batch: Option<paste::Batch>,
+    /// Decoded by Whisper, not Parakeet.
+    whisper: bool,
+    /// The language Whisper was set to; None when not known (Parakeet, auto-detect).
+    language: Option<String>,
 }
 
 /// Whether settled phrases are typed while the user talks.
@@ -127,11 +135,37 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub fn press(app: &AppHandle) {
+    press_in(app, false);
+}
+
+/// The second language's Hotkey: Dictation in the user's second language.
+pub fn press_other(app: &AppHandle) {
+    press_in(app, true);
+}
+
+fn press_in(app: &AppHandle, other: bool) {
     let dictation = app.state::<Dictation>();
     let mut state = lock(&dictation.state);
     match &*state {
-        State::Idle if models::locate(app, PARAKEET_DIR).is_none() => indicator::hint(app, &setup::model_hint(app)),
-        State::Idle => *state = State::Recording(start(app, &dictation)),
+        State::Idle => {
+            let settings = app.state::<Store>().get();
+            let chosen = match other {
+                true => settings.languages.get(1).cloned().unwrap_or_default(),
+                false => settings.dictation_language.clone(),
+            };
+            let engine = languages::engine(&chosen, &settings.languages);
+            if models::locate(app, PARAKEET_DIR).is_none() {
+                indicator::hint(app, &setup::model_hint(app));
+            } else if matches!(engine, Engine::Whisper(_)) && models::locate(app, WHISPER_DIR).is_none() {
+                let what = languages::name(&chosen).unwrap_or("this language");
+                indicator::hint(
+                    app,
+                    &format!("{what} needs Whisper: download it in Settings → Dictation"),
+                );
+            } else {
+                *state = State::Recording(start(app, &dictation, engine));
+            }
+        }
         State::Recording(_) => finish(app, &mut state, None),
         State::Finishing => {}
     }
@@ -189,11 +223,14 @@ pub fn paste_last(app: &AppHandle) {
     }
 }
 
-fn start(app: &AppHandle, dictation: &Dictation) -> Session {
+fn start(app: &AppHandle, dictation: &Dictation, engine: Engine) -> Session {
     let pressed_at = Instant::now();
     // Indicator first: it must appear within 50 ms, before the mic is up.
     indicator::listen(app);
     crate::provider::warm(&app.state::<Store>().get().provider);
+    // Cleanup asks the English word list (180,000 words) which language a Dictation is in;
+    // reading it here keeps that off the finish.
+    std::thread::spawn(|| crate::words::is_word("a"));
     let (level_app, error_app) = (app.clone(), app.clone());
     let mic = Mic::start(
         app.state::<Store>().get().microphone,
@@ -210,10 +247,23 @@ fn start(app: &AppHandle, dictation: &Dictation) -> Session {
     hotkey::grab_escape(app, true);
     console::status(app, Status::Listening);
 
-    // Load Parakeet while the user talks, hiding its load time.
-    let recognizer = dictation.recognizer.clone();
+    // Load the model while the user talks, hiding its load time: Whisper's 1.3 s ends before
+    // the first phrase settles, at 3 s at the earliest.
+    let recognizer = match engine {
+        Engine::Parakeet => dictation.recognizer.clone(),
+        Engine::Whisper(_) => dictation.whisper.clone(),
+    };
     let root = models::locate(app, PARAKEET_DIR);
-    let early = Arc::new(Mutex::new(Early::default()));
+    let whisper_root = models::locate(app, WHISPER_DIR);
+    log::info!("Dictation: {engine:?}");
+    let early = Arc::new(Mutex::new(Early {
+        whisper: matches!(engine, Engine::Whisper(_)),
+        language: match &engine {
+            Engine::Whisper(l) if !l.is_empty() => Some(l.clone()),
+            _ => None,
+        },
+        ..Early::default()
+    }));
     let stop_early = Arc::new(AtomicBool::new(false));
     let (rec, e, stop) = (mic.recording.clone(), early.clone(), stop_early.clone());
     let settings = app.state::<Store>().get();
@@ -230,8 +280,15 @@ fn start(app: &AppHandle, dictation: &Dictation) -> Session {
     // Returns the model, so finishing uses the one it held all along: the idle unloader can't
     // take it away between the two, however long the dictation ran.
     let early_thread = std::thread::spawn(move || {
-        let model = recognizer
-            .get_or_load(|| Recognizer::load(&root.ok_or("Parakeet model not found; run scripts/fetch-models.sh")?));
+        let model = match &engine {
+            Engine::Parakeet => recognizer.get_or_load(|| {
+                Recognizer::load(&root.ok_or("Parakeet model not found; run scripts/fetch-models.sh")?)
+            }),
+            Engine::Whisper(language) => recognizer.get_or_load_where(
+                |w| w.whisper_language() == Some(language.as_str()),
+                || Recognizer::whisper(&whisper_root.ok_or("Whisper not downloaded")?, language),
+            ),
+        };
         match model {
             Ok(model) => {
                 decode_while_talking(&model, &rec, &e, &stop, &typing);
@@ -315,7 +372,10 @@ fn finish(app: &AppHandle, state: &mut State, note: Option<&'static str>) {
     // Clear the last transcript, so a rescue after a failure never offers an older one.
     *lock(&app.state::<Dictation>().last) = None;
     std::thread::spawn(move || {
-        let mut ending = Ending { app: app.clone(), done: false };
+        let mut ending = Ending {
+            app: app.clone(),
+            done: false,
+        };
         // A stopped microphone has nothing more to send.
         if note.is_none() {
             std::thread::sleep(TAIL);
@@ -352,7 +412,11 @@ impl Drop for Ending {
 fn rescue(app: &AppHandle, text: &str, why: &str) {
     paste::copy_text(format!("{text} "));
     log::info!("Dictation: put {} chars on the clipboard instead", text.chars().count());
-    indicator::hint_for(app, &format!("{why}. Your text is on the clipboard: press ⌘V"), FAILURE_HINT);
+    indicator::hint_for(
+        app,
+        &format!("{why}. Your text is on the clipboard: press ⌘V"),
+        FAILURE_HINT,
+    );
 }
 
 fn complete(
@@ -366,6 +430,7 @@ fn complete(
 ) {
     let speech_ms = (recording.len() as u64 * 1000 / u64::from(recording.rate().max(1))) as i64;
     let heard = transcribe_rest(app, recording, early, stop_early, early_thread);
+    let language = lock(early).language.clone();
     let stop = stop_phrase(app);
     let unstopped = |text: &str| match &stop {
         Some(phrase) => listen::strip_end(text, phrase).to_string(),
@@ -379,7 +444,7 @@ fn complete(
     let heard = match heard {
         Ok(heard) if !heard.typed.is_empty() => {
             let rest = unstopped(&heard.rest);
-            return finish_live(app, heard, &rest, speech_ms, finished_at, note);
+            return finish_live(app, heard, &rest, language.as_deref(), speech_ms, finished_at, note);
         }
         Ok(heard) => Ok(unstopped(&heard.all)),
         Err(err) => Err(err),
@@ -420,7 +485,8 @@ fn complete(
         if text.is_empty() {
             return Err("Didn't catch that".into());
         }
-        let (cleaned, mut changes) = cleanup::clean_with_changes(&text, &settings.vocabulary);
+        let english = cleanup::is_english(language.as_deref(), &text);
+        let (cleaned, mut changes) = cleanup::clean_in(&text, &settings.vocabulary, english);
         let cleaned = model_pass(&settings, cleaned, &mut changes);
         let typed = match into {
             Some(to) => match translated(app, &cleaned, to) {
@@ -488,12 +554,21 @@ fn stop_phrase(app: &AppHandle) -> Option<String> {
 }
 
 /// Ends a Dictation that was partly typed while the user talked: types the rest.
-fn finish_live(app: &AppHandle, heard: Heard, rest: &str, speech_ms: i64, finished_at: Instant, note: Option<&str>) {
+fn finish_live(
+    app: &AppHandle,
+    heard: Heard,
+    rest: &str,
+    language: Option<&str>,
+    speech_ms: i64,
+    finished_at: Instant,
+    note: Option<&str>,
+) {
     let settings = app.state::<Store>().get();
     let (cleaned, mut changes) = if rest.trim().is_empty() {
         (String::new(), Vec::new())
     } else {
-        let (cleaned, mut changes) = cleanup::clean_with_changes(rest, &settings.vocabulary);
+        let english = cleanup::is_english(language, &heard.all);
+        let (cleaned, mut changes) = cleanup::clean_in(rest, &settings.vocabulary, english);
         let cleaned = model_pass(&settings, cleaned, &mut changes);
         (cleaned, changes)
     };
@@ -630,12 +705,16 @@ fn transcribe_rest(
         indicator::working(app);
         Some(match early_thread.join() {
             Ok(Some(model)) => model,
-            Ok(None) => return Err("Parakeet failed to load".into()),
+            Ok(None) => return Err("The speech model failed to load".into()),
             Err(_) => {
                 log::error!("Dictation: the early decoder failed");
-                app.state::<Dictation>()
-                    .recognizer
-                    .get_or_load(|| Err("Parakeet failed to load".into()))?
+                let dictation = app.state::<Dictation>();
+                let cache = if lock(early).whisper {
+                    &dictation.whisper
+                } else {
+                    &dictation.recognizer
+                };
+                cache.get_or_load(|| Err("The speech model failed to load".into()))?
             }
         })
     };
@@ -696,7 +775,11 @@ fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early
                 early.text.push(text);
                 early.cut = cut + mid;
             }
-            if typing.stop.as_ref().is_some_and(|p| listen::ends_with(&lock(early).text.last().cloned().unwrap_or_default(), p)) {
+            if typing
+                .stop
+                .as_ref()
+                .is_some_and(|p| listen::ends_with(&lock(early).text.last().cloned().unwrap_or_default(), p))
+            {
                 stop_by_voice(typing);
             }
             type_settled(typing, early, stop);
@@ -707,6 +790,9 @@ fn decode_while_talking(model: &Recognizer, rec: &Recording, early: &Mutex<Early
         }
         // Phrases held back while a modifier was down.
         type_settled(typing, early, stop);
+        if !model.previews() {
+            continue;
+        }
         let wait = PREVIEW_EVERY.max(preview_took * 2);
         if previewed.elapsed() < wait || audio.len() < rate * 4 / 10 {
             continue;
@@ -836,6 +922,8 @@ fn type_settled(typing: &Typing, early: &Mutex<Early>, stop: &AtomicBool) {
     }
     let mut parts = Vec::new();
     let mut changes = Vec::new();
+    // Decided on all of it so far, as one short phrase can't tell.
+    let english = cleanup::is_english(early.language.as_deref(), &early.text.join(" "));
     for raw in &early.text[early.typed..] {
         let raw = match &typing.stop {
             Some(phrase) => listen::strip_end(raw, phrase),
@@ -844,7 +932,7 @@ fn type_settled(typing: &Typing, early: &Mutex<Early>, stop: &AtomicBool) {
         if raw.trim().is_empty() {
             continue;
         }
-        let (cleaned, more) = cleanup::clean_with_changes(raw, &typing.vocabulary);
+        let (cleaned, more) = cleanup::clean_in(raw, &typing.vocabulary, english);
         parts.push(cleaned);
         changes.extend(more);
     }
@@ -878,7 +966,9 @@ mod tests {
     const RATE: usize = 16_000;
 
     fn speech(seconds: f32) -> Vec<f32> {
-        (0..(seconds * RATE as f32) as usize).map(|i| 0.2 * ((i as f32) * 0.05).sin()).collect()
+        (0..(seconds * RATE as f32) as usize)
+            .map(|i| 0.2 * ((i as f32) * 0.05).sin())
+            .collect()
     }
 
     fn silence(seconds: f32) -> Vec<f32> {
@@ -887,7 +977,9 @@ mod tests {
 
     #[test]
     fn hears_speech_but_not_room_noise() {
-        let noise: Vec<f32> = (0..RATE * 2).map(|i| 0.0008 * ((i * 7919 % 13) as f32 - 6.0) / 6.0).collect();
+        let noise: Vec<f32> = (0..RATE * 2)
+            .map(|i| 0.0008 * ((i * 7919 % 13) as f32 - 6.0) / 6.0)
+            .collect();
         assert!(!has_speech(&noise, RATE));
         assert!(!has_speech(&silence(2.0), RATE));
         assert!(has_speech(&[noise.clone(), speech(0.6), noise].concat(), RATE));
@@ -895,12 +987,18 @@ mod tests {
 
     #[test]
     fn settles_at_the_first_pause_after_three_seconds() {
-        assert_eq!(settle_point(&[speech(2.0), silence(1.0), speech(0.5)].concat(), RATE), None);
+        assert_eq!(
+            settle_point(&[speech(2.0), silence(1.0), speech(0.5)].concat(), RATE),
+            None
+        );
         let audio = [speech(4.0), silence(1.0), speech(2.0)].concat();
         let at = settle_point(&audio, RATE).expect("a pause") as f32 / RATE as f32;
         assert!((4.0..4.7).contains(&at), "settled at {at} s");
         // Still talking: wait.
-        assert_eq!(settle_point(&[speech(4.0), silence(0.3), speech(2.0)].concat(), RATE), None);
+        assert_eq!(
+            settle_point(&[speech(4.0), silence(0.3), speech(2.0)].concat(), RATE),
+            None
+        );
     }
 
     #[test]

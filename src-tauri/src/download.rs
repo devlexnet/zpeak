@@ -34,6 +34,19 @@ pub const PARAKEET: Archive = Archive {
     file: None,
 };
 
+/// Whisper large-v3-turbo (OpenAI, MIT), int8, from sherpa-onnx's releases: Dictation in the
+/// languages Parakeet doesn't know, and auto-detect among them (SPEC → Languages). Its download
+/// starts from Settings → Dictation → Languages.
+pub const WHISPER: Archive = Archive {
+    name: "OpenAI Whisper large-v3-turbo",
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2",
+    sha256: "b11acbbcd660b44a8e0df33724feb5aaa709cf65668f2823d59f656312544f22",
+    size: 563_790_207,
+    dir: crate::recognizer::WHISPER_DIR,
+    needs: 1_800_000_000,
+    file: None,
+};
+
 /// The Decision Model for Commands (ADR 0006), hosted on Zpeak's own releases. Its download
 /// starts from the Command switch in Settings (SPEC → Skills).
 pub const DECISION: Archive = Archive {

@@ -30,6 +30,22 @@ impl<T> Cached<T> {
         Ok(model)
     }
 
+    /// Like `get_or_load`, but a loaded model that isn't `wanted` is dropped and `load` runs:
+    /// Whisper, whose language is fixed when it loads, keeps one language at a time.
+    pub fn get_or_load_where(
+        &self,
+        wanted: impl Fn(&T) -> bool,
+        load: impl FnOnce() -> Result<T, String>,
+    ) -> Result<Arc<T>, String> {
+        {
+            let mut slot = self.slot.lock().unwrap();
+            if slot.as_ref().is_some_and(|(model, _)| !wanted(model)) {
+                *slot = None;
+            }
+        }
+        self.get_or_load(load)
+    }
+
     pub fn unload_if_idle(&self, idle: Duration) {
         let mut slot = self.slot.lock().unwrap();
         if slot
