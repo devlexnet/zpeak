@@ -21,6 +21,7 @@ export interface Settings {
   retention: "week" | "month" | "year" | "forever";
   type_live: boolean;
   phrases: Phrases;
+  indicator: string;
 }
 
 export interface Phrases {
@@ -186,6 +187,12 @@ export function initSettings(voices: VoiceInfo[]) {
 
   microphonePicker($<HTMLSelectElement>("mic-all"));
 
+  const place = $<HTMLSelectElement>("indicator-place");
+  place.addEventListener("change", async () => {
+    await invoke("set_indicator_place", { place: place.value });
+    await reload();
+  });
+
   const typeLive = $<HTMLInputElement>("type-live");
   typeLive.addEventListener("change", async () => {
     await invoke("set_type_live", { on: typeLive.checked });
@@ -200,6 +207,7 @@ export function initSettings(voices: VoiceInfo[]) {
     fillVoices(voice, voices, true);
     historyOn.checked = settings.history;
     typeLive.checked = settings.type_live;
+    place.value = settings.indicator;
     if (settings.history) $("history-off-confirm").hidden = true;
     retention.value = settings.retention;
     retention.disabled = !settings.history;

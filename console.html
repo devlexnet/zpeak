@@ -178,6 +178,17 @@
               <h3>Dictation</h3>
               <label class="row"><span>Microphone</span><select id="mic-all"></select></label>
               <label class="row">
+                <span>Show the Listening Indicator</span>
+                <select id="indicator-place">
+                  <option value="bottom_center">Bottom centre</option>
+                  <option value="bottom_left">Bottom left</option>
+                  <option value="bottom_right">Bottom right</option>
+                  <option value="top_center">Top centre</option>
+                  <option value="top_left">Top left</option>
+                  <option value="top_right">Top right</option>
+                </select>
+              </label>
+              <label class="row">
                 <span>Type as I speak <span class="sub">each phrase is typed when you pause</span></span>
                 <input type="checkbox" id="type-live" />
               </label>
@@ -301,7 +312,7 @@
                   <p>Zpeak lives in the menu bar. It does two things, both from a Hotkey, in any app:</p>
                   <ul>
                     <li><b>Read Aloud</b> (<kbd data-key="read_aloud"></kbd>): mark text in any app and press the Hotkey. Press it again to stop. Mark other text and press it to switch.</li>
-                    <li><b>Dictation</b> (<kbd data-key="dictation"></kbd>): put the cursor where text should go and tap the Hotkey, talk, then tap it again. Or hold it while you talk and let go. Esc cancels. Each phrase is typed when you pause, and the words not typed yet show above the Listening Indicator; Esc then keeps what is already typed. Turn this off with "Type as I speak" in Settings.</li>
+                    <li><b>Dictation</b> (<kbd data-key="dictation"></kbd>): put the cursor where text should go and tap the Hotkey, talk, then tap it again. Or hold it while you talk and let go. Esc cancels. Each phrase is typed when you pause, and the words not typed yet show in the Listening Indicator; Esc then keeps what is already typed. Turn this off with "Type as I speak" in Settings, where you can also move the Listening Indicator to the top or a corner of the screen.</li>
                   </ul>
                   <p>This window, the Console, does the same with its own text box: Play reads it, and Record dictates into it. Its text is not saved.</p>
                   <p>Skills add more: a summary or an explanation of what you mark, and Commands you speak. See Skills.</p>

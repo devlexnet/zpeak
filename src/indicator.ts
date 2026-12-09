@@ -35,7 +35,6 @@ listen<Show>("indicator", ({ payload }) => {
   ask.replaceChildren(...(payload.state === "ask" ? question(payload.options) : []));
   if (payload.state !== "listening") target = 0;
   live.textContent = "";
-  live.dataset.state = payload.state;
   for (const bar of bars) bar.style.transform = "";
 });
 
@@ -71,6 +70,10 @@ function question(options: string[]): HTMLElement[] {
   cancel.append(keyed("esc", "Cancel"));
   return [...rows, cancel];
 }
+
+listen<string>("indicator-place", ({ payload }) => {
+  document.body.dataset.place = payload;
+});
 
 listen<string>("indicator-text", ({ payload }) => {
   if (pill.dataset.state !== "listening") return;

@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl};
+
+use crate::settings::{Place, Store};
 use tauri_nspanel::{tauri_panel, CollectionBehavior, ManagerExt, PanelBuilder, PanelLevel, StyleMask};
 
 const LABEL: &str = "indicator";
@@ -16,8 +18,10 @@ const LABEL: &str = "indicator";
 // the panel is transparent and lets clicks through.
 const WIDTH: f64 = 460.0;
 const HEIGHT: f64 = 200.0;
-/// Gap between the panel and the bottom of the screen.
-const BOTTOM: f64 = 96.0;
+/// Gap between the pill and the edge of the screen's usable area.
+const MARGIN: f64 = 24.0;
+/// The transparent room round the pill inside the panel (indicator.css: body padding).
+const INSET: f64 = 8.0;
 const HINT_FOR: Duration = Duration::from_millis(1400);
 
 tauri_panel! {
@@ -146,7 +150,7 @@ fn show(app: &AppHandle, what: Show) -> u64 {
     generation
 }
 
-/// Bottom centre of the screen the mouse is on.
+/// Where the user chose (Settings → Dictation), on the screen the mouse is on.
 fn place(app: &AppHandle, window: &tauri::WebviewWindow) {
     let monitor = app
         .cursor_position()
@@ -155,10 +159,20 @@ fn place(app: &AppHandle, window: &tauri::WebviewWindow) {
         .or_else(|| app.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else { return };
     let scale = monitor.scale_factor();
-    let pos = monitor.position().to_logical::<f64>(scale);
-    let size = monitor.size().to_logical::<f64>(scale);
-    let _ = window.set_position(LogicalPosition::new(
-        pos.x + (size.width - WIDTH) / 2.0,
-        pos.y + size.height - HEIGHT - BOTTOM,
-    ));
+    let area = monitor.work_area();
+    let pos = area.position.to_logical::<f64>(scale);
+    let size = area.size.to_logical::<f64>(scale);
+    let place = app.state::<Store>().get().indicator;
+    let x = match place {
+        Place::TopLeft | Place::BottomLeft => pos.x + MARGIN - INSET,
+        Place::TopCenter | Place::BottomCenter => pos.x + (size.width - WIDTH) / 2.0,
+        Place::TopRight | Place::BottomRight => pos.x + size.width - WIDTH - MARGIN + INSET,
+    };
+    let y = match place {
+        Place::TopLeft | Place::TopCenter | Place::TopRight => pos.y + MARGIN - INSET,
+        _ => pos.y + size.height - HEIGHT - MARGIN + INSET,
+    };
+    // The page lines the pill up with that edge or corner, and grows it away from it.
+    let _ = app.emit_to(LABEL, "indicator-place", place);
+    let _ = window.set_position(LogicalPosition::new(x, y));
 }

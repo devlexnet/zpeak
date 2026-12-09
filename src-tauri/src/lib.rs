@@ -80,6 +80,7 @@ pub fn run() {
             settings::microphones,
             settings::set_microphone,
             settings::set_type_live,
+            settings::set_indicator_place,
             settings::set_phrases,
             hotkey::set_hotkey,
             mouse::record_mouse,
