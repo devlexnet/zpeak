@@ -122,7 +122,273 @@ fn clean_words(
     }
     tokens = drop_stutters(tokens, &mut changes);
     tokens = apply_vocabulary(tokens, vocabulary, is_word, &mut changes);
-    (render(&tokens), changes)
+    let text = render(&tokens);
+    let text = if english {
+        questions(&spoken_addresses(&text))
+    } else {
+        text
+    };
+    (text, changes)
+}
+
+const WH: &[&str] = &["what", "where", "when", "why", "who", "whom", "whose", "which", "how"];
+const WH_IS: &[&str] = &[
+    "what's", "where's", "who's", "how's", "when's", "why's", "what're", "who're",
+];
+const AUX: &[&str] = &[
+    "is",
+    "are",
+    "was",
+    "were",
+    "am",
+    "do",
+    "does",
+    "did",
+    "can",
+    "could",
+    "will",
+    "would",
+    "should",
+    "shall",
+    "may",
+    "might",
+    "must",
+    "have",
+    "has",
+    "had",
+    "isn't",
+    "aren't",
+    "wasn't",
+    "weren't",
+    "don't",
+    "doesn't",
+    "didn't",
+    "can't",
+    "couldn't",
+    "won't",
+    "wouldn't",
+    "shouldn't",
+    "haven't",
+    "hasn't",
+];
+const SUBJECT: &[&str] = &[
+    "i",
+    "you",
+    "we",
+    "he",
+    "she",
+    "it",
+    "they",
+    "there",
+    "this",
+    "that",
+    "these",
+    "those",
+    "the",
+    "a",
+    "an",
+    "your",
+    "my",
+    "our",
+    "his",
+    "her",
+    "their",
+    "its",
+    "someone",
+    "anyone",
+    "anybody",
+    "everyone",
+    "everything",
+    "anything",
+];
+/// Words that lead into a sentence without changing what it is: "So what is left?"
+const LEAD_IN: &[&str] = &[
+    "so", "and", "but", "okay", "ok", "hey", "well", "then", "now", "also", "anyway",
+];
+
+/// Ends English questions with "?" where Parakeet wrote "." (a flat voice, as people dictate):
+/// a question word and a verb ("What is left to build", "Where should I put it"), or a verb
+/// before its subject ("Is the build green", "Can you send it"). A question word before its
+/// subject starts a statement ("What I need is coffee", "When I get home, I'll call").
+pub fn questions(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut start = 0;
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    for (k, &(i, c)) in chars.iter().enumerate() {
+        let at_end = chars.get(k + 1).is_none_or(|&(_, n)| n.is_whitespace());
+        if !matches!(c, '.' | '!' | '?') || !at_end {
+            continue;
+        }
+        let sentence = &text[start..i];
+        out.push_str(sentence);
+        out.push(if c == '.' && is_question(sentence) { '?' } else { c });
+        start = i + c.len_utf8();
+    }
+    out.push_str(&text[start..]);
+    out
+}
+
+fn is_question(sentence: &str) -> bool {
+    let words: Vec<String> = sentence
+        .split_whitespace()
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'')
+                .replace('’', "'")
+                .to_lowercase()
+        })
+        .filter(|w| !w.is_empty())
+        .collect();
+    let words = match words.first() {
+        Some(w) if LEAD_IN.contains(&w.as_str()) => &words[1..],
+        _ => &words[..],
+    };
+    let (Some(first), Some(second)) = (words.first(), words.get(1)) else {
+        return false;
+    };
+    let (first, second) = (first.as_str(), second.as_str());
+    if WH_IS.contains(&first) {
+        return true;
+    }
+    if WH.contains(&first) {
+        // "What is left is the hard part": a second verb makes it a statement.
+        let again = words[2..]
+            .iter()
+            .any(|w| matches!(w.as_str(), "is" | "are" | "was" | "were"));
+        return AUX.contains(&second) && !again
+            || first == "how" && matches!(second, "many" | "much" | "long" | "often" | "far" | "old" | "big");
+    }
+    AUX.contains(&first) && SUBJECT.contains(&second)
+}
+
+/// Endings a spoken "dot" joins: "example dot com" → "example.com".
+const TLDS: &[&str] = &[
+    "com", "net", "org", "io", "dev", "app", "ai", "co", "no", "se", "dk", "fi", "de", "uk", "eu", "us", "edu", "gov",
+    "me", "info", "xyz", "tech", "cloud", "sh",
+];
+
+/// Words before "at" that are never an email address's start: "look at github.com", "find it
+/// at example.com".
+const NOT_A_NAME: &[&str] = &[
+    "look",
+    "looked",
+    "looking",
+    "find",
+    "found",
+    "check",
+    "see",
+    "read",
+    "go",
+    "it",
+    "you",
+    "me",
+    "us",
+    "them",
+    "him",
+    "her",
+    "this",
+    "that",
+    "here",
+    "there",
+    "available",
+    "online",
+    "live",
+    "hosted",
+    "posted",
+    "published",
+    "docs",
+    "documentation",
+    "website",
+    "site",
+    "page",
+    "stuff",
+    "everything",
+    "more",
+    "details",
+    "info",
+    "out",
+    "up",
+    "is",
+    "are",
+    "was",
+    "be",
+    "sign",
+    "signed",
+    "log",
+    "logged",
+    "work",
+    "works",
+    "working",
+];
+
+/// Email and web addresses said aloud, as Parakeet writes them: "anna at example.com" →
+/// "anna@example.com", "example.com slash docs" → "example.com/docs", and a "dot" Parakeet
+/// left as a word ("example dot com", "anna dot berg at …").
+pub fn spoken_addresses(text: &str) -> String {
+    let mut words: Vec<String> = text.split_whitespace().map(str::to_owned).collect();
+    let bare = |w: &str| w.trim_end_matches(['.', ',', '!', '?', ';', ':']).to_owned();
+    let ends_clause = |w: &str| w.ends_with(['.', ',', '!', '?', ';', ':']);
+    // "x dot y": joined when y is an ending, or an "at" or "dot" follows (an address goes on).
+    let mut i = 1;
+    while i + 1 < words.len() {
+        let next = bare(&words[i + 1]).to_lowercase();
+        let goes_on = words
+            .get(i + 2)
+            .is_some_and(|w| matches!(bare(w).to_lowercase().as_str(), "at" | "dot"));
+        if words[i].eq_ignore_ascii_case("dot")
+            && !ends_clause(&words[i - 1])
+            && !ends_clause(&words[i])
+            && (TLDS.contains(&next.as_str()) || goes_on && !ends_clause(&words[i + 1]))
+        {
+            let joined = format!("{}.{}", words[i - 1], words[i + 1].to_lowercase());
+            words.splice(i - 1..i + 2, [joined]);
+        } else {
+            i += 1;
+        }
+    }
+    // "x at domain" → "x@domain".
+    let mut i = 1;
+    while i + 1 < words.len() {
+        let local = words[i - 1].to_lowercase();
+        let domain = bare(&words[i + 1]);
+        if words[i].eq_ignore_ascii_case("at")
+            && !ends_clause(&words[i - 1])
+            && is_domain(&domain)
+            && local
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+            && !NOT_A_NAME.contains(&local.as_str())
+        {
+            let tail = &words[i + 1][domain.len()..];
+            let joined = format!("{local}@{}{tail}", domain.to_lowercase());
+            words.splice(i - 1..i + 2, [joined]);
+        } else {
+            i += 1;
+        }
+    }
+    // "domain slash path" → "domain/path".
+    let mut i = 1;
+    while i + 1 < words.len() {
+        let before = words[i - 1].clone();
+        let host = before.split('/').next().unwrap_or("");
+        if words[i].eq_ignore_ascii_case("slash") && !ends_clause(&before) && (is_domain(host) || before.contains('/'))
+        {
+            let joined = format!("{before}/{}", words[i + 1].to_lowercase());
+            words.splice(i - 1..i + 2, [joined]);
+        } else {
+            i += 1;
+        }
+    }
+    words.join(" ")
+}
+
+/// "example.com", "mail.devlex.net": letters, digits and hyphens in parts, a known ending.
+fn is_domain(word: &str) -> bool {
+    let parts: Vec<&str> = word.split('.').collect();
+    parts.len() >= 2
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        && TLDS.contains(&parts[parts.len() - 1].to_lowercase().as_str())
 }
 
 fn drop_fillers(tokens: Vec<Token>, changes: &mut Vec<Change>) -> Vec<Token> {
@@ -292,6 +558,70 @@ mod tests {
 
     fn clean_plain(raw: &str) -> String {
         clean(raw, &[])
+    }
+
+    #[test]
+    fn questions_said_flat_get_their_question_mark() {
+        for (said, written) in [
+            ("What is left to build.", "What is left to build?"),
+            ("So what is left to build.", "So what is left to build?"),
+            (
+                "Where should I put the new settings page.",
+                "Where should I put the new settings page?",
+            ),
+            (
+                "Can you send me the report before Friday.",
+                "Can you send me the report before Friday?",
+            ),
+            ("Is the build green on main.", "Is the build green on main?"),
+            ("Do we need a model for this.", "Do we need a model for this?"),
+            ("How many tests failed.", "How many tests failed?"),
+            ("What's next.", "What's next?"),
+            ("It works. Did you merge it.", "It works. Did you merge it?"),
+            // Statements stay.
+            ("What I need is coffee.", "What I need is coffee."),
+            ("When I get home, I will call.", "When I get home, I will call."),
+            ("What is left is the hard part.", "What is left is the hard part."),
+            ("I wonder what is left.", "I wonder what is left."),
+            ("Could be worse.", "Could be worse."),
+            ("That is amazing!", "That is amazing!"),
+            ("Is it done? Yes.", "Is it done? Yes."),
+            ("Go to example.com.", "Go to example.com."),
+        ] {
+            assert_eq!(questions(said), written);
+        }
+    }
+
+    #[test]
+    fn email_and_web_addresses_said_aloud() {
+        assert_eq!(
+            spoken_addresses("Send it to Anna at example.com."),
+            "Send it to anna@example.com."
+        );
+        assert_eq!(
+            spoken_addresses("Mail anna dot berg at devlex dot net"),
+            "Mail anna.berg@devlex.net"
+        );
+        assert_eq!(
+            spoken_addresses("Go to example.com slash docs."),
+            "Go to example.com/docs."
+        );
+        assert_eq!(
+            spoken_addresses("Open example dot com slash docs slash api"),
+            "Open example.com/docs/api"
+        );
+        // Not addresses.
+        assert_eq!(
+            spoken_addresses("Look at github.com today."),
+            "Look at github.com today."
+        );
+        assert_eq!(spoken_addresses("Find it at example.com."), "Find it at example.com.");
+        assert_eq!(spoken_addresses("We met at noon."), "We met at noon.");
+        assert_eq!(spoken_addresses("Put a dot at the end."), "Put a dot at the end.");
+        assert_eq!(
+            spoken_addresses("It was a slash and burn plan."),
+            "It was a slash and burn plan."
+        );
     }
 
     #[test]

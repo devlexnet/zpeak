@@ -96,6 +96,8 @@ struct Session {
 #[derive(Default)]
 struct Early {
     text: Vec<String>,
+    /// Where each of `text` starts in the recording.
+    starts: Vec<usize>,
     cut: usize,
     /// How many of `text` were typed while the user talked.
     typed: usize,
@@ -750,16 +752,29 @@ fn transcribe_rest(
     };
     let mut early = lock(early);
     if let Some(model) = model {
-        let rest = recording.slice(early.cut, recording.len());
+        // What isn't typed yet is decoded again in one piece when it is short: a phrase cut at
+        // a pause loses its sense ("What is left" | "to build" came out without its "?").
+        let typed = early.typed.min(early.text.len());
+        let from = whole_from(&early.starts, typed, early.cut, recording.len(), rate);
+        let rest = recording.slice(from, recording.len());
         let started = Instant::now();
         let tail = transcribe_speech(&model, &rest, recording.rate());
         log::info!(
-            "Dictation: decoded the last {:.1} s in {} ms ({} parts decoded while talking, {} typed)",
+            "Dictation: decoded the last {:.1} s in {} ms ({} parts decoded while talking, {} typed{})",
             rest.len() as f32 / rate.max(1) as f32,
             started.elapsed().as_millis(),
             early.text.len(),
-            early.typed
+            early.typed,
+            if from < early.cut {
+                ", the rest again as one"
+            } else {
+                ""
+            }
         );
+        if from < early.cut {
+            early.text.truncate(typed);
+            early.starts.truncate(typed);
+        }
         early.text.push(tail);
     } else if early.typed == 0 {
         indicator::hide(app);
@@ -833,6 +848,21 @@ fn load_whisper(cache: &Cached<Recognizer>, root: Option<&Path>, language: &str)
     )
 }
 
+/// At most this much not yet typed is decoded again as one piece when Dictation finishes:
+/// 0.39 s for 5 s of speech, 0.65 s for 10 s, 1.0 s for 20 s on the test Mac
+/// (`examples/punctuation.rs`), against the 0.5 s budget. Longer, only the tail is decoded.
+const WHOLE_UP_TO: Duration = Duration::from_secs(8);
+
+/// Where finishing decodes from: the start of the first phrase not typed (`starts[typed]`), so
+/// those phrases and the tail are heard together, when that is at most `WHOLE_UP_TO`; otherwise
+/// `cut`, the end of the phrases decoded while talking.
+fn whole_from(starts: &[usize], typed: usize, cut: usize, len: usize, rate: usize) -> usize {
+    match starts.get(typed) {
+        Some(&from) if len - from <= rate * WHOLE_UP_TO.as_millis() as usize / 1000 => from,
+        _ => cut,
+    }
+}
+
 /// While recording: settles each phrase at a pause and types it, and shows the words not yet
 /// settled in the Listening Indicator. One thread, so the model never decodes twice at once.
 /// With `detect`, Parakeet starts and language ID decides on the first seconds, before the
@@ -884,6 +914,7 @@ fn decode_while_talking(
             {
                 let mut early = lock(early);
                 early.text.push(text);
+                early.starts.push(cut);
                 early.cut = cut + mid;
             }
             if typing
@@ -1097,6 +1128,19 @@ mod tests {
 
     fn silence(seconds: f32) -> Vec<f32> {
         vec![0.0; (seconds * RATE as f32) as usize]
+    }
+
+    #[test]
+    fn finishing_hears_what_is_not_typed_as_one() {
+        let rate = 16_000;
+        // Two phrases settled at 0 s and 3 s, none typed, tail from 5 s, 6 s in all: all again.
+        assert_eq!(whole_from(&[0, rate * 3], 0, rate * 5, rate * 6, rate), 0);
+        // The first typed: from the second.
+        assert_eq!(whole_from(&[0, rate * 3], 1, rate * 5, rate * 6, rate), rate * 3);
+        // Everything typed: only the tail.
+        assert_eq!(whole_from(&[0, rate * 3], 2, rate * 5, rate * 6, rate), rate * 5);
+        // Too long to decode again in time: only the tail.
+        assert_eq!(whole_from(&[0], 0, rate * 9, rate * 10, rate), rate * 9);
     }
 
     #[test]
