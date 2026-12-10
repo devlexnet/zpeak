@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rusqlite::functions::FunctionFlags;
 use rusqlite::{params, Connection};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
@@ -58,6 +59,15 @@ impl History {
     }
 
     fn init(db: Connection) -> Result<Self, String> {
+        // The search index holds each text with letters that have no accent to strip folded to
+        // plain ones, so "o" finds "ø" as "e" finds "é" (unicode61 already removes accents).
+        db.create_scalar_function(
+            "zpeak_fold",
+            1,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            |ctx| Ok(fold(&ctx.get::<String>(0)?)),
+        )
+        .map_err(|e| e.to_string())?;
         db.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA secure_delete = ON;
@@ -75,12 +85,6 @@ impl History {
                  text, content = 'dictation', content_rowid = 'id',
                  tokenize = 'unicode61 remove_diacritics 2'
              );
-             CREATE TRIGGER IF NOT EXISTS dictation_added AFTER INSERT ON dictation BEGIN
-                 INSERT INTO dictation_text (rowid, text) VALUES (new.id, new.text);
-             END;
-             CREATE TRIGGER IF NOT EXISTS dictation_removed AFTER DELETE ON dictation BEGIN
-                 INSERT INTO dictation_text (dictation_text, rowid, text) VALUES ('delete', old.id, old.text);
-             END;
              CREATE TABLE IF NOT EXISTS pronunciation_use (
                  word TEXT PRIMARY KEY,
                  uses INTEGER NOT NULL,
@@ -88,6 +92,29 @@ impl History {
              );",
         )
         .map_err(|e| e.to_string())?;
+        let version: i64 = db
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        if version < 1 {
+            // Version 1 indexes folded text: replace the triggers and index every entry again.
+            db.execute_batch(
+                "BEGIN;
+                 DROP TRIGGER IF EXISTS dictation_added;
+                 DROP TRIGGER IF EXISTS dictation_removed;
+                 CREATE TRIGGER dictation_added AFTER INSERT ON dictation BEGIN
+                     INSERT INTO dictation_text (rowid, text) VALUES (new.id, zpeak_fold(new.text));
+                 END;
+                 CREATE TRIGGER dictation_removed AFTER DELETE ON dictation BEGIN
+                     INSERT INTO dictation_text (dictation_text, rowid, text)
+                         VALUES ('delete', old.id, zpeak_fold(old.text));
+                 END;
+                 INSERT INTO dictation_text (dictation_text) VALUES ('delete-all');
+                 INSERT INTO dictation_text (rowid, text) SELECT id, zpeak_fold(text) FROM dictation;
+                 PRAGMA user_version = 1;
+                 COMMIT;",
+            )
+            .map_err(|e| e.to_string())?;
+        }
         Ok(Self { db })
     }
 
@@ -231,9 +258,29 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Entry> {
     })
 }
 
+/// Letters that are their own letter rather than an accented one, spelled with plain ones:
+/// "ø" as "o", "æ" as "ae", "ß" as "ss". Accents (é, å, ü) are left to the index's tokenizer.
+fn fold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            'ø' | 'Ø' => out.push('o'),
+            'æ' | 'Æ' => out.push_str("ae"),
+            'œ' | 'Œ' => out.push_str("oe"),
+            'ß' | 'ẞ' => out.push_str("ss"),
+            'ł' | 'Ł' => out.push('l'),
+            'đ' | 'Đ' | 'ð' | 'Ð' => out.push('d'),
+            'þ' | 'Þ' => out.push_str("th"),
+            'ı' => out.push('i'),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 /// Each search word as a quoted prefix, so punctuation can't break the query.
 fn fts_query(search: &str) -> String {
-    search
+    fold(search)
         .split_whitespace()
         .map(|w| format!("\"{}\"*", w.replace('"', "")))
         .filter(|w| w != "\"\"*")
@@ -404,6 +451,46 @@ mod tests {
         assert_eq!(hits("fri"), ["Mail"]);
         assert!(hits("\"unbalanced").is_empty());
         assert_eq!(hits("").len(), 2);
+    }
+
+    #[test]
+    fn letters_of_their_own_match_their_plain_spelling() {
+        let h = History::in_memory();
+        h.add(1, "Notes", "Møte med Ærlend i Tromsø", 1, 1, &[]);
+        h.add(2, "Mail", "Grüße aus der Straße", 1, 1, &[]);
+        let hits = |q: &str| h.page(q, None).into_iter().map(|e| e.app).collect::<Vec<_>>();
+        assert_eq!(hits("mote"), ["Notes"]);
+        assert_eq!(hits("møte"), ["Notes"]);
+        assert_eq!(hits("aerlend troms"), ["Notes"]);
+        assert_eq!(hits("Ærlend"), ["Notes"]);
+        assert_eq!(hits("strasse"), ["Mail"]);
+        assert_eq!(hits("grusse"), ["Mail"]);
+        h.delete(1);
+        assert!(hits("mote").is_empty());
+    }
+
+    #[test]
+    fn an_index_from_before_folding_is_rebuilt() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE dictation (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, app TEXT NOT NULL,
+                 text TEXT NOT NULL, speech_ms INTEGER NOT NULL, process_ms INTEGER NOT NULL,
+                 changes TEXT NOT NULL);
+             CREATE VIRTUAL TABLE dictation_text USING fts5 (
+                 text, content = 'dictation', content_rowid = 'id',
+                 tokenize = 'unicode61 remove_diacritics 2');
+             CREATE TRIGGER dictation_added AFTER INSERT ON dictation BEGIN
+                 INSERT INTO dictation_text (rowid, text) VALUES (new.id, new.text);
+             END;
+             INSERT INTO dictation VALUES (1, 1, 'Notes', 'Tromsø', 1, 1, '[]');",
+        )
+        .unwrap();
+        let h = History::init(db).unwrap();
+        assert_eq!(h.page("tromso", None).len(), 1);
+        h.add(2, "Mail", "Tromsø again", 1, 1, &[]);
+        assert_eq!(h.page("tromso", None).len(), 2);
+        h.delete(1);
+        assert_eq!(h.page("tromso", None).len(), 1);
     }
 
     #[test]

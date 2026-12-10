@@ -162,6 +162,6 @@ Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 had no Mod
 - [ ] Tray icon states (speaking, working). (Built 2026-12-07 on `tray-states`; see "Before 0.1.0 ships".)
 - [ ] Console (see Console, Voices, Pronunciations, Help and Dictation → History above). Grilled and decided 2026-11-06 and built on the `console` branch; awaiting the user's check of the DMG.
 - [ ] Later: phoneme Pronunciations (British Voices built 2026-12-07 on `british-voices`), and a better male Voice from another permissively licensed model if one is found.
-- [ ] Later: History search folds only accents ("é" → "e"); letters such as "ø" and "æ" must be typed as written.
+- [x] History search folds accents ("é" → "e") and letters of their own ("ø" → "o", "æ" → "ae", "ß" → "ss", also ł, đ, ð, þ, œ), on both the index and the query, so either spelling finds the other. Built 2026-12-10 on `history-letters`; an existing History is indexed again once at first open (`PRAGMA user_version` 1).
 - [ ] Open-source release: README, website (`site/`, GitHub Pages), CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, CHANGELOG, THIRD_PARTY_NOTICES, issue templates and CI are in place (2026-11-06). Open: the owner steps in [RELEASING.md](RELEASING.md).
 - [ ] Windows default Hotkey scheme (Ctrl+Alt acts as AltGr on European layouts, e.g. Ctrl+Alt+E types €). Decide in the Windows phase.
