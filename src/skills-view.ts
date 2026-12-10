@@ -47,10 +47,12 @@ let status: Status;
 const size = (bytes: number) =>
   bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
 
-function note(text: string, kind: "error" | "" = "") {
-  const el = $("skills-note");
+/** Shows `text` under the Skills, or under the Whisper row in Languages for Whisper. */
+function note(text: string, kind: "error" | "" = "", model?: Model) {
+  const el = $(model === "whisper" ? "whisper-note" : "skills-note");
   el.textContent = text;
   el.dataset.kind = kind;
+  el.hidden = model === "whisper" && !text;
 }
 
 async function set(change: Partial<Switches>) {
@@ -78,7 +80,7 @@ function modelControl(el: HTMLElement, model: Model, installed: boolean, on: boo
     const get = document.createElement("button");
     get.textContent = `Download ${size(total)}`;
     get.addEventListener("click", async () => {
-      note("");
+      note("", "", model);
       if (model === "language") await set({ language_model: true });
       else if (model === "decision") await set({ command: true });
       else if (model === "keywords") await set({ voice_phrases: true });
@@ -276,7 +278,7 @@ export async function initSkills() {
             : model === "whisper"
               ? "Whisper model"
               : `${model.translation} translation models`;
-    note(`Couldn't download the ${name}: ${message}. Try again.`, "error");
+    note(`Couldn't download the ${name}: ${message}. Try again.`, "error", model);
   });
   document.addEventListener("settings-changed", render);
   $("phrases-form").addEventListener("submit", async (e) => {

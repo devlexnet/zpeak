@@ -16,6 +16,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A failed Whisper download shows its error under the Whisper row in Settings → Dictation → Languages, where you pressed Download, instead of under the Skills further down.
 - History search finds "Tromsø" when you type "tromso", "Ærlend" for "aerlend" and "Straße" for "strasse", as it already found "café" for "cafe". Past entries are indexed again the first time History opens.
 - Starting and stopping Dictation without saying anything, or saying only the stop phrase, ends quietly instead of saying "Didn't catch that".
 - Dictation no longer refuses to type with "a key was still held down" when no key is: a modifier that macOS still reports as down but that hasn't changed for 2.5 s is taken as stuck. When a key really is held, the hint names it.
