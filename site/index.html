@@ -183,7 +183,8 @@
               <p>Off by default. Turn it on to search past Dictations, see what was corrected, copy them, or export them.</p>
             </div>
           </div>
-          <p class="note">Read Aloud speaks English, Spanish and Brazilian Portuguese, each in its own Voice, with no extra download. Dictation understands English.</p>
+          <p class="note">Read Aloud speaks American and British English, Spanish, French, Italian and Brazilian Portuguese, each in its own Voice, with no extra download. Dictation understands 25 European languages out of the box, and about 100 with Whisper, a 770 MB download; it can tell which one you are speaking. Questions said flat still get their "?", and "anna at example dot com" types anna@example.com.</p>
+          <p class="note">Hands busy? Turn on Voice Phrases and say "Zpeak start" and "Zpeak stop" instead of pressing a key.</p>
         </div>
       </section>
 
@@ -194,22 +195,25 @@
             <table>
               <tr><td><kbd>⌃⌥M</kbd> Summarize</td><td>Hear a text's key points instead of all of it.</td></tr>
               <tr><td><kbd>⌃⌥X</kbd> Explain</td><td>Hear briefly what a word, a name, a command or a passage means.</td></tr>
-              <tr><td><kbd>⌃⌥L</kbd> Translate</td><td>English, Spanish, French, Italian and Portuguese, for marked text or as you dictate. Translations into English, Spanish and Portuguese are spoken; French and Italian show in the Console for now.</td></tr>
-              <tr><td>"Zpeak, …" Commands</td><td>Start a Dictation with "Zpeak" to open an app, change the volume or run a Shortcut. Every Command asks first.</td></tr>
+              <tr><td><kbd>⌃⌥L</kbd> Translate</td><td>English, Spanish, French, Italian and Portuguese, for marked text or as you dictate. Translations are spoken in all five.</td></tr>
+              <tr><td>"Zpeak, …" Commands</td><td>Start a Dictation with "Zpeak" to open an app, change the volume or run a Shortcut. Every built-in Command asks first. Add your own: "Zpeak, standup" opens your meeting link.</td></tr>
             </table>
           </div>
           <p class="note">Each is optional and runs on your Mac. Explain and better summaries use a local language model, a 2.5 GB download you choose in Settings.</p>
+          <p class="note">Want a bigger model? Set a Model Provider: Ollama on your Mac, Anthropic, or any OpenAI-compatible service with your own key. It answers Summarize and Explain, shows the answer next to your cursor, and tidies false starts out of your Dictations.</p>
         </div>
       </section>
 
       <section id="privacy">
         <div class="wrap">
-          <h2>Nothing leaves your Mac</h2>
+          <h2>Nothing leaves your Mac unless you say so</h2>
           <div class="screen">
             <ul>
-              <li>Speech recognition, the Voices and every Skill run on your Mac. No account, no cloud, no key.</li>
+              <li>Speech recognition, the Voices and every Skill run on your Mac. No account, and no cloud or key needed.</li>
+              <li>A Model Provider is off until you set one. Choose a cloud one and only the text it works on goes to it; your key stays in the macOS Keychain.</li>
               <li>Audio is never saved. What you read aloud is never saved.</li>
-              <li>The only downloads are models: the speech model in Setup, and a Skill's model when you turn it on. Each comes once from its public source, checked against a fixed fingerprint.</li>
+              <li>The only downloads are models: the speech model in Setup, and a model when you turn on a Skill or a Dictation language. Each comes once from its public source, checked against a fixed fingerprint.</li>
+              <li>If you allow it in Setup, Zpeak asks GitHub once a day whether a newer version is out. Updates are signed.</li>
               <li>The code is open: <a href="https://github.com/devlexnet/zpeak">read it on GitHub</a>.</li>
             </ul>
           </div>
@@ -246,7 +250,7 @@
     <footer>
       <div class="wrap">
         <span>Zpeak is MIT licensed.</span>
-        <span>Voices: Kokoro (Apache 2.0). Dictation: NVIDIA Parakeet (CC BY 4.0). Skills: Qwen3 (Apache 2.0), Firefox translation models (MPL 2.0).</span>
+        <span>Voices: Kokoro (Apache 2.0). Dictation: NVIDIA Parakeet (CC BY 4.0), OpenAI Whisper (MIT). Skills: Qwen3 (Apache 2.0), Firefox translation models (MPL 2.0).</span>
         <a href="https://github.com/devlexnet/zpeak/blob/main/CHANGELOG.md">What's new</a>
         <a href="https://github.com/devlexnet/zpeak/blob/main/CONTRIBUTING.md">Contribute</a>
         <a href="https://github.com/devlexnet/zpeak/blob/main/LICENSE">License</a>
