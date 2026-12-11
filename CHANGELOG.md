@@ -16,6 +16,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Dictation never ends with "Didn't catch that" while there was sound to hear without trying once more: when no words came out, all of the recording is decoded again before giving up, and if that makes no words either, the hint says to check the microphone.
+- While you talk, the Listening Indicator warns "Hearing sound but no words" once two phrases in a row had sound but made no words, so you can stop and check the microphone instead of losing a long thought.
+- Steady talking, or talking over steady background sound, is no longer taken for silence and skipped: a phrase this loud is always decoded.
 - A failed Whisper download shows its error under the Whisper row in Settings → Dictation → Languages, where you pressed Download, instead of under the Skills further down.
 - History search finds "Tromsø" when you type "tromso", "Ærlend" for "aerlend" and "Straße" for "strasse", as it already found "café" for "cafe". Past entries are indexed again the first time History opens.
 - Starting and stopping Dictation without saying anything, or saying only the stop phrase, ends quietly instead of saying "Didn't catch that".

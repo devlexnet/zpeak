@@ -163,7 +163,13 @@ pub fn ready_to_detect(audio: &[f32], rate: usize) -> bool {
     loud_frames(audio, rate) * 20 >= DETECT_AFTER.as_millis() as usize
 }
 
-/// How many 20 ms frames of `audio` are well above its quietest ones: speech, not room noise.
+/// A frame this loud (RMS) is someone talking into the microphone, whatever the rest sounds
+/// like. Room noise is far below it (0.001–0.005 on the test Mac's microphones).
+const SURELY_LOUD: f32 = 0.02;
+
+/// How many 20 ms frames of `audio` are well above its quietest ones, or loud outright: speech,
+/// not room noise. Loud outright matters for a phrase of steady talking, whose quietest frames are
+/// speech too, as with steady background sound: measured only against those, talking is no speech.
 pub fn loud_frames(audio: &[f32], rate: usize) -> usize {
     let frame = (rate / 50).max(1);
     let rms: Vec<f32> = audio
@@ -175,6 +181,6 @@ pub fn loud_frames(audio: &[f32], rate: usize) -> usize {
     }
     let mut sorted = rms.clone();
     sorted.sort_by(f32::total_cmp);
-    let loud = (sorted[sorted.len() / 10] * 4.0).max(0.003);
+    let loud = (sorted[sorted.len() / 10] * 4.0).clamp(0.003, SURELY_LOUD);
     rms.iter().filter(|&&r| r > loud).count()
 }
