@@ -412,13 +412,17 @@ fn finish(app: &AppHandle, state: &mut State, note: Option<&'static str>) {
         let mut ending = Ending {
             app: app.clone(),
             done: false,
+            kept: false,
         };
         // A stopped microphone has nothing more to send.
         if note.is_none() {
             std::thread::sleep(TAIL);
         }
         let recording = mic.stop();
-        complete(&app, &recording, &early, &stop_early, early_thread, finished_at, note);
+        // Kept before decoding, so even a failure while decoding leaves it to transcribe again.
+        ending.kept = keep(&app, &recording, &early);
+        let kept = ending.kept;
+        complete(&app, &recording, &early, early_thread, finished_at, note, kept);
         ending.done = true;
     });
 }
@@ -428,6 +432,8 @@ fn finish(app: &AppHandle, state: &mut State, note: Option<&'static str>) {
 struct Ending {
     app: AppHandle,
     done: bool,
+    /// This Dictation's recording is kept for Transcribe Again.
+    kept: bool,
 }
 
 impl Drop for Ending {
@@ -439,7 +445,10 @@ impl Drop for Ending {
                 Some(text) => rescue(&self.app, &text, "Something went wrong"),
                 None => indicator::hint_for(
                     &self.app,
-                    &format!("Dictation failed before it was transcribed. {KEPT}"),
+                    &match self.kept {
+                        true => format!("Dictation failed before it was transcribed. {KEPT}"),
+                        false => "Dictation failed before it was transcribed".into(),
+                    },
                     FAILURE_HINT,
                 ),
             }
@@ -464,15 +473,17 @@ fn complete(
     app: &AppHandle,
     recording: &Recording,
     early: &Mutex<Early>,
-    stop_early: &AtomicBool,
     early_thread: JoinHandle<Option<Arc<Recognizer>>>,
     finished_at: Instant,
     note: Option<&str>,
+    kept: bool,
 ) {
     let speech_ms = (recording.len() as u64 * 1000 / u64::from(recording.rate().max(1))) as i64;
-    let heard = transcribe_rest(app, recording, early, stop_early, early_thread);
+    let heard = transcribe_rest(app, recording, early, early_thread);
     let language = lock(early).language.clone();
-    keep(app, recording, early, &heard);
+    if kept {
+        heard_with(app, &heard);
+    }
     let stop = stop_phrase(app);
     let unstopped = |text: &str| match &stop {
         Some(phrase) => listen::strip_end(text, phrase).to_string(),
@@ -492,9 +503,10 @@ fn complete(
                     again.chars().count()
                 );
                 if again.is_empty() {
-                    let hint = match note {
-                        Some(note) => format!("{note}. {KEPT}"),
-                        None => NO_WORDS_AT_ALL.into(),
+                    let hint = match (note, kept) {
+                        (Some(note), true) => format!("{note}. {KEPT}"),
+                        (Some(note), false) => note.into(),
+                        (None, _) => NO_WORDS_AT_ALL.into(),
                     };
                     indicator::hint_for(app, &hint, FAILURE_HINT);
                     return;
@@ -608,7 +620,7 @@ fn complete(
             log::warn!("Dictation: {err}");
             // A stopped microphone explains an empty transcript better than "Didn't catch that".
             let said = note.unwrap_or(&err);
-            let hint = match lock(&app.state::<Dictation>().kept).is_some() {
+            let hint = match kept {
                 true => format!("{said}. {KEPT}"),
                 false => said.to_string(),
             };
@@ -617,29 +629,34 @@ fn complete(
     }
 }
 
-/// Keeps `recording` for Transcribe Again when it has speech, replacing the one kept before.
-/// A quick press or a silent one after a failure never replaces the recording worth having.
-fn keep(app: &AppHandle, recording: &Recording, early: &Mutex<Early>, heard: &Result<Heard, Failure>) {
+/// Keeps `recording` for Transcribe Again when it has speech, replacing the one kept before,
+/// and says whether it did. A quick press or a silent one after a failure never replaces the
+/// recording worth having.
+fn keep(app: &AppHandle, recording: &Recording, early: &Mutex<Early>) -> bool {
     let audio = recording.slice(0, recording.len());
     let rate = recording.rate();
     if !worth_keeping(&audio, rate as usize) {
-        return;
+        return false;
     }
     let early = lock(early);
-    let whisper = match heard {
-        Ok(Heard { model: Some(model), .. }) => model.whisper_language().map(str::to_owned),
-        _ => early.whisper.then(|| early.language.clone().unwrap_or_default()),
-    };
-    let starts = match heard {
-        Ok(heard) => heard.starts.clone(),
-        Err(_) => early.starts.clone(),
-    };
     *lock(&app.state::<Dictation>().kept) = Some(Kept {
         audio,
         rate,
-        starts,
-        whisper,
+        starts: early.starts.clone(),
+        whisper: early.whisper.then(|| early.language.clone().unwrap_or_default()),
     });
+    true
+}
+
+/// Notes on the kept recording where its phrases settled and which model heard it.
+fn heard_with(app: &AppHandle, heard: &Result<Heard, Failure>) {
+    let Ok(heard) = heard else { return };
+    if let Some(kept) = lock(&app.state::<Dictation>().kept).as_mut() {
+        kept.starts = heard.starts.clone();
+        if let Some(model) = &heard.model {
+            kept.whisper = model.whisper_language().map(str::to_owned);
+        }
+    }
 }
 
 /// Long enough not to be an accidental press, and with speech in it.
@@ -668,6 +685,7 @@ pub fn transcribe_again(app: &AppHandle) {
     let mut ending = Ending {
         app: app.clone(),
         done: false,
+        kept: true,
     };
     // The menu closes first, so the app the user was in gets the text.
     std::thread::sleep(Duration::from_millis(150));
@@ -910,11 +928,10 @@ fn transcribe_rest(
     app: &AppHandle,
     recording: &Recording,
     early: &Mutex<Early>,
-    stop_early: &AtomicBool,
     early_thread: JoinHandle<Option<Arc<Recognizer>>>,
 ) -> Result<Heard, Failure> {
+    // `finish` has already told the early decoder to stop.
     let rate = recording.rate() as usize;
-    stop_early.store(true, Ordering::Relaxed);
     log::info!(
         "Dictation: heard {:.1} s, peak level {:.4}",
         recording.len() as f32 / rate.max(1) as f32,
