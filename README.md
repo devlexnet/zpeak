@@ -36,7 +36,7 @@ Every Hotkey can be changed, and a side mouse button works too. Zpeak lives in t
 ## Private by design
 
 - Speech is turned into text, and text into speech, **on your Mac**, and so is every Skill. Nothing you read or say is sent anywhere, unless you set a cloud Model Provider; then only the text it works on goes to it, and its key stays in the Keychain.
-- Audio is never saved. Dictation History is **off** unless you turn it on, and you choose how long it keeps entries.
+- Audio is never saved: the last Dictation stays in memory only, until the next one, for Transcribe Again. Dictation History is **off** unless you turn it on, and you choose how long it keeps entries.
 - The only downloads are models: the speech model in Setup, and a model when you turn on a Skill or a Dictation language, or first use it. Each comes once from its public host and is checked against a pinned SHA-256.
 - If you allow it in Setup, Zpeak asks GitHub once a day whether a newer version is out.
 
