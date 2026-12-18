@@ -111,6 +111,14 @@ record.addEventListener("click", () => {
   if (status !== "listening") tape.focus();
   invoke("toggle");
 });
+// Transcribe Again types into the text box too; the menu types it where the cursor is.
+const again = $("transcribe-again");
+again.addEventListener("mousedown", (e) => e.preventDefault());
+again.addEventListener("click", () => {
+  clearResult();
+  tape.focus();
+  invoke("transcribe_kept");
+});
 
 // ── Status, clock and meters ─────────────────────────────────────────────
 

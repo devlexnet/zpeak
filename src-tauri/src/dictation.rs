@@ -807,6 +807,12 @@ pub fn transcribe_again(app: &AppHandle) {
     ending.done = true;
 }
 
+/// The Console's Transcribe Again, for when a notch hides the menu-bar icon.
+#[tauri::command]
+pub fn transcribe_kept(app: AppHandle) {
+    std::thread::spawn(move || transcribe_again(&app));
+}
+
 /// Parakeet, or Whisper in `whisper` ("" to tell the language), loaded or from the cache.
 fn decoder(app: &AppHandle, whisper: Option<&str>) -> Result<Arc<Recognizer>, String> {
     let dictation = app.state::<Dictation>();

@@ -68,6 +68,10 @@
             <option value="it">Italian</option>
             <option value="pt">Portuguese</option>
           </select>
+          <div class="engraved voice-label" data-for="dictate">
+            <span>Last recording</span>
+            <button class="key sample" id="transcribe-again" title="Transcribe the last recording again into the text box" tabindex="-1">Transcribe</button>
+          </div>
         </aside>
 
         <main class="right">
@@ -501,6 +505,7 @@
                   <h4>Read Aloud or Dictation stopped working after an update</h4>
                   <p>macOS can forget Zpeak's Accessibility permission when Zpeak is replaced, for example by a version built on another Mac or one from before 0.1.0. Open System Settings → Privacy &amp; Security → Accessibility, remove Zpeak with the minus button, and add it again from Applications.</p>
                   <h4>Dictation types nothing, or says "Didn't catch that"</h4>
+                  <p>Your words may still be there: choose <strong>Transcribe Again</strong> from the menu-bar menu, or, if a notch hides Zpeak's icon, open Zpeak from Applications, switch to Dictation and press <strong>Transcribe</strong> next to Last recording. The text goes into the Console's text box. Zpeak keeps the last recording in memory until the next one or until it quits.</p>
                   <p>With a laptop's lid closed, its built-in microphone records only silence. Automatic picks a headset instead; if you chose the built-in mic in Settings, switch to Automatic or your headset.</p>
                   <p>If the text didn't land where you wanted it, for example because another window took the focus, choose <strong>Paste Last Dictation</strong> from Zpeak's menu-bar menu. Zpeak keeps the last Dictation in memory until it quits, even with History off. When Zpeak can't type at all, it puts the text on the clipboard and says so: press ⌘V. If the microphone stops sending sound, Dictation stops and types what it heard until then.</p>
                   <h4>Read Aloud doesn't read text in my terminal</h4>
@@ -538,7 +543,7 @@
                 </article>
                 <article data-page="privacy" hidden>
                   <h3>Privacy and data</h3>
-                  <p>Audio is never saved: only the last Dictation's recording stays in memory, until the next one, for Transcribe Again in the menu-bar menu. What you read aloud, and its summaries and explanations, are never saved. Commands are never kept in History. With Voice Phrases on, the microphone is open all the time, but what it hears is only checked for the phrases and never kept. To spell names, Zpeak reads the text around your cursor when Dictation starts, and to learn a word you correct it reads the same text box again within about a minute; neither is ever saved, except the corrected word in your Vocabulary, and both can be turned off in Settings. Contacts is read only when a Command names someone to email, for their address, and nothing from it is kept. Zpeak works offline unless you set a Model Provider in Settings: with Ollama everything still stays on this Mac; with Anthropic or another online provider, each Dictation (when Tidy Dictation is on), the text around your cursor (only when you also turn on Send nearby text) and what you ask to summarize or explain (when Answer is on) is sent to that provider under its own privacy terms. Your API key stays in the macOS Keychain.</p>
+                  <p>Audio is never saved: only the last Dictation's recording stays in memory, until the next one, for Transcribe Again in the menu-bar menu and the Console. What you read aloud, and its summaries and explanations, are never saved. Commands are never kept in History. With Voice Phrases on, the microphone is open all the time, but what it hears is only checked for the phrases and never kept. To spell names, Zpeak reads the text around your cursor when Dictation starts, and to learn a word you correct it reads the same text box again within about a minute; neither is ever saved, except the corrected word in your Vocabulary, and both can be turned off in Settings. Contacts is read only when a Command names someone to email, for their address, and nothing from it is kept. Zpeak works offline unless you set a Model Provider in Settings: with Ollama everything still stays on this Mac; with Anthropic or another online provider, each Dictation (when Tidy Dictation is on), the text around your cursor (only when you also turn on Send nearby text) and what you ask to summarize or explain (when Answer is on) is sent to that provider under its own privacy terms. Your API key stays in the macOS Keychain.</p>
                   <p>Every Skill runs on this Mac. Nothing you mark, say or read is sent anywhere; the network is used only to download models and, once a day unless you turn it off in Settings → Updates, to ask GitHub whether a newer Zpeak is out.</p>
                   <p>History is off unless you turn it on in Settings. Then it keeps each Dictation's text, time, the app it went into, and what Cleanup changed, for as long as you choose. Pronunciations record how often each one is used.</p>
                   <p>Zpeak keeps its data here:</p>

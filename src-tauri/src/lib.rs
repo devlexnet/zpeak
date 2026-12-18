@@ -158,6 +158,7 @@ pub fn run() {
             read_aloud::stop,
             read_aloud::preview,
             dictation::toggle,
+            dictation::transcribe_kept,
             paste::copy_text,
             voices::voices,
             history::history_page,
