@@ -56,3 +56,7 @@ security-framework = "3"
 [dev-dependencies]
 # The Translate spike downloads models through fxtranslate's own client.
 fxtranslate = { version = "=0.5.0", features = ["net", "icu-segmenter"] }
+
+# llama.cpp without debug info: a smaller build folder, and a smaller CI cache.
+[profile.dev.package.llama-cpp-sys-2]
+debug = false
