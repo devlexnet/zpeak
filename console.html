@@ -240,6 +240,10 @@
                 <input type="checkbox" id="learn-words" />
               </label>
               <div class="row">
+                <span>Tidy with the local language model <span class="sub" id="tidy-sub"></span></span>
+                <span class="model" id="tidy-control"></span>
+              </div>
+              <div class="row">
                 <span>Writing style <span class="sub">Formal: as you say it. Casual: no full stop at the end. Very casual: also no capitals starting sentences</span></span>
               </div>
               <label class="row">
@@ -310,7 +314,7 @@
                 </select>
               </label>
               <div class="row">
-                <span>Local language model <span class="sub">writes summaries and explains · <span id="lm-size"></span></span></span>
+                <span>Local language model <span class="sub">writes summaries, explains, and tidies Dictation if you turn that on · <span id="lm-size"></span></span></span>
                 <span class="model" id="lm-control"></span>
               </div>
               <div class="confirm" id="lm-off-confirm" hidden>
@@ -475,6 +479,7 @@
                   <p>"Play reads" under the Voice sets what Play does with the text box: read it as written, as a Summary, Explained, or Translated. The result shows on the screen while it is spoken; click it to get back to your text.</p>
                   <h4>The local language model</h4>
                   <p>Better summaries and Explain use Qwen3 4B, a language model that runs on this Mac. It is a 2.5 GB download, made when you turn it on, and uses about 1.5 GB of memory while in use. Turning it off offers to delete it.</p>
+                  <p>It can also tidy each Dictation when you finish: turn on <b>Tidy with the local language model</b> in Settings → Dictation. It fixes false starts ("on Tuesday, no, Wednesday") and some misheard words, and is left out when it takes over 1.3 s or strays from what you said.</p>
                 </article>
                 <article data-page="faq" hidden>
                   <h3>FAQ</h3>

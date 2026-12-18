@@ -191,6 +191,9 @@ function armHotkeyTimer() {
 interface Skills {
   switches: Record<string, boolean>;
   keywords_installed: boolean;
+  language_installed: boolean;
+  language_size: number;
+  local_tidy: boolean;
   downloading: { model: unknown; read: number; total: number }[];
 }
 
@@ -264,6 +267,29 @@ interface Provider {
   nearby_text: boolean;
 }
 let provider: Provider;
+/** The tidy-model choice for Zpeak's own Language Model; no Ollama name starts with a colon. */
+const OWN = ":own";
+let skills: Skills;
+let tidyError = "";
+
+const online = (p: Provider) => p.kind === "anthropic" || p.kind === "open_ai";
+const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
+const languageDownload = () => skills.downloading.find((d) => d.model === "language");
+
+/** The line under the model choice: the download while it runs, else what the choice means. */
+function renderTidyNote() {
+  const running = languageDownload();
+  const value = $<HTMLSelectElement>("tidy-model").value;
+  $("tidy-note").textContent = tidyError
+    ? tidyError
+    : value === OWN && running
+      ? `Downloading: ${gb(running.read)} of ${gb(running.total)}. You can go on; choose Off to cancel.`
+      : $<HTMLSelectElement>("tidy-model").disabled
+        ? "Your online Model Provider does this; change it in Settings → Model Provider."
+        : value === OWN || value === ""
+          ? "Fixes false starts and misheard words on this Mac, in about a third of a second. Uses about 1.5 GB of memory."
+          : "Runs in Ollama on this Mac and fixes false starts and misheard words; skipped if over 1.3 s.";
+}
 
 /** The writing step: what is on now, and the models Ollama has on this Mac. */
 async function renderWriting() {
@@ -271,23 +297,25 @@ async function renderWriting() {
   provider = s.provider;
   $<HTMLInputElement>("screen-on").checked = s.screen_context;
   $<HTMLInputElement>("learn-on").checked = s.learn_words;
-  const online = provider.kind === "anthropic" || provider.kind === "open_ai";
+  skills = await invoke<Skills>("skills_status");
+  const byProvider = provider.kind !== null && provider.cleanup;
   const pick = $<HTMLSelectElement>("tidy-model");
-  const names = online ? [] : await invoke<string[]>("ollama_models", { url: provider.url }).catch(() => []);
-  const chosen = provider.kind === "ollama" && provider.cleanup ? provider.model : "";
-  if (chosen && !names.includes(chosen)) names.unshift(chosen);
-  pick.replaceChildren(new Option("Off", ""), ...names.map((n) => new Option(n, n)));
+  const names = online(provider) ? [] : await invoke<string[]>("ollama_models", { url: provider.url }).catch(() => []);
+  const chosen = byProvider ? provider.model : skills.local_tidy && skills.switches.language_model ? OWN : "";
+  if (chosen && chosen !== OWN && !names.includes(chosen)) names.unshift(chosen);
+  const download = skills.language_installed ? "" : ` (${gb(skills.language_size)} download)`;
+  pick.replaceChildren(
+    new Option("Off", ""),
+    new Option(`Zpeak's own model${download}`, OWN),
+    ...names.map((n) => new Option(online(provider) ? n : `Ollama: ${n}`, n)),
+  );
   pick.value = chosen;
   // An online provider is set up, key and all, in Settings; Setup leaves it alone.
-  pick.disabled = online || !names.length;
-  $("tidy-note").textContent = online
-    ? "You already use an online Model Provider; change it in Settings → Model Provider."
-    : names.length
-      ? "Runs in Ollama on this Mac and fixes false starts and misheard words. Bigger models fix more; skipped if over 1.3 s."
-      : "Needs Ollama (ollama.com) running with a model. Zpeak works well without it; you can add it later in Settings → Model Provider.";
-  const tidying = provider.kind !== null && provider.cleanup;
-  $("nearby-row").hidden = !tidying;
-  $("nearby-label").textContent = online
+  pick.disabled = online(provider) && byProvider;
+  tidyError = "";
+  renderTidyNote();
+  $("nearby-row").hidden = !byProvider;
+  $("nearby-label").textContent = online(provider)
     ? "Also send the text around my cursor to the online provider"
     : "Also show it the text around my cursor (stays on this Mac)";
   $<HTMLInputElement>("nearby-on").checked = provider.nearby_text;
@@ -390,6 +418,13 @@ $("model-retry").addEventListener("click", () => invoke("download_model"));
 $<HTMLInputElement>("phrases-on").addEventListener("change", (e) => setPhrases((e.target as HTMLInputElement).checked));
 listen<Skills>("skills-changed", ({ payload }) => {
   if (sections[step].dataset.step === "phrases") renderPhrases(payload);
+  skills = payload;
+  if (sections[step].dataset.step === "writing") renderTidyNote();
+});
+listen<[unknown, string]>("skill-download-error", ({ payload: [model, message] }) => {
+  if (model !== "language" || sections[step].dataset.step !== "writing") return;
+  tidyError = `Couldn't download it: ${message}. Try again in Settings → Dictation.`;
+  renderTidyNote();
 });
 listen<PhraseName>("phrase-heard", async ({ payload }) => {
   heardPhrases.add(payload);
@@ -404,11 +439,14 @@ $<HTMLInputElement>("learn-on").addEventListener("change", (e) =>
 );
 $<HTMLSelectElement>("tidy-model").addEventListener("change", async (e) => {
   const model = (e.target as HTMLSelectElement).value;
-  // Off keeps Ollama when it also answers Summarize and Explain.
-  const next: Provider = model
+  // Off, or Zpeak's own model, keeps a provider that also answers Summarize and Explain.
+  const next: Provider = model && model !== OWN
     ? { ...provider, kind: "ollama", model, cleanup: true }
-    : { ...provider, kind: provider.answers ? provider.kind : null, cleanup: false, nearby_text: false };
+    : { ...provider, kind: provider.answers || online(provider) ? provider.kind : null, cleanup: false, nearby_text: false };
   await invoke("set_provider", { provider: next });
+  if (model !== OWN && skills.local_tidy && languageDownload()) await invoke("skill_cancel", { model: "language" });
+  if (skills.local_tidy !== (model === OWN)) await invoke("set_local_tidy", { on: model === OWN });
+  if (model === OWN && !skills.language_installed) await invoke("skill_download", { model: "language" });
   await renderWriting();
 });
 $<HTMLInputElement>("nearby-on").addEventListener("change", async (e) => {

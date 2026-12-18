@@ -272,6 +272,7 @@ fn start(app: &AppHandle, dictation: &Dictation, engine: Engine) -> Session {
     // Indicator first: it must appear within 50 ms, before the mic is up.
     indicator::listen(app);
     crate::provider::warm(&app.state::<Store>().get().provider);
+    crate::local_tidy::warm(app);
     // Cleanup asks the English word list (180,000 words) which language a Dictation is in;
     // reading it here keeps that off the finish.
     std::thread::spawn(|| crate::words::is_word("a"));
@@ -619,7 +620,7 @@ fn complete(
             indicator::hide(app);
             return Err(Failure::Rescued);
         }
-        let cleaned = model_pass(&settings, out.text, &mut changes, &screen, style);
+        let cleaned = model_pass(app, &settings, out.text, &mut changes, &screen, style);
         let typed = match into {
             Some(to) => match translated(app, &cleaned, to) {
                 Ok(Some((from, out))) => {
@@ -790,7 +791,7 @@ pub fn transcribe_again(app: &AppHandle) {
         },
     );
     let mut changes = out.changes;
-    let cleaned = model_pass(&settings, out.text, &mut changes, &screen, style);
+    let cleaned = model_pass(app, &settings, out.text, &mut changes, &screen, style);
     *lock(&dictation.last) = Some(cleaned.clone());
     indicator::hide(app);
     if type_or_rescue(app, &cleaned).is_ok() {
@@ -824,11 +825,12 @@ fn decoder(app: &AppHandle, whisper: Option<&str>) -> Result<Arc<Recognizer>, St
     }
 }
 
-/// The Model Provider's Cleanup pass over on-device Cleanup's text, when it is on and the
-/// guard accepts what came back.
+/// The Cleanup model pass over on-device Cleanup's text, by the Model Provider or this Mac's
+/// Language Model, when either is on and the guard accepts what came back.
 /// Gets the screen's terms, and its text when the user allowed it; the app's writing style holds
 /// for what comes back.
 fn model_pass(
+    app: &AppHandle,
     settings: &crate::settings::Settings,
     cleaned: String,
     changes: &mut Vec<Change>,
@@ -836,7 +838,12 @@ fn model_pass(
     style: crate::polish::Style,
 ) -> String {
     let vocabulary = with_terms(&settings.vocabulary, screen);
-    match crate::provider::cleanup(&settings.provider, &vocabulary, &cleaned, Some(&screen.nearby)) {
+    let better = if crate::local_tidy::on(app, settings) {
+        crate::local_tidy::cleanup(app, &vocabulary, &cleaned)
+    } else {
+        crate::provider::cleanup(&settings.provider, &vocabulary, &cleaned, Some(&screen.nearby))
+    };
+    match better {
         // A model that ran a list or paragraphs together is not used.
         Some(better) if better.matches('\n').count() != cleaned.matches('\n').count() => cleaned,
         Some(better) => {
@@ -888,7 +895,7 @@ fn finish_live(
             left = scratch(&mut heard.last_paste, &heard.typed_into, &mut heard.typed);
         }
         let mut changes = out.changes;
-        let cleaned = model_pass(&settings, out.text, &mut changes, &heard.screen, heard.style);
+        let cleaned = model_pass(app, &settings, out.text, &mut changes, &heard.screen, heard.style);
         (cleaned, changes)
     };
     let mut all = std::mem::take(&mut heard.typed);

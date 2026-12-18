@@ -74,6 +74,8 @@ pub struct Settings {
     pub screen_context: bool,
     /// Add a word the user corrects after Dictation typed it to the Vocabulary.
     pub learn_words: bool,
+    /// Tidy Dictation with this Mac's Language Model, when no Model Provider does it.
+    pub local_tidy: bool,
 }
 
 /// A corner or edge of the screen's usable area (inside the menu bar and the Dock).
@@ -196,6 +198,7 @@ impl Default for Settings {
             styles: crate::polish::Styles::default(),
             screen_context: true,
             learn_words: true,
+            local_tidy: false,
         }
     }
 }

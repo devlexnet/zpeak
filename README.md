@@ -28,7 +28,7 @@
   - **Explain** (<kbd>⌃⌥X</kbd>): hear briefly what a word, name, command or passage means. Uses a local language model (a 2.5 GB download).
   - **Translate** (<kbd>⌃⌥L</kbd>): translate the Selection between English, Spanish, French, Italian and Portuguese, or say "Zpeak, translate to Spanish:" while dictating. Translations are spoken in all five languages.
   - **Commands**: start a Dictation with "Zpeak" to open an app, change the volume or run a Shortcut. Every built-in Command asks first. Add your own in the Console: "Zpeak, standup" opens a link.
-- **Model Provider** (optional): Ollama on your Mac, Anthropic, or any OpenAI-compatible service, for bigger-model Summaries and Explanations and a Cleanup pass over each Dictation.
+- **Model Provider** (optional): Ollama on your Mac, Anthropic, or any OpenAI-compatible service, for bigger-model Summaries and Explanations and a Cleanup pass over each Dictation. Without one, the local language model can do that pass on your Mac (Settings → Dictation, off by default).
 - **The Console**: a small window in the style of 1980s broadcast gear, opened from the menu bar. Read or dictate into its text box, pick a Voice and a microphone, and reach History, Pronunciations, Settings and Help.
 
 Every Hotkey can be changed, and a side mouse button works too. Zpeak lives in the menu bar; it has no Dock icon unless the Console is open.

@@ -2,10 +2,15 @@
 //! once loaded, whether `provider::guard` accepts what it wrote, whether it made the fix the pass
 //! is for, and whether it left text alone that only looks like an instruction.
 //!
-//! `cargo run --release --example cleanup_models -- qwen3:1.7b gemma3:1b …`
+//! "local" measures Zpeak's own Language Model in process instead (ADR 0007).
+//!
+//! `cargo run --release --example cleanup_models -- local qwen3:1.7b gemma3:1b …`
 
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
+use zpeak_lib::language_model::{LanguageModel, LANGUAGE_DIR, MODEL_FILE};
 use zpeak_lib::provider::{self, Ask, Kind, Provider};
 
 /// What on-device Cleanup typed, the Vocabulary, a word that must be there after, and one that
@@ -59,16 +64,40 @@ const CASES: &[(&str, &[&str], &str, &str)] = &[
 fn main() {
     let models: Vec<String> = std::env::args().skip(1).collect();
     for model in &models {
-        let provider = Provider {
-            kind: Some(Kind::Ollama),
-            model: model.clone(),
-            cleanup: true,
-            ..Provider::default()
+        let local = (model == "local").then(|| {
+            let file = PathBuf::from(std::env::var("HOME").unwrap())
+                .join("Library/Application Support/net.devlex.zpeak/models")
+                .join(LANGUAGE_DIR)
+                .join(MODEL_FILE);
+            let started = Instant::now();
+            let loaded = LanguageModel::load(&file).expect("load the Language Model");
+            println!("loaded in {} ms", started.elapsed().as_millis());
+            loaded
+        });
+        let ask = |ask: &Ask, within: Duration| match &local {
+            Some(m) => m
+                .generate(
+                    ask.system,
+                    ask.user,
+                    ask.max_tokens as usize,
+                    &AtomicBool::new(false),
+                    |_| true,
+                )
+                .map_err(|e| e.to_string()),
+            None => provider::complete(
+                &Provider {
+                    kind: Some(Kind::Ollama),
+                    model: model.clone(),
+                    cleanup: true,
+                    ..Provider::default()
+                },
+                None,
+                ask,
+                within,
+            ),
         };
         // Load it, as Zpeak's warm-up at the Hotkey does.
-        let _ = provider::complete(
-            &provider,
-            None,
+        let _ = ask(
             &Ask {
                 system: "Reply with OK.",
                 user: "OK",
@@ -83,9 +112,7 @@ fn main() {
             let vocabulary: Vec<String> = vocabulary.iter().map(|s| s.to_string()).collect();
             let system = provider::cleanup_prompt(&vocabulary);
             let started = Instant::now();
-            let out = provider::complete(
-                &provider,
-                None,
+            let out = ask(
                 &Ask {
                     system: &system,
                     user: &provider::cleanup_message(said),

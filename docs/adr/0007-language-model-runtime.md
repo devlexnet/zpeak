@@ -66,3 +66,9 @@ All are well inside the 1.3 s limit on this Mac; a smaller Mac was not measured.
 - **mistral.rs** (MIT, pure Rust, Metal). The spec's first choice, for one runtime in Rust. Rejected: slower, three times the memory, a dependency clash with `laya-onnx`, and either a Metal Toolchain in every build or a 35 s first load on the user's Mac.
 - **Ollama**. Already the planned Model Provider for users who run it. Not bundled: it is a separate app the user installs and keeps running.
 - **Qwen3 8B**. Rejected in the spec: about 5 GB on disk and 6 GB in memory, too heavy for 8 and 16 GB Macs, for three-sentence summaries.
+
+## Zpeak's own model for the Cleanup pass (2026-12-18)
+
+The user asked Setup to offer a 4B download for this pass. The 4B model measured above through Ollama is the Language Model itself, so it was measured in process too (`cleanup_models -- local`): median 330 ms, slowest 357 ms, the same two of four fixes, all four texts left alone, against 195 / 297 ms through Ollama, which keeps the prompt between requests. This replaces the 2026-11-13 decision against a local pass: that one had a 0.5 s budget and no guard; the pass now has 1.3 s, and `provider::guard` drops what strays from what was said.
+
+So the Cleanup pass can run on the Language Model (`local_tidy.rs`), with no Ollama needed and one download for Summarize, Explain and this. It is off by default, chosen in Setup or Settings → Dictation, and a Model Provider that tidies Dictation goes first. The model loads when a Dictation starts (about 4 s cold, the first time after Zpeak starts); a Dictation shorter than that load is typed without it.

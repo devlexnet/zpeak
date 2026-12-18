@@ -18,6 +18,7 @@ pub mod italian;
 pub mod language_model;
 pub mod languages;
 pub mod listen;
+mod local_tidy;
 pub mod mic;
 mod models;
 mod mouse;
@@ -117,6 +118,7 @@ pub fn run() {
             settings::set_styles,
             settings::set_screen_context,
             settings::set_learn_words,
+            skills::set_local_tidy,
             settings::set_read_copied,
             settings::set_check_updates,
             settings::set_own_commands,
