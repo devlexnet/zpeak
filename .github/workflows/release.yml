@@ -42,6 +42,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WANTED: ${{ github.event_name == 'push' || inputs.draft }}
           BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
           # By hand, a release that can't be made is an error; on main, it is just not a release.
           skip() {
@@ -60,6 +61,11 @@ jobs:
           # for "no release yet". Drafts are listed too.
           existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')"
           if grep -qxF "$tag" <<< "$existing"; then skip "$tag already has a release or a draft."; fi
+          # Whoever installs a release built without the updater's key can never update from inside Zpeak.
+          if [[ "$HAS_KEY" != true ]] || ! jq -e '.plugins.updater.pubkey // "" | test("[^ ]")' src-tauri/tauri.conf.json > /dev/null; then
+            echo "::error::The updater's key is missing: run scripts/updater-key.sh and commit the change (docs/RELEASING.md)."
+            exit 1
+          fi
           notes="$(awk -v v="$version" '
             index($0, "## [" v "]") == 1 { on = 1; next }
             on && /^## \[/ { exit }

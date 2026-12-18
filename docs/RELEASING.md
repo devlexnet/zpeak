@@ -5,7 +5,7 @@
 These are done once. Items marked **(owner)** need the repository owner, because they publish something or change repository settings.
 
 - [ ] Decide the open "Decide:" items in [SPEC.md](SPEC.md#open-items), at least the budget breaks.
-- [ ] **(owner)** Make the updater's signing key: run `scripts/updater-key.sh`. It makes the key pair, writes the public key into `src-tauri/tauri.conf.json`, stores the private key and its password as the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets, and asks you to back them up. Commit the config change. Without it, releases ship without updates.
+- [ ] **(owner)** Make the updater's signing key: run `scripts/updater-key.sh`. It makes the key pair, writes the public key into `src-tauri/tauri.conf.json`, stores the private key and its password as the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets, and asks you to back them up. Commit the config change. Without it the Release workflow refuses to draft a release, since whoever installed it could never update from inside Zpeak.
 - [ ] **(owner)** Make the repository public: Settings → General → Danger Zone → Change visibility.
 - [ ] **(owner)** Add a description, the website and topics (macos, text-to-speech, dictation, speech-recognition, tauri, rust, on-device) under About on the repository page.
 - [ ] **(owner)** Upload a social preview image (Settings → General → Social preview); `site/images/console-read.png` fits.

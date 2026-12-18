@@ -32,6 +32,7 @@ async function github(path, options = {}) {
       ...(token && { Authorization: `Bearer ${token}` }),
     },
   });
+  if (response.status === 404 && options.optional) return null;
   if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${path}`);
   return response;
 }
@@ -44,6 +45,13 @@ async function releases() {
     all.push(...some);
     if (some.length < 100) return all;
   }
+}
+
+/** The tag GitHub calls latest, which installed copies update to: not always the last one published. */
+async function latestTag(all) {
+  if (saved) return all.find((r) => !r.prerelease)?.tag_name;
+  const response = await github(`repos/${REPO}/releases/latest`, { optional: true });
+  return response && (await response.json()).tag_name;
 }
 
 /** The release's notes as HTML, made safe by GitHub, without the install steps the release adds. */
@@ -93,7 +101,8 @@ const published = (await releases())
   .map((r) => ({ ...r, dmg: r.assets.find((a) => a.name.endsWith(".dmg")) }))
   .filter((r) => r.dmg)
   .sort((a, b) => b.published_at.localeCompare(a.published_at));
-const latest = published.find((r) => !r.prerelease);
+const tag = await latestTag(published);
+const latest = published.find((r) => r.tag_name === tag);
 
 cpSync(site, out, { recursive: true });
 if (latest) {
