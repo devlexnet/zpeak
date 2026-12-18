@@ -8,7 +8,8 @@ type Change =
   | { kind: "repeat"; word: string }
   | { kind: "vocabulary"; heard: string; wrote: string }
   | { kind: "translated"; from: string; to: string; said: string }
-  | { kind: "model"; before: string };
+  | { kind: "model"; before: string }
+  | { kind: "corrected"; dropped: string };
 
 interface Entry {
   id: number;
@@ -40,6 +41,7 @@ function describe(changes: Change[]): string[] {
     else if (c.kind === "repeat") out.push(`"${c.word}" said twice`);
     else if (c.kind === "translated") out.push(`translated ${c.from} → ${c.to} from "${c.said}"`);
     else if (c.kind === "model") out.push(`Model Provider tidied "${c.before}"`);
+    else if (c.kind === "corrected") out.push(`took back "${c.dropped}"`);
     else out.push(`${c.heard} → ${c.wrote}`);
   }
   const dropped = [...fillers].map(([w, n]) => (n > 1 ? `${w} ×${n}` : w));

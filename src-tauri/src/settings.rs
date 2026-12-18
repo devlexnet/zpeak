@@ -68,6 +68,8 @@ pub struct Settings {
     pub languages: Vec<String>,
     /// The Dictation Hotkey's language: one of `languages`, or "auto".
     pub dictation_language: String,
+    /// How formally Dictation writes in each group of apps.
+    pub styles: crate::polish::Styles,
 }
 
 /// A corner or edge of the screen's usable area (inside the menu bar and the Dock).
@@ -187,6 +189,7 @@ impl Default for Settings {
             provider: Default::default(),
             languages: vec!["en".into()],
             dictation_language: "en".into(),
+            styles: crate::polish::Styles::default(),
         }
     }
 }

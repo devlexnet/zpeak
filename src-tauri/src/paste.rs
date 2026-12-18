@@ -227,6 +227,18 @@ fn press_paste() -> Result<(), String> {
     press(KEY_V, CGEventFlags::CGEventFlagCommand)
 }
 
+const KEY_DELETE: u16 = 51;
+
+/// Deletes `count` characters before the Insertion Point, as Backspace would: "scratch that"
+/// taking back what Dictation just typed.
+pub fn erase(count: usize) -> Result<(), String> {
+    for _ in 0..count {
+        press(KEY_DELETE, CGEventFlags::CGEventFlagNull)?;
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    Ok(())
+}
+
 /// Presses and releases one key with modifiers, as if typed.
 pub fn press(key: u16, flags: CGEventFlags) -> Result<(), String> {
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState).map_err(|_| "no event source")?;

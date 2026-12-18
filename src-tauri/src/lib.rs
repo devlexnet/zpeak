@@ -23,6 +23,7 @@ mod mouse;
 pub mod own_commands;
 mod paste;
 pub mod player;
+pub mod polish;
 pub mod portuguese;
 pub mod pronounce;
 pub mod provider;

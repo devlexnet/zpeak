@@ -20,6 +20,8 @@ pub enum Change {
     /// The Model Provider's Cleanup pass rewrote the text; `before` is what on-device
     /// Cleanup had made of it.
     Model { before: String },
+    /// A correction said aloud ("no wait", "scratch that") took these words back.
+    Corrected { dropped: String },
 }
 
 const FILLERS: &[&str] = &[
@@ -28,13 +30,24 @@ const FILLERS: &[&str] = &[
 
 /// A word plus the punctuation stuck to either side of it.
 #[derive(Clone, Debug)]
-struct Token {
-    lead: String,
-    word: String,
-    trail: String,
+pub(crate) struct Token {
+    pub lead: String,
+    pub word: String,
+    pub trail: String,
+    /// A line break or list number standing in for words (`lead` holds it), with no space after.
+    pub brk: bool,
 }
 
 impl Token {
+    pub(crate) fn brk(lead: &str) -> Self {
+        Self {
+            lead: lead.into(),
+            word: String::new(),
+            trail: String::new(),
+            brk: true,
+        }
+    }
+
     fn parse(raw: &str) -> Self {
         let start = raw.find(|c: char| c.is_alphanumeric()).unwrap_or(raw.len());
         let end = raw
@@ -44,11 +57,12 @@ impl Token {
             lead: raw[..start].into(),
             word: raw[start..end].into(),
             trail: raw[end..].into(),
+            brk: false,
         }
     }
 
     /// Lowercase letters and digits only, so "Z-Peak" and "zpeak" compare equal.
-    fn key(&self) -> String {
+    pub(crate) fn key(&self) -> String {
         self.word
             .chars()
             .filter(|c| c.is_alphanumeric())
@@ -56,7 +70,7 @@ impl Token {
             .to_lowercase()
     }
 
-    fn ends_sentence(&self) -> bool {
+    pub(crate) fn ends_sentence(&self) -> bool {
         self.trail.contains(['.', '?', '!'])
     }
 }
@@ -73,7 +87,105 @@ pub fn clean_with_changes(raw: &str, vocabulary: &[String]) -> (String, Vec<Chan
 
 /// As `clean_with_changes`; English fillers are dropped only when `english` (see `is_english`).
 pub fn clean_in(raw: &str, vocabulary: &[String], english: bool) -> (String, Vec<Change>) {
-    clean_words(raw, vocabulary, &crate::words::is_word, english)
+    let out = clean_ctx(
+        raw,
+        &Ctx {
+            vocabulary,
+            english,
+            ..Ctx::default()
+        },
+    );
+    (out.text, out.changes)
+}
+
+/// What Cleanup needs to know about a Dictation besides what was said.
+pub struct Ctx<'a> {
+    /// The user's Vocabulary, and words from the screen around the Insertion Point.
+    pub vocabulary: &'a [String],
+    /// English fillers, corrections, lists and questions apply (see `is_english`).
+    pub english: bool,
+    /// The writing style of the app it is typed into.
+    pub style: crate::polish::Style,
+    /// Whether this text ends the Dictation (false for a phrase typed while talking).
+    pub ends: bool,
+    /// The number a list typed earlier in this Dictation expects next; 0 for none.
+    pub list_next: usize,
+    pub is_word: &'a dyn Fn(&str) -> bool,
+}
+
+impl Default for Ctx<'_> {
+    fn default() -> Self {
+        Self {
+            vocabulary: &[],
+            english: true,
+            style: crate::polish::Style::Formal,
+            ends: true,
+            list_next: 0,
+            is_word: &crate::words::is_word,
+        }
+    }
+}
+
+/// Cleanup's result.
+pub struct Cleaned {
+    pub text: String,
+    pub changes: Vec<Change>,
+    /// "Scratch that" came first: it takes back what was typed before this text.
+    pub scratch_previous: bool,
+    /// The number the list in this text expects next; 0 for none.
+    pub list_next: usize,
+}
+
+/// Cleans `raw` for typing into an app (see `Ctx`).
+pub fn clean_ctx(raw: &str, ctx: &Ctx) -> Cleaned {
+    let mut changes = Vec::new();
+    let mut tokens: Vec<Token> = raw.split_whitespace().map(Token::parse).collect();
+    let mut scratch_previous = false;
+    let mut list_next = ctx.list_next;
+    if ctx.english {
+        tokens = drop_fillers(tokens, &mut changes);
+    }
+    tokens = drop_stutters(tokens, &mut changes);
+    if ctx.english {
+        let corrected = crate::polish::corrections(tokens);
+        tokens = corrected.tokens;
+        scratch_previous = corrected.scratch_previous;
+        changes.extend(
+            corrected
+                .dropped
+                .into_iter()
+                .map(|dropped| Change::Corrected { dropped }),
+        );
+        tokens = crate::polish::breaks(tokens);
+        (tokens, list_next) = crate::polish::lists(tokens, ctx.list_next);
+    }
+    tokens = apply_vocabulary(tokens, ctx.vocabulary, ctx.is_word, &mut changes);
+    let text = render(&tokens);
+    let text = if ctx.english {
+        // Line by line, as the addresses pass splits at any whitespace.
+        text.split('\n')
+            .map(|line| questions(&spoken_addresses(line)))
+            .collect::<Vec<_>>()
+            .join("\n")
+    } else {
+        text
+    };
+    let text = crate::polish::style(&text, ctx.style, ctx.ends, ctx.is_word);
+    Cleaned {
+        text,
+        changes,
+        scratch_previous,
+        list_next,
+    }
+}
+
+/// `text` and the space that separates it from what is typed next; none after a line break.
+pub fn spaced(text: &str) -> String {
+    if text.ends_with('\n') {
+        text.to_owned()
+    } else {
+        format!("{text} ")
+    }
 }
 
 /// Whether a Dictation is English: Whisper set to `language` says so, and otherwise (Parakeet,
@@ -115,20 +227,16 @@ fn clean_words(
     is_word: &dyn Fn(&str) -> bool,
     english: bool,
 ) -> (String, Vec<Change>) {
-    let mut changes = Vec::new();
-    let mut tokens: Vec<Token> = raw.split_whitespace().map(Token::parse).collect();
-    if english {
-        tokens = drop_fillers(tokens, &mut changes);
-    }
-    tokens = drop_stutters(tokens, &mut changes);
-    tokens = apply_vocabulary(tokens, vocabulary, is_word, &mut changes);
-    let text = render(&tokens);
-    let text = if english {
-        questions(&spoken_addresses(&text))
-    } else {
-        text
-    };
-    (text, changes)
+    let out = clean_ctx(
+        raw,
+        &Ctx {
+            vocabulary,
+            english,
+            is_word,
+            ..Ctx::default()
+        },
+    );
+    (out.text, out.changes)
 }
 
 const WH: &[&str] = &["what", "where", "when", "why", "who", "whom", "whose", "which", "how"];
@@ -507,7 +615,14 @@ fn edit_distance(a: &str, b: &str) -> usize {
 fn render(tokens: &[Token]) -> String {
     let mut out = String::new();
     let mut sentence_start = true;
+    let mut glued = false;
     for t in tokens {
+        if t.brk {
+            out.truncate(out.trim_end_matches(' ').len());
+            out.push_str(&t.lead);
+            (sentence_start, glued) = (true, true);
+            continue;
+        }
         let mut word = t.word.clone();
         if sentence_start {
             word = capitalise(&word);
@@ -516,9 +631,10 @@ fn render(tokens: &[Token]) -> String {
         if piece.is_empty() {
             continue;
         }
-        if !out.is_empty() {
+        if !out.is_empty() && !glued {
             out.push(' ');
         }
+        glued = false;
         out.push_str(&piece);
         if !t.word.is_empty() {
             sentence_start = t.ends_sentence();
@@ -549,7 +665,8 @@ fn tidy(text: &str) -> String {
             s = s.replace(from, to);
         }
     }
-    s.trim().to_owned()
+    // A line break or list number first stays: it continues what was typed before.
+    s.trim_matches(' ').to_owned()
 }
 
 #[cfg(test)]
