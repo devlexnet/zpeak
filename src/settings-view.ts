@@ -12,6 +12,7 @@ export interface Pronunciation {
 }
 
 export interface Settings {
+  enabled: boolean;
   hotkeys: [Target, string][];
   vocabulary: string[];
   speed: number;

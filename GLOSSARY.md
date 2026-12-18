@@ -27,7 +27,7 @@ One thing a Mode can do beyond its plain job, turned on or off by the user. Read
 _Avoid_: Tool, plugin, add-on, Action
 
 **Hotkey**:
-A global key combination, or an extra mouse button (middle or side, optionally with modifier keys), bound to exactly one Mode, Skill or Pick, rebindable by the user.
+A global key combination, or an extra mouse button (middle or side, optionally with modifier keys), bound to exactly one Mode, Skill or Pick, or to turning Zpeak off and on, rebindable by the user.
 _Avoid_: Shortcut, keybinding, short key
 
 **Console**:

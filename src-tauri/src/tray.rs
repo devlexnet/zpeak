@@ -23,6 +23,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("Cmd+,"))?;
     let help = MenuItem::with_id(app, "help", "Help…", true, None::<&str>)?;
     let setup = MenuItem::with_id(app, "setup", "Set Up Zpeak…", true, None::<&str>)?;
+    let power = MenuItem::with_id(app, "power", TURN_OFF, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Zpeak", true, Some("Cmd+Q"))?;
     let separator = PredefinedMenuItem::separator(app)?;
     let separator2 = PredefinedMenuItem::separator(app)?;
@@ -37,10 +38,12 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             &help,
             &setup,
             &separator2,
+            &power,
             &quit,
         ],
     )?;
     app.manage(TrayMenu(menu.clone()));
+    app.manage(PowerItems { power, setup });
 
     TrayIconBuilder::with_id("zpeak")
         .icon(Image::from_bytes(IDLE)?)
@@ -80,6 +83,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 let app = app.clone();
                 std::thread::spawn(move || crate::dictation::transcribe_again(&app));
             }
+            "power" => crate::power::toggle(app),
             "update" => crate::updater::install(app),
             id if id.starts_with("language:") => {
                 crate::settings::choose_dictation_language(app, &id["language:".len()..]);
@@ -88,7 +92,50 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .build(app)?;
+    // Zpeak stays off across restarts.
+    sync_power(app);
     Ok(())
+}
+
+const TURN_OFF: &str = "Turn Zpeak Off";
+const TURN_ON: &str = "Turn Zpeak On";
+
+/// The menu items that follow the off switch. Setup tries the microphone and the Hotkeys, so it
+/// needs Zpeak on.
+struct PowerItems {
+    power: MenuItem<tauri::Wry>,
+    setup: MenuItem<tauri::Wry>,
+}
+
+/// Shows whether Zpeak is on: its icon is struck through while it is off.
+pub fn sync_power(app: &AppHandle) {
+    let on = crate::power::on(app);
+    let items = app.state::<PowerItems>();
+    let _ = items.power.set_text(if on { TURN_OFF } else { TURN_ON });
+    let _ = items.setup.set_enabled(on);
+    if let Some(tray) = app.tray_by_id("zpeak") {
+        let _ = tray.set_tooltip(Some(resting_tooltip(app)));
+    }
+    // While animating, the plain icon comes back by itself once Zpeak is idle.
+    if !ANIMATING.load(Ordering::Relaxed) {
+        set_icon(app, resting_icon(app));
+    }
+}
+
+fn resting_icon(app: &AppHandle) -> &'static [u8] {
+    if crate::power::on(app) {
+        IDLE
+    } else {
+        OFF
+    }
+}
+
+fn resting_tooltip(app: &AppHandle) -> &'static str {
+    if crate::power::on(app) {
+        "Zpeak"
+    } else {
+        "Zpeak is off"
+    }
 }
 
 /// macOS hides menu-bar icons that don't fit beside a MacBook's notch, newest first, so a
@@ -143,6 +190,7 @@ static STATE: AtomicU8 = AtomicU8::new(State::Idle as u8);
 static ANIMATING: AtomicBool = AtomicBool::new(false);
 
 const IDLE: &[u8] = include_bytes!("../icons/tray.png");
+const OFF: &[u8] = include_bytes!("../icons/tray-off.png");
 const SPEAKING: [&[u8]; 4] = [
     include_bytes!("../icons/tray-speaking-0.png"),
     include_bytes!("../icons/tray-speaking-1.png"),
@@ -175,7 +223,11 @@ pub fn show(app: &AppHandle, state: State) {
     if let Some(tray) = app.tray_by_id("zpeak") {
         let stops = matches!(state, State::Speaking | State::Thinking | State::Paused);
         let _ = tray.set_show_menu_on_left_click(!stops);
-        let _ = tray.set_tooltip(Some(if stops { "Zpeak: click to stop" } else { "Zpeak" }));
+        let _ = tray.set_tooltip(Some(if stops {
+            "Zpeak: click to stop"
+        } else {
+            resting_tooltip(app)
+        }));
     }
     if state != State::Idle && !ANIMATING.swap(true, Ordering::Relaxed) {
         let app = app.clone();
@@ -193,7 +245,7 @@ fn animate(app: &AppHandle) {
             State::Working | State::Thinking => (&WORKING[..], Duration::from_millis(280)),
             State::Paused => (&SPEAKING[..1], Duration::from_millis(160)),
             State::Idle => {
-                set_icon(app, IDLE);
+                set_icon(app, resting_icon(app));
                 shown = None;
                 ANIMATING.store(false, Ordering::Relaxed);
                 // Busy again between the check and the flag: keep going, unless another took over.

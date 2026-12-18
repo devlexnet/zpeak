@@ -353,6 +353,11 @@ pub fn key(app: &AppHandle, code: Code) -> bool {
     true
 }
 
+/// Takes down a question, if one is up, without running anything.
+pub fn dismiss(app: &AppHandle) {
+    answer(app, None);
+}
+
 fn answer(app: &AppHandle, pick: Option<usize>) {
     let instructions = app.state::<Instructions>();
     let mut pending = instructions.pending.lock().unwrap();

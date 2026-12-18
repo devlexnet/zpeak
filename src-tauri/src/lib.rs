@@ -27,6 +27,7 @@ mod paste;
 pub mod player;
 pub mod polish;
 pub mod portuguese;
+mod power;
 pub mod pronounce;
 pub mod provider;
 mod read_aloud;
@@ -133,6 +134,7 @@ pub fn run() {
             settings::set_indicator_place,
             settings::set_phrases,
             hotkey::set_hotkey,
+            power::set_enabled,
             mouse::record_mouse,
             setup::setup_status,
             setup::request_accessibility,
@@ -196,7 +198,8 @@ pub fn run() {
             result_panel::create(app.handle())?;
             hotkey::register_all(app.handle());
             mouse::start(app.handle().clone());
-            selection::watch_clipboard(app.state::<settings::Store>().get().read_copied);
+            let settings = app.state::<settings::Store>().get();
+            selection::watch_clipboard(settings.enabled && settings.read_copied);
             words::init(app.handle());
             updater::start(app.handle());
             listen::sync(app.handle());

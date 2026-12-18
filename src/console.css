@@ -62,6 +62,24 @@ button:focus-visible, select:focus-visible, input:focus-visible, .knob:focus-vis
   border-left: 1px solid #3a3935;
   line-height: 38px;
 }
+/* The power key: its sign glows while Zpeak is on. */
+.power {
+  width: 24px;
+  height: 24px;
+  margin-left: 12px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid #3d3c38;
+  border-radius: 50%;
+  background: #141412;
+}
+.power:hover { border-color: #6a675f; }
+.power svg { width: 14px; height: 14px; fill: none; stroke: var(--phosphor); stroke-width: 2.5; stroke-linecap: round; filter: drop-shadow(0 0 3px rgba(180, 220, 140, 0.7)); transition: stroke 200ms, filter 200ms; }
+.power[aria-checked="false"] svg { stroke: #6a675f; filter: none; }
+body[data-power="off"] .glass { color: var(--phosphor-dim); text-shadow: none; }
+body[data-power="off"] #wave { opacity: 0.35; }
+body[data-power="off"] .statusbar .lamp { background: #55524b; box-shadow: none; }
 .softkeys { margin-left: auto; display: flex; gap: 4px; align-items: center; }
 .softkeys button {
   background: none;

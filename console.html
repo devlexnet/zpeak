@@ -9,6 +9,9 @@
     <div class="chassis">
       <header class="titlebar" data-tauri-drag-region>
         <span class="wordmark" data-tauri-drag-region>ZPEAK</span>
+        <button id="power" class="power" role="switch" aria-checked="true" aria-label="Zpeak on">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M7.2 6.6a7.5 7.5 0 1 0 9.6 0" /></svg>
+        </button>
         <nav class="softkeys" aria-label="Views">
           <button data-view="history">History</button>
           <button data-view="pronunciations">Pronunciations</button>
@@ -338,7 +341,7 @@
                 <span>Voice Phrases <span class="sub">say a phrase instead of pressing a Hotkey · <span id="kw-size"></span></span></span>
                 <span class="model" id="kw-control"></span>
               </div>
-              <p class="muted">While Voice Phrases are on, Zpeak listens to the microphone all the time for these phrases, on this Mac only; nothing is saved or sent. macOS shows the microphone as in use, and a Bluetooth headset may switch to its call sound.</p>
+              <p class="muted">While Voice Phrases are on, Zpeak listens to the microphone all the time for these phrases, on this Mac only; nothing is saved or sent. macOS shows the microphone as in use, and a Bluetooth headset may switch to its call sound. Turn Zpeak off (<kbd data-key="power"></kbd>) to release the microphone for a while.</p>
               <form id="phrases-form">
                 <label class="row"><span>Start Dictation</span><input id="phrase-start" autocomplete="off" spellcheck="false" /></label>
                 <label class="row"><span>Finish Dictation or stop reading</span><input id="phrase-stop" autocomplete="off" spellcheck="false" /></label>
@@ -457,6 +460,7 @@
                   </ul>
                   <p>This window, the Console, does the same with its own text box: Play reads it, and Record dictates into it. Its text is not saved.</p>
                   <p>Skills add more: a summary or an explanation of what you mark, and Commands you speak. See Skills.</p>
+                  <p>To stop Zpeak for a while, turn it off with <kbd data-key="power"></kbd>, with Turn Zpeak Off in the menu-bar menu, or with the power key at the top of the Console. While it is off, Zpeak never opens the microphone, so macOS no longer shows it as in use, and its other Hotkeys go back to your apps. A Dictation you are in the middle of is typed first. Zpeak stays off, also after a restart, until you turn it on the same way.</p>
                   <p>Change Hotkeys, the Voice, the microphone and Vocabulary in Settings. Set Up Zpeak… in the menu bar runs the first-launch steps again.</p>
                 </article>
                 <article data-page="skills" hidden>
@@ -510,6 +514,8 @@
                   <p>If the text didn't land where you wanted it, for example because another window took the focus, choose <strong>Paste Last Dictation</strong> from Zpeak's menu-bar menu. Zpeak keeps the last Dictation in memory until it quits, even with History off. When Zpeak can't type at all, it puts the text on the clipboard and says so: press ⌘V. If the microphone stops sending sound, Dictation stops and types what it heard until then.</p>
                   <h4>Read Aloud doesn't read text in my terminal</h4>
                   <p>Terminals don't share their Selection through Accessibility. In Ghostty, Zpeak reads Ghostty's own selection. Programs that draw their own selection inside the terminal, such as tmux with the mouse on, need Shift+drag to make a selection Ghostty knows about, or turn on <b>Read what I just copied</b> in Settings → Read Aloud: when nothing is marked, Read Aloud then reads what the terminal copied in the last 10 seconds. iTerm2 is not supported yet.</p>
+                  <h4>Zpeak does nothing at all</h4>
+                  <p>It may be turned off: its menu-bar icon is then struck through, and the Console says Off. Press <kbd data-key="power"></kbd>, or choose Turn Zpeak On in the menu-bar menu.</p>
                   <h4>A Hotkey moves windows instead</h4>
                   <p>Window managers such as Rectangle use many ⌃⌥ keys. Zpeak's defaults avoid Rectangle's, but if a Hotkey still clashes, set a new one in Settings. A side mouse button works too.</p>
                   <h4>"Open Setup to download the speech model"</h4>

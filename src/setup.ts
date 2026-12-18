@@ -469,6 +469,8 @@ listen<number>("setup-level", ({ payload }) => {
   $("mic-fill").style.width = `${(level * 100).toFixed(1)}%`;
 });
 
+// Turned off or on meanwhile: other Hotkeys work only while Zpeak is on.
+listen("power", () => refresh());
 listen<Target>("setup-hotkey", ({ payload }) => {
   heard.add(payload);
   if (status.hotkeys.every(([t]) => heard.has(t))) $("hotkey-note").textContent = "All Hotkeys work.";

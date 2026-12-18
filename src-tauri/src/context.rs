@@ -109,6 +109,9 @@ pub fn watch(app: &AppHandle, typed: &str) {
         let Some(before) = field.text() else { return };
         for wait in LOOK_AFTER {
             std::thread::sleep(wait);
+            if !crate::power::on(&app) {
+                return;
+            }
             let Some(after) = field.text() else { return };
             let found = learned(&before, &after, &typed, &crate::words::is_word);
             if found.is_empty() {

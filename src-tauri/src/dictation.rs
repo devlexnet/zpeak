@@ -28,7 +28,7 @@ use crate::mic::{Mic, Recording};
 use crate::recognizer::{Detector, Recognizer, LANGUAGE_ID_DIR, PARAKEET_DIR, WHISPER_DIR};
 use crate::settings::Store;
 use crate::translate::{self, Language};
-use crate::{cleanup, history, hotkey, indicator, instruction, listen, models, paste, selection, setup, skills};
+use crate::{cleanup, history, hotkey, indicator, instruction, listen, models, paste, power, selection, setup, skills};
 
 /// Held longer than this, the Hotkey works push-to-talk: release finishes.
 const HOLD: Duration = Duration::from_millis(350);
@@ -187,6 +187,8 @@ fn press_in(app: &AppHandle, other: bool) {
     let dictation = app.state::<Dictation>();
     let mut state = lock(&dictation.state);
     match &*state {
+        // The Console's Record, or a Voice Phrase heard as Zpeak was turned off.
+        State::Idle if !power::on(app) => indicator::hint(app, power::OFF),
         State::Idle => {
             let settings = app.state::<Store>().get();
             let chosen = match other {
@@ -213,6 +215,17 @@ fn press_in(app: &AppHandle, other: bool) {
         State::Recording(_) => finish(app, &mut state, None),
         State::Finishing => {}
     }
+}
+
+/// Finishes a Dictation that is listening, for when Zpeak is turned off: the microphone closes
+/// and what was said is typed. Returns whether a Dictation is still being finished.
+pub fn finish_now(app: &AppHandle) -> bool {
+    let dictation = app.state::<Dictation>();
+    let mut state = lock(&dictation.state);
+    if matches!(&*state, State::Recording(_)) {
+        finish(app, &mut state, None);
+    }
+    !matches!(&*state, State::Idle)
 }
 
 /// Whether Dictation is listening.

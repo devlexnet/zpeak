@@ -13,7 +13,7 @@ use crate::player::{Output, Player};
 use crate::settings::Store;
 use crate::translate::{self, Language};
 use crate::voice::{Voice, KOKORO_DIR};
-use crate::{history, indicator, models, pronounce, selection, skills, spoken, summarize, voices};
+use crate::{history, indicator, models, power, pronounce, selection, skills, spoken, summarize, voices};
 
 /// How often the Console's meter hears the output level.
 const LEVEL_EVERY: Duration = Duration::from_millis(33);
@@ -113,6 +113,9 @@ pub fn read_text(app: AppHandle, text: String, skill: Option<Skill>) {
 /// something is already playing.
 #[tauri::command]
 pub fn play(app: AppHandle, text: String, skill: Option<Skill>) {
+    if !power::on(&app) {
+        return indicator::hint(&app, power::OFF);
+    }
     let state = app.state::<ReadAloud>();
     if state.output.paused.swap(false, Ordering::Relaxed) {
         console::status(&app, Status::Speaking);

@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - **Dictation languages**: add any of 100 languages in Settings → Dictation → Languages. Parakeet's 25 European languages, English among them, are built in; the rest (Norwegian, Japanese, Turkish and others) use OpenAI's Whisper, a 770 MB download. Choose the Dictation Hotkey's language in Settings or the menu-bar menu, or let it detect the language: it listens to your first seconds, so English stays as fast as before and Whisper takes over only for its languages. A second Hotkey (⌃⌥N) dictates in your second language.
 
+- **Turn Zpeak off and on** with a Hotkey (⌃⌥Z), from the menu-bar menu or with the power key in the Console. Off, Zpeak never opens the microphone, Voice Phrases included, and its other Hotkeys go back to your apps; the menu-bar icon is struck through. A Dictation going on is typed first. It stays off, also after a restart, until you turn it on.
 - **Corrections said aloud**: "Meet at 3, no wait, 4" types "Meet at 4" (numbers, days and months). "Scratch that" takes back the sentence before it, or erases the phrase just typed while you talk.
 - **Line breaks and lists**: "new line" and "new paragraph", and three or more sentences opened by "First", "Second", "Third" (or "Number one", …) become a numbered list.
 - **Writing style per app** in Settings → Dictation: Formal, Casual (no full stop at the end) or Very casual (also no capitals starting sentences), for Messages, Mail, Terminals and everything else. Messages starts as Casual, the rest as Formal.
