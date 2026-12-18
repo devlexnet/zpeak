@@ -133,6 +133,16 @@ struct Early {
     whisper: bool,
     /// The language Whisper was set to; None when not known (Parakeet, auto-detect).
     language: Option<String>,
+    /// The number a list typed while talking expects next; 0 for none.
+    list_next: usize,
+    /// What the last paste while talking typed, for "scratch that" to take back.
+    last_paste: Option<String>,
+    /// The bundle id of the app in front when Dictation started.
+    typed_into: Option<String>,
+    /// That app's writing style.
+    style: crate::polish::Style,
+    /// Names and terms around the Insertion Point when Dictation started.
+    screen: crate::context::Screen,
 }
 
 /// Whether settled phrases are typed while the user talks.
@@ -155,6 +165,8 @@ struct Typing {
     stop: Option<String>,
     /// Which Dictation this is, so a stop phrase heard late never ends the next one.
     pressed_at: Instant,
+    /// The writing style of the app Dictation types into.
+    style: crate::polish::Style,
 }
 
 /// Locks even after a panic elsewhere: the data is plain text, still worth keeping.
@@ -247,7 +259,7 @@ pub fn paste_last(app: &AppHandle) {
     };
     // The menu closes first, so the app the user was in gets the paste.
     std::thread::sleep(Duration::from_millis(150));
-    if let Err(err) = paste::type_text(&format!("{text} ")) {
+    if let Err(err) = paste::type_text(&cleanup::spaced(&text)) {
         log::warn!("Dictation: paste last: {err}");
         rescue(app, &text, &err);
     } else {
@@ -300,6 +312,8 @@ fn start(app: &AppHandle, dictation: &Dictation, engine: Engine) -> Session {
         log::warn!("Dictation: no Accessibility permission, so the text goes on the clipboard");
     }
     let early = Arc::new(Mutex::new(Early {
+        typed_into: selection::frontmost().map(|(_, _, bundle)| bundle),
+        style: app_style(app),
         whisper: matches!(engine, Engine::Whisper(_)),
         language: match &engine {
             Engine::Whisper(l) if !l.is_empty() => Some(l.clone()),
@@ -319,10 +333,17 @@ fn start(app: &AppHandle, dictation: &Dictation, engine: Engine) -> Session {
         wake_word: settings.wake_word,
         stop: stop_phrase(app),
         pressed_at,
+        style: lock(&early).style,
     };
     // Returns the model, so finishing uses the one it held all along: the idle unloader can't
     // take it away between the two, however long the dictation ran.
+    let screen_on = settings.screen_context;
     let early_thread = std::thread::spawn(move || {
+        // Before the model loads, so the first phrase already spells names right.
+        if screen_on {
+            let screen = crate::context::read();
+            lock(&e).screen = screen;
+        }
         let model = match &engine {
             Engine::Parakeet | Engine::Detect(_) => parakeet.get_or_load(|| {
                 Recognizer::load(&root.ok_or("Parakeet model not found; run scripts/fetch-models.sh")?)
@@ -480,7 +501,10 @@ fn complete(
 ) {
     let speech_ms = (recording.len() as u64 * 1000 / u64::from(recording.rate().max(1))) as i64;
     let heard = transcribe_rest(app, recording, early, early_thread);
-    let language = lock(early).language.clone();
+    let (language, style) = {
+        let early = lock(early);
+        (early.language.clone(), early.style)
+    };
     if kept {
         heard_with(app, &heard);
     }
@@ -514,6 +538,7 @@ fn complete(
                 heard.all = again.clone();
                 heard.rest = again;
                 heard.typed.clear();
+                heard.live = false;
             }
         }
         if !heard.all.is_empty() {
@@ -522,15 +547,19 @@ fn complete(
         // Started and stopped without a word, or only the stop phrase: nothing went wrong, so
         // Dictation ends quietly. "Didn't catch that" is for speech that made no words.
         let silent = heard.all.is_empty() && !has_speech(&audio, recording.rate() as usize);
-        let only_stop = !heard.all.is_empty() && heard.typed.is_empty() && unstopped(&heard.all).trim().is_empty();
+        let only_stop = !heard.all.is_empty() && !heard.live && unstopped(&heard.all).trim().is_empty();
         if note.is_none() && (silent || only_stop) {
             log::info!("Dictation: nothing said");
             indicator::hide(app);
             return;
         }
     }
+    let screen = match &mut heard {
+        Ok(h) if !h.live => std::mem::take(&mut h.screen),
+        _ => crate::context::Screen::default(),
+    };
     let heard = match heard {
-        Ok(heard) if !heard.typed.is_empty() => {
+        Ok(heard) if heard.live => {
             let rest = unstopped(&heard.rest);
             return finish_live(app, heard, &rest, language.as_deref(), speech_ms, finished_at, note);
         }
@@ -574,8 +603,23 @@ fn complete(
             return Err("Didn't catch that".into());
         }
         let english = cleanup::is_english(language.as_deref(), &text);
-        let (cleaned, mut changes) = cleanup::clean_in(&text, &settings.vocabulary, english);
-        let cleaned = model_pass(&settings, cleaned, &mut changes);
+        let out = cleanup::clean_ctx(
+            &text,
+            &cleanup::Ctx {
+                vocabulary: &with_terms(&settings.vocabulary, &screen),
+                english,
+                style,
+                ..cleanup::Ctx::default()
+            },
+        );
+        let mut changes = out.changes;
+        if out.text.trim().is_empty() {
+            // Only fillers, or all of it taken back: nothing to type, and nothing went wrong.
+            log::info!("Dictation: nothing left to type after Cleanup");
+            indicator::hide(app);
+            return Err(Failure::Rescued);
+        }
+        let cleaned = model_pass(&settings, out.text, &mut changes, &screen, style);
         let typed = match into {
             Some(to) => match translated(app, &cleaned, to) {
                 Ok(Some((from, out))) => {
@@ -613,8 +657,9 @@ fn complete(
                 indicator::hint_for(app, note, FAILURE_HINT);
             }
             history::record(app, &typed_into, &text, speech_ms, process_ms, &changes);
+            crate::context::watch(app, &text);
         }
-        // Already on the clipboard, and the hint says so.
+        // Already on the clipboard, and the hint says so; or nothing was left to type.
         Err(Failure::Rescued) => {}
         Err(Failure::Said(err)) => {
             log::warn!("Dictation: {err}");
@@ -730,8 +775,22 @@ pub fn transcribe_again(app: &AppHandle) {
     }
     let settings = app.state::<Store>().get();
     let english = cleanup::is_english(None, &text);
-    let (cleaned, mut changes) = cleanup::clean_in(&text, &settings.vocabulary, english);
-    let cleaned = model_pass(&settings, cleaned, &mut changes);
+    let style = app_style(app);
+    let screen = match settings.screen_context {
+        true => crate::context::read(),
+        false => crate::context::Screen::default(),
+    };
+    let out = cleanup::clean_ctx(
+        &text,
+        &cleanup::Ctx {
+            vocabulary: &with_terms(&settings.vocabulary, &screen),
+            english,
+            style,
+            ..cleanup::Ctx::default()
+        },
+    );
+    let mut changes = out.changes;
+    let cleaned = model_pass(&settings, out.text, &mut changes, &screen, style);
     *lock(&dictation.last) = Some(cleaned.clone());
     indicator::hide(app);
     if type_or_rescue(app, &cleaned).is_ok() {
@@ -742,6 +801,7 @@ pub fn transcribe_again(app: &AppHandle) {
             cleaned.chars().count()
         );
         history::record(app, &typed_into, &cleaned, speech_ms, process_ms, &changes);
+        crate::context::watch(app, &cleaned);
     }
     ending.done = true;
 }
@@ -766,14 +826,30 @@ fn decoder(app: &AppHandle, whisper: Option<&str>) -> Result<Arc<Recognizer>, St
 
 /// The Model Provider's Cleanup pass over on-device Cleanup's text, when it is on and the
 /// guard accepts what came back.
-fn model_pass(settings: &crate::settings::Settings, cleaned: String, changes: &mut Vec<Change>) -> String {
-    match crate::provider::cleanup(&settings.provider, &settings.vocabulary, &cleaned) {
+/// Gets the screen's terms, and its text when the user allowed it; the app's writing style holds
+/// for what comes back.
+fn model_pass(
+    settings: &crate::settings::Settings,
+    cleaned: String,
+    changes: &mut Vec<Change>,
+    screen: &crate::context::Screen,
+    style: crate::polish::Style,
+) -> String {
+    let vocabulary = with_terms(&settings.vocabulary, screen);
+    match crate::provider::cleanup(&settings.provider, &vocabulary, &cleaned, Some(&screen.nearby)) {
+        // A model that ran a list or paragraphs together is not used.
+        Some(better) if better.matches('\n').count() != cleaned.matches('\n').count() => cleaned,
         Some(better) => {
             changes.push(Change::Model { before: cleaned });
-            better
+            crate::polish::style(&better, style, true, &crate::words::is_word)
         }
         None => cleaned,
     }
+}
+
+/// The Vocabulary and, for this Dictation only, the names and terms on the screen.
+fn with_terms(vocabulary: &[String], screen: &crate::context::Screen) -> Vec<String> {
+    vocabulary.iter().chain(&screen.terms).cloned().collect()
 }
 
 /// The Voice Phrase that ends Dictation, when Voice Phrases are on.
@@ -792,31 +868,51 @@ fn finish_live(
     note: Option<&str>,
 ) {
     let settings = app.state::<Store>().get();
+    let mut heard = heard;
+    let mut left = None;
     let (cleaned, mut changes) = if rest.trim().is_empty() {
         (String::new(), Vec::new())
     } else {
         let english = cleanup::is_english(language, &heard.all);
-        let (cleaned, mut changes) = cleanup::clean_in(rest, &settings.vocabulary, english);
-        let cleaned = model_pass(&settings, cleaned, &mut changes);
+        let out = cleanup::clean_ctx(
+            rest,
+            &cleanup::Ctx {
+                vocabulary: &with_terms(&settings.vocabulary, &heard.screen),
+                english,
+                style: heard.style,
+                list_next: heard.list_next,
+                ..cleanup::Ctx::default()
+            },
+        );
+        if out.scratch_previous {
+            left = scratch(&mut heard.last_paste, &heard.typed_into, &mut heard.typed);
+        }
+        let mut changes = out.changes;
+        let cleaned = model_pass(&settings, out.text, &mut changes, &heard.screen, heard.style);
         (cleaned, changes)
     };
-    let mut all = heard.typed;
+    let mut all = std::mem::take(&mut heard.typed);
     if !cleaned.is_empty() {
         all.push(cleaned.clone());
     }
-    let text = all.join(" ");
+    let text = join_parts(&all);
     *lock(&app.state::<Dictation>().last) = Some(text.clone());
     indicator::hide(app);
     let mut batch = heard.batch.unwrap_or_else(paste::Batch::begin);
     let typed = if cleaned.is_empty() {
         Ok(())
     } else {
-        batch.type_text(&format!("{cleaned} "))
+        batch.type_text(&cleanup::spaced(&cleaned))
     };
     batch.end();
     if let Err(err) = typed {
         log::warn!("Dictation: couldn't type the end: {err}");
         rescue(app, &cleaned, &held_or(&err, "Couldn't type the end of it"));
+        return;
+    }
+    let note = left.as_deref().or(note);
+    if text.is_empty() {
+        log::info!("Dictation: all of it was taken back");
         return;
     }
     let process_ms = finished_at.elapsed().as_millis() as i64;
@@ -832,6 +928,7 @@ fn finish_live(
     let mut all_changes = heard.changes;
     all_changes.append(&mut changes);
     history::record(app, &typed_into, &text, speech_ms, process_ms, &all_changes);
+    crate::context::watch(app, &text);
 }
 
 enum Failure {
@@ -871,7 +968,7 @@ fn held_or(err: &str, otherwise: &str) -> String {
 
 /// Types `text`, or when that fails (a password field, no permission), puts it on the clipboard.
 fn type_or_rescue(app: &AppHandle, text: &str) -> Result<(), Failure> {
-    paste::type_text(&format!("{text} ")).map_err(|err| {
+    paste::type_text(&cleanup::spaced(text)).map_err(|err| {
         log::warn!("Dictation: couldn't type: {err}");
         rescue(app, text, &held_or(&err, "Couldn't type it here"));
         Failure::Rescued
@@ -918,10 +1015,17 @@ struct Heard {
     /// The part not typed yet, as Parakeet wrote it.
     rest: String,
     batch: Option<paste::Batch>,
+    /// Something was typed while talking, even if "scratch that" took it all back since.
+    live: bool,
     /// The model that decoded it, to decode it all again when it made no words.
     model: Option<Arc<Recognizer>>,
     /// Where each settled phrase starts in the recording.
     starts: Vec<usize>,
+    list_next: usize,
+    last_paste: Option<String>,
+    typed_into: Option<String>,
+    style: crate::polish::Style,
+    screen: crate::context::Screen,
 }
 
 fn transcribe_rest(
@@ -998,9 +1102,15 @@ fn transcribe_rest(
         rest: join(&early.text[early.typed.min(early.text.len())..]),
         typed: std::mem::take(&mut early.typed_text),
         changes: std::mem::take(&mut early.changes),
+        live: early.batch.is_some(),
         batch: early.batch.take(),
         model,
         starts: early.starts.clone(),
+        list_next: early.list_next,
+        last_paste: early.last_paste.take(),
+        typed_into: early.typed_into.clone(),
+        style: early.style,
+        screen: std::mem::take(&mut early.screen),
     })
 }
 
@@ -1353,10 +1463,14 @@ fn type_settled(typing: &Typing, early: &Mutex<Early>, stop: &AtomicBool) {
     if early.live != Live::On || early.typed >= early.text.len() || paste::modifiers_held() {
         return;
     }
-    let mut parts = Vec::new();
+    let mut parts: Vec<String> = Vec::new();
     let mut changes = Vec::new();
     // Decided on all of it so far, as one short phrase can't tell.
     let english = cleanup::is_english(early.language.as_deref(), &early.text.join(" "));
+    let mut list_next = early.list_next;
+    let vocabulary: Vec<String> = typing.vocabulary.iter().chain(&early.screen.terms).cloned().collect();
+    // "Scratch that" said first in a phrase takes back the phrase typed before it.
+    let mut erase_last = false;
     for raw in &early.text[early.typed..] {
         let raw = match &typing.stop {
             Some(phrase) => listen::strip_end(raw, phrase),
@@ -1365,24 +1479,50 @@ fn type_settled(typing: &Typing, early: &Mutex<Early>, stop: &AtomicBool) {
         if raw.trim().is_empty() {
             continue;
         }
-        let (cleaned, more) = cleanup::clean_in(raw, &typing.vocabulary, english);
-        parts.push(cleaned);
-        changes.extend(more);
+        let out = cleanup::clean_ctx(
+            raw,
+            &cleanup::Ctx {
+                vocabulary: &vocabulary,
+                english,
+                style: typing.style,
+                ends: false,
+                list_next,
+                ..cleanup::Ctx::default()
+            },
+        );
+        list_next = out.list_next;
+        if out.scratch_previous && parts.pop().is_none() {
+            erase_last = true;
+        }
+        if !out.text.is_empty() {
+            parts.push(out.text);
+        }
+        changes.extend(out.changes);
     }
     let pending = early.text.len();
-    if parts.is_empty() {
-        early.typed = pending;
-        return;
-    }
     if stop.load(Ordering::Relaxed) {
         return;
     }
+    if erase_last {
+        if let Some(hint) = scratch_last(&mut early) {
+            indicator::preview(&typing.app, &hint);
+        }
+    }
+    early.list_next = list_next;
+    if parts.is_empty() {
+        early.typed = pending;
+        early.changes.extend(changes);
+        return;
+    }
+    let text = cleanup::spaced(&join_parts(&parts));
     let batch = early.batch.get_or_insert_with(paste::Batch::begin);
-    match batch.type_text(&format!("{} ", parts.join(" "))) {
+    match batch.type_text(&text) {
         Ok(()) => {
             early.typed = pending;
-            early.typed_text.extend(parts);
+            // One entry per paste, as "scratch that" takes back a whole paste.
+            early.typed_text.push(join_parts(&parts));
             early.changes.extend(changes);
+            early.last_paste = Some(text);
         }
         // The rest is typed, or rescued, when Dictation finishes.
         Err(err) => {
@@ -1390,6 +1530,62 @@ fn type_settled(typing: &Typing, early: &Mutex<Early>, stop: &AtomicBool) {
             early.live = Live::Off;
         }
     }
+}
+
+/// Takes back the last paste typed while talking, for "scratch that" said at the start of the
+/// next phrase: erased only while the app it went into is still in front.
+fn scratch_last(early: &mut Early) -> Option<String> {
+    scratch(&mut early.last_paste, &early.typed_into, &mut early.typed_text)
+}
+
+/// Returns a hint when nothing was erased, so the user knows the phrase is still there.
+fn scratch(
+    last_paste: &mut Option<String>,
+    typed_into: &Option<String>,
+    typed_text: &mut Vec<String>,
+) -> Option<String> {
+    const LEFT: &str = "Left the last phrase in place";
+    let text = last_paste.take()?;
+    if selection::frontmost().map(|(_, _, bundle)| bundle) != *typed_into {
+        log::info!("Dictation: \"scratch that\" after the app changed; nothing erased");
+        return Some(format!("{LEFT}: another app is in front"));
+    }
+    // Where the app shows its text, erase only what is really still before the cursor: the user
+    // may have typed or clicked elsewhere since.
+    let before = selection::Field::focused().and_then(|f| f.around_cursor(text.chars().count(), 0));
+    if before.is_some_and(|b| b.trim() != text.trim()) {
+        log::info!("Dictation: \"scratch that\" after the text changed; nothing erased");
+        return Some(format!("{LEFT}: the text or cursor changed"));
+    }
+    match paste::erase(text.chars().count()) {
+        Ok(()) => {
+            typed_text.pop();
+            log::info!("Dictation: \"scratch that\" erased {} chars", text.chars().count());
+            None
+        }
+        Err(err) => {
+            log::warn!("Dictation: couldn't erase for \"scratch that\": {err}");
+            Some(format!("{LEFT}: {}", held_or(&err, "couldn't erase it")))
+        }
+    }
+}
+
+/// Phrases joined by a space, except next to a line break.
+fn join_parts(parts: &[String]) -> String {
+    let mut out = String::new();
+    for part in parts {
+        if !out.is_empty() && !out.ends_with('\n') && !part.starts_with('\n') {
+            out.push(' ');
+        }
+        out.push_str(part);
+    }
+    out
+}
+
+/// The writing style for the app in front (Settings → Dictation → Writing style).
+fn app_style(app: &AppHandle) -> crate::polish::Style {
+    let bundle = selection::frontmost().map(|(_, _, bundle)| bundle).unwrap_or_default();
+    app.state::<Store>().get().styles.for_app(&bundle)
 }
 
 #[cfg(test)]

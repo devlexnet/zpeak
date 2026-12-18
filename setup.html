@@ -89,6 +89,18 @@
         </div>
       </section>
 
+      <section data-step="writing">
+        <h1>How Dictation writes</h1>
+        <p>You can change all of this later in Settings.</p>
+        <label class="phrases-on"><input type="checkbox" id="screen-on" /> Spell names like the text on screen</label>
+        <p class="muted">Reads the text around your cursor when Dictation starts. It stays on this Mac and is never saved.</p>
+        <label class="phrases-on"><input type="checkbox" id="learn-on" /> Learn words I correct</label>
+        <p class="muted">A word you fix joins your Vocabulary; only that is kept.</p>
+        <label class="mic-pick">Tidy each Dictation with a local model <select id="tidy-model"></select></label>
+        <p class="muted" id="tidy-note"></p>
+        <label class="phrases-on" id="nearby-row" hidden><input type="checkbox" id="nearby-on" /> <span id="nearby-label"></span></label>
+      </section>
+
       <section data-step="done">
         <svg class="z" viewBox="0 0 120 64" aria-hidden="true"><path d="M34 6h66l-4 10-46 32h44l-4 10H22l4-10 46-32H30z" /><path d="M6 18h20M2 26h18M10 34h14M4 42h10" class="lines" /></svg>
         <h1>You're all set</h1>

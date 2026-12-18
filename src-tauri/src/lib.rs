@@ -4,6 +4,7 @@ pub mod cleanup;
 pub mod command;
 mod console;
 mod contacts;
+pub mod context;
 pub mod control;
 pub mod decision;
 mod dictation;
@@ -23,6 +24,7 @@ mod mouse;
 pub mod own_commands;
 mod paste;
 pub mod player;
+pub mod polish;
 pub mod portuguese;
 pub mod pronounce;
 pub mod provider;
@@ -112,6 +114,9 @@ pub fn run() {
             settings::microphones,
             settings::set_microphone,
             settings::set_type_live,
+            settings::set_styles,
+            settings::set_screen_context,
+            settings::set_learn_words,
             settings::set_read_copied,
             settings::set_check_updates,
             settings::set_own_commands,

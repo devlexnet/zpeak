@@ -47,6 +47,20 @@ Run the Language Model with **llama.cpp**, not mistral.rs. It is faster on every
 
 Its Metal kernels ship inside the library and compile the first time a Mac loads them: 3 s, then 0.01 s from macOS's cache, so a load takes 4.3 s once and 0.24–0.28 s after. With Better Summarize calling it, llama.cpp adds 9 MB to the app binary (46 to 55 MB). llama.cpp's Metal start-up lines still reach stderr, which the app's log does not keep.
 
+## Small models for the Cleanup pass (2026-12-18)
+
+Measured again through Ollama as the Model Provider (`examples/cleanup_models.rs`, M4 Max, model loaded): four texts with something to fix and four to leave alone, two of them written like instructions. It is a small set, enough to rule models out, not to rank close ones.
+
+| Model | Median | Slowest | Fixes made | Left alone (after the guard) |
+|---|---|---|---|---|
+| qwen3:1.7b (1.4 GB) | 104 ms | 193 ms | 1 of 4 | 4 of 4 |
+| gemma3:1b (0.8 GB) | 116 ms | 564 ms | 1 of 4 | 4 of 4, but it wrote a poem and answered a question, which the guard refused |
+| qwen2.5:1.5b (1 GB) | 109 ms | 191 ms | 1 of 4 | 3 of 4 |
+| qwen3:4b-instruct-2507-q4_K_M (2.5 GB) | 188 ms | 303 ms | 2 of 4 | 4 of 4 |
+| qwen3-coder 30B (18.6 GB) | 219 ms | 389 ms | 3 of 4 | 4 of 4 |
+
+All are well inside the 1.3 s limit on this Mac; a smaller Mac was not measured. The 1–2B models make only the fix ("Tuesday, no, Wednesday") that on-device Cleanup now makes itself, so none is bundled or recommended. The pass stays off by default and optional: Setup and Settings offer the models the user has in Ollama, and 4B is the smallest worth choosing.
+
 ## Considered Options
 
 - **mistral.rs** (MIT, pure Rust, Metal). The spec's first choice, for one runtime in Rust. Rejected: slower, three times the memory, a dependency clash with `laya-onnx`, and either a Metal Toolchain in every build or a 35 s first load on the user's Mac.

@@ -22,7 +22,7 @@
 ## What it does
 
 - **Read Aloud**: mark text in any app and press <kbd>⌃⌥R</kbd>. Zpeak reads it with a bundled neural Voice. Press again to stop.
-- **Dictation**: tap <kbd>⌃⌥S</kbd>, talk, and tap again (or hold it while you talk). Zpeak types what you said where your cursor is, without the "um"s. It understands 25 European languages out of the box and about 100 with Whisper (a 770 MB download), and can detect which one you speak. Or turn on Voice Phrases and say "Zpeak start" and "Zpeak stop".
+- **Dictation**: tap <kbd>⌃⌥S</kbd>, talk, and tap again (or hold it while you talk). Zpeak types what you said where your cursor is, without the "um"s. Correct yourself aloud ("at 3, no wait, 4", "scratch that"), say "new paragraph", and choose how formally it writes in each kind of app. It understands 25 European languages out of the box and about 100 with Whisper (a 770 MB download), and can detect which one you speak. Or turn on Voice Phrases and say "Zpeak start" and "Zpeak stop".
 - **Skills**, each optional and switched in Settings → Skills:
   - **Summarize** (<kbd>⌃⌥M</kbd>): hear a text's key points instead of all of it.
   - **Explain** (<kbd>⌃⌥X</kbd>): hear briefly what a word, name, command or passage means. Uses a local language model (a 2.5 GB download).
@@ -35,7 +35,8 @@ Every Hotkey can be changed, and a side mouse button works too. Zpeak lives in t
 
 ## Private by design
 
-- Speech is turned into text, and text into speech, **on your Mac**, and so is every Skill. Nothing you read or say is sent anywhere, unless you set a cloud Model Provider; then only the text it works on goes to it, and its key stays in the Keychain.
+- Speech is turned into text, and text into speech, **on your Mac**, and so is every Skill. Nothing you read or say is sent anywhere, unless you set a cloud Model Provider; then only the text it works on goes to it (and the text around your cursor, only if you also turn that on), and its key stays in the Keychain.
+- To spell names right, Dictation reads the text around your cursor when it starts, and the same text box again for about a minute to learn a word you correct. That text is never saved, only the corrected word in your Vocabulary, and both can be turned off.
 - Audio is never saved: the last Dictation stays in memory only, until the next one, for Transcribe Again. Dictation History is **off** unless you turn it on, and you choose how long it keeps entries.
 - The only downloads are models: the speech model in Setup, and a model when you turn on a Skill or a Dictation language, or first use it. Each comes once from its public host and is checked against a pinned SHA-256.
 - If you allow it in Setup, Zpeak asks GitHub once a day whether a newer version is out.
