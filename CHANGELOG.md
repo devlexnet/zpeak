@@ -14,6 +14,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - **Names from the screen**: Dictation spells names and terms like the text around your cursor. It is read on your Mac when Dictation starts and never saved. Not in terminals that share no text, such as Ghostty.
 - **Learns words you correct**: fix a word Zpeak typed within about a minute and it joins your Vocabulary, with a hint saying so. Ordinary English words never do. English Dictations only.
 - Setup asks about both, and about tidying each Dictation on this Mac: with Zpeak's own language model (a 2.5 GB download, now also in Settings → Dictation) or one in Ollama. Off by default. A Model Provider gets the text around your cursor only if you turn on "Send nearby text too".
+- **Pronunciations in phonemes**: write them between slashes ("/ˈɔɪnəs/") when a sounds-like spelling doesn't get there.
 - **Transcribe Again** in the menu-bar menu, and in the Console for when a notch hides the icon: the last Dictation with speech is kept in memory (never on disk, and only until the next one), so when it made no words or failed, you can transcribe it again instead of saying it all again. It tries Whisper too when it is downloaded. Failure hints point to it.
 
 ### Changed

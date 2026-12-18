@@ -29,6 +29,8 @@ pub enum Skill {
     Explain,
     /// The Selection in the Target Language (ADR 0008).
     Translate,
+    /// Phonemes as they are, to hear a Pronunciation before saving it.
+    Sounds,
 }
 
 pub struct ReadAloud {
@@ -159,6 +161,19 @@ pub fn preview(app: AppHandle, text: String, voice: Option<String>) {
     });
 }
 
+/// Plays a Pronunciation written in phonemes ("/ˈɔynəs/"), or says which sign it doesn't know.
+#[tauri::command]
+pub fn preview_phonemes(app: AppHandle, say: String) -> Result<(), String> {
+    let british = crate::british::is_british(&app.state::<Store>().get().voice);
+    let sounds = pronounce::phonemes(&say, british).map_err(pronounce::unknown)?;
+    std::thread::spawn(move || {
+        if let Err(err) = run(&app, Instant::now(), Some(sounds), Skill::Sounds, None) {
+            log::error!("Read Aloud: {err}");
+        }
+    });
+    Ok(())
+}
+
 /// Reads `text` as if it were the Selection; Setup uses it for its sample.
 pub fn say(app: &AppHandle, text: String) {
     let app = app.clone();
@@ -217,6 +232,7 @@ fn run(
             let language = written_in(&text);
             speak_in(app, language, std::iter::once(text), voice, &stop, started, false)
         }
+        Skill::Sounds => sound_out(app, &text, &stop, started),
         Skill::Summary => match summary(app, text, &stop) {
             Spoken::All(text) => {
                 let language = written_in(&text);
@@ -599,6 +615,41 @@ fn rules(language: Language) -> Option<&'static spoken::Rules> {
     }
 }
 
+/// Speaks phonemes with the chosen Voice.
+fn sound_out(app: &AppHandle, phonemes: &str, stop: &Arc<AtomicBool>, started: Instant) -> Result<(), String> {
+    let voice = load_voice(app)?;
+    let settings = app.state::<Store>().get();
+    let player = player(app, &voice, stop, started, false);
+    let (p, s) = (player.clone(), stop.clone());
+    voice.speak_sounds(
+        phonemes,
+        voices::id(app, &settings.voice),
+        settings.speed,
+        move |samples| {
+            p.push(samples);
+            !s.load(Ordering::Relaxed)
+        },
+    );
+    player.finish();
+    Ok(())
+}
+
+/// A Player for `voice` that logs and shows when the first audio comes.
+fn player(app: &AppHandle, voice: &Voice, stop: &Arc<AtomicBool>, started: Instant, working: bool) -> Arc<Player> {
+    let output = app.state::<ReadAloud>().output.clone();
+    let hide = app.clone();
+    Arc::new(Player::start(voice.sample_rate(), stop.clone(), output, move || {
+        log::info!(
+            "Read Aloud: first audio {} ms after Hotkey",
+            started.elapsed().as_millis()
+        );
+        crate::tray::show(&hide, crate::tray::State::Speaking);
+        if working {
+            indicator::hide(&hide);
+        }
+    }))
+}
+
 fn speak(
     app: &AppHandle,
     parts: impl Iterator<Item = String>,
@@ -638,18 +689,14 @@ fn speak_in(
         },
         _ => None,
     };
-    let output = app.state::<ReadAloud>().output.clone();
-    let hide = app.clone();
-    let player = Arc::new(Player::start(voice.sample_rate(), stop.clone(), output, move || {
-        log::info!(
-            "Read Aloud: first audio {} ms after Hotkey",
-            started.elapsed().as_millis()
-        );
-        crate::tray::show(&hide, crate::tray::State::Speaking);
-        if working {
-            indicator::hide(&hide);
-        }
-    }));
+    let player = player(app, &voice, stop, started, working);
+    // The phonemes of each Pronunciation written in them, by its index.
+    let marks: Vec<String> = settings
+        .pronunciations
+        .iter()
+        .map(|p| pronounce::in_phonemes(&p.say).and_then(|ipa| pronounce::phonemes(ipa, british.is_some()).ok()))
+        .map(Option::unwrap_or_default)
+        .collect();
     for part in parts {
         if stop.load(Ordering::Relaxed) {
             break;
@@ -682,8 +729,13 @@ fn speak_in(
             p.push(samples);
             true
         };
-        match british {
-            Some(lexicon) => voice.speak_british(lexicon, &text, speaker, settings.speed, on_audio),
+        // Text with a Pronunciation in phonemes is looked up here, as sherpa-onnx takes none.
+        let lexicon = match british {
+            None if text.contains(|c| pronounce::marked(c).is_some()) => Some(voice.american()?),
+            chosen => chosen,
+        };
+        match lexicon {
+            Some(lexicon) => voice.speak_by_lexicon(lexicon, &text, &marks, speaker, settings.speed, on_audio),
             None => voice.speak(&text, speaker, settings.speed, on_audio),
         }
     }

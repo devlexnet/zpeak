@@ -349,6 +349,11 @@ pub fn set_pronunciations(store: tauri::State<'_, Store>, entries: Vec<Pronuncia
             bad.word.trim()
         ));
     }
+    for p in &entries {
+        if let Some(ipa) = crate::pronounce::in_phonemes(&p.say) {
+            crate::pronounce::phonemes(ipa, false).map_err(crate::pronounce::unknown)?;
+        }
+    }
     let entries = entries
         .into_iter()
         .map(|p| Pronunciation {

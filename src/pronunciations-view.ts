@@ -28,8 +28,17 @@ async function save(entries: Pronunciation[]): Promise<boolean> {
   return true;
 }
 
-function hear(text: string) {
-  if (text.trim()) invoke("preview", { text, voice: null });
+/** Plays a spelling; between slashes it is phonemes: "/ˈɔynəs/". */
+async function hear(text: string) {
+  const say = text.trim();
+  if (!say) return;
+  $("say-note").textContent = "";
+  if (!/^\/.+\/$/.test(say)) return void invoke("preview", { text: say, voice: null });
+  try {
+    await invoke("preview_phonemes", { say });
+  } catch (err) {
+    $("say-note").textContent = String(err);
+  }
 }
 
 function used(use: Use | undefined): string {

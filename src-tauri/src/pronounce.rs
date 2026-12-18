@@ -38,7 +38,69 @@ const TENS: [&str; 10] = [
 /// Longest word piece considered when splitting an unknown word.
 const MAX_PIECE: usize = 12;
 
-/// Replaces every Pronunciation's word or phrase with its sounds-like spelling.
+/// An entry spelled in phonemes, "/ˈøːɪnəs/", is put in the text as one character from Unicode's
+/// private use area, this one plus the entry's index, and spoken by `british::Lexicon::sentences`.
+const MARK: u32 = 0xE000;
+
+/// The index of the Pronunciation that `c` stands for.
+pub fn marked(c: char) -> Option<usize> {
+    ('\u{E000}'..='\u{F8FF}')
+        .contains(&c)
+        .then(|| (c as u32 - MARK) as usize)
+}
+
+/// What is between the slashes when `say` is phonemes rather than ordinary letters.
+pub fn in_phonemes(say: &str) -> Option<&str> {
+    let inner = say.trim().strip_prefix('/')?.strip_suffix('/')?.trim();
+    (!inner.is_empty()).then_some(inner)
+}
+
+/// The phonemes Kokoro knows that a Pronunciation may use.
+const SOUNDS: &str = "AIOQWYTabcdefhijklmnopqstuvwxyzæçðøŋœɐɑɒɔɕɖəɚɛɜɟɡɣɤɥɨɪɯɰɲɳɴɸɹɻɽɾʁʂʃʈʊʋʌʎʒʔʝʣʤʥʦʧʨβθχᵊᵻˈˌː ";
+
+/// Kokoro's phonemes for `ipa` as dictionaries write it, or the first sign Kokoro doesn't know.
+/// Kokoro writes a diphthong as one capital, and its British "go" differs from the American.
+pub fn phonemes(ipa: &str, british: bool) -> Result<String, char> {
+    let go = if british { "Q" } else { "O" };
+    let mut s: String = ipa
+        .chars()
+        // Tie bars and syllable dots say nothing Kokoro needs.
+        .filter(|c| !matches!(c, '\u{361}' | '\u{35C}' | '.' | '/'))
+        .collect();
+    for (from, to) in [
+        ("tʃ", "ʧ"),
+        ("dʒ", "ʤ"),
+        ("eɪ", "A"),
+        ("aɪ", "I"),
+        ("ɔɪ", "Y"),
+        ("aʊ", "W"),
+        ("oʊ", go),
+        ("əʊ", go),
+        ("ɝ", "ɜɹ"),
+        ("g", "ɡ"),
+        ("r", "ɹ"),
+        ("ɫ", "l"),
+        ("'", "ˈ"),
+        ("’", "ˈ"),
+        (",", "ˌ"),
+        (":", "ː"),
+    ] {
+        s = s.replace(from, to);
+    }
+    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    match s.chars().find(|&c| !SOUNDS.contains(c)) {
+        Some(c) => Err(c),
+        None => Ok(s),
+    }
+}
+
+/// What the user is told about a sign `phonemes` refused.
+pub fn unknown(c: char) -> String {
+    format!("Read Aloud has no sound for \"{c}\" between the slashes.")
+}
+
+/// Replaces every Pronunciation's word or phrase with its sounds-like spelling, or with its mark
+/// when it is in phonemes.
 /// Whole words only; when entries overlap at one place the longest wins. Returns
 /// the new text and, per entry, how often it was used.
 pub fn apply(text: &str, entries: &[Pronunciation]) -> (String, Vec<usize>) {
@@ -46,6 +108,9 @@ pub fn apply(text: &str, entries: &[Pronunciation]) -> (String, Vec<usize>) {
     if entries.is_empty() {
         return (text.to_owned(), used);
     }
+    // Icon fonts use the private use area too; Kokoro has no sound for it.
+    let plain: String = text.chars().filter(|&c| marked(c).is_none()).collect();
+    let text = plain.as_str();
     let words = words(text);
     let patterns: Vec<Vec<String>> = entries
         .iter()
@@ -74,7 +139,10 @@ pub fn apply(text: &str, entries: &[Pronunciation]) -> (String, Vec<usize>) {
             Some(i) => {
                 let (start, end) = (words[w].0, words[w + patterns[i].len() - 1].1);
                 out.push_str(&text[copied..start]);
-                out.push_str(&entries[i].say);
+                match in_phonemes(&entries[i].say).and(char::from_u32(MARK + i as u32)) {
+                    Some(mark) => out.push(mark),
+                    None => out.push_str(&entries[i].say),
+                }
                 copied = end;
                 used[i] += 1;
                 w += patterns[i].len();
@@ -371,6 +439,46 @@ mod tests {
             say: say.into(),
             match_case,
         }
+    }
+
+    #[test]
+    fn phonemes_stand_in_the_text_as_a_mark() {
+        let entries = [entry("Zpeak", "speak", false), entry("Øines", "/ˈɔɪnəs/", false)];
+        let (text, used) = apply("Zpeak, by Øines\u{E0A0}.", &entries);
+        assert_eq!(text, "speak, by \u{E001}.");
+        assert_eq!(used, [1, 1]);
+        assert_eq!(respell("by \u{E001}'s", |w| w == "by" || w == "s"), "by \u{E001}'s");
+        assert_eq!(marked('\u{E001}'), Some(1));
+    }
+
+    #[test]
+    fn phonemes_are_read_as_dictionaries_write_them() {
+        assert_eq!(phonemes("ˈɔɪ.nəs", false), Ok("ˈYnəs".into()));
+        assert_eq!(phonemes("d͡ʒoʊ", false), Ok("ʤO".into()));
+        assert_eq!(phonemes("dʒəʊ", true), Ok("ʤQ".into()));
+        assert_eq!(phonemes("rɛd", false), Ok("ɹɛd".into()));
+        assert_eq!(phonemes("hʉs", false), Err('ʉ'));
+        assert_eq!(in_phonemes(" /ˈspik/ "), Some("ˈspik"));
+        assert_eq!(in_phonemes("speak"), None);
+        assert_eq!(in_phonemes("//"), None);
+    }
+
+    #[test]
+    fn every_phoneme_offered_is_one_kokoro_has() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/kokoro-multi-lang-v1_0");
+        let Ok(tokens) = std::fs::read_to_string(dir.join("tokens.txt")) else {
+            return; // models not fetched
+        };
+        let known: Vec<&str> = tokens
+            .lines()
+            .filter_map(|l| l.rsplit_once(' '))
+            .map(|(t, _)| t)
+            .collect();
+        let missing: String = SOUNDS
+            .chars()
+            .filter(|c| !known.contains(&c.to_string().as_str()))
+            .collect();
+        assert_eq!(missing, "");
     }
 
     #[test]

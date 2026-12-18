@@ -1,5 +1,5 @@
 //! British speech check: speaks test sentences with Kokoro's British Voices the way Read Aloud
-//! does (`Voice::speak_british`, phonemes from Kokoro's British lexicon), into WAV files for a
+//! does (`Voice::speak_by_lexicon`, phonemes from Kokoro's British lexicon), into WAV files for a
 //! listening check, with Parakeet transcribing them back. An American Voice reads the same
 //! sentences for comparison.
 //! Run: cargo run --release --example british -- <out dir>
@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use zpeak_lib::british::Lexicon;
+use zpeak_lib::british::{Lexicon, LEXICON};
 use zpeak_lib::recognizer::Recognizer;
 use zpeak_lib::voice::Voice;
 
@@ -49,7 +49,7 @@ fn main() {
     std::fs::create_dir_all(&out).unwrap();
     let models = Path::new(env!("CARGO_MANIFEST_DIR")).join("models");
     let voice = Voice::load(&models).expect("load Kokoro");
-    let lexicon = Lexicon::load(&models.join("kokoro-multi-lang-v1_0")).expect("British lexicon");
+    let lexicon = Lexicon::load(&models.join("kokoro-multi-lang-v1_0"), LEXICON).expect("British lexicon");
     let asr = Recognizer::load(&models).expect("Parakeet");
     let words = |s: &str| -> Vec<String> {
         s.split(|c: char| !c.is_alphanumeric())
@@ -58,7 +58,12 @@ fn main() {
             .collect()
     };
     // Speaker ids from the model's speaker_names.
-    for (name, sid) in [("bf_emma", 21), ("bm_george", 26), ("af_heart", 3)] {
+    for (name, sid) in [
+        ("bf_emma", 21),
+        ("bm_george", 26),
+        ("af_heart", 3),
+        ("af_heart_lexicon", 3),
+    ] {
         let mut all = Vec::new();
         let (mut heard_right, mut said) = (0, 0);
         for s in SENTENCES {
@@ -70,7 +75,10 @@ fn main() {
                 true
             };
             if name.starts_with('b') {
-                voice.speak_british(&lexicon, s, sid, 1.0, on_audio);
+                voice.speak_by_lexicon(&lexicon, s, &[], sid, 1.0, on_audio);
+            } else if name.ends_with("lexicon") {
+                // The route of text with a Pronunciation in phonemes.
+                voice.speak_by_lexicon(voice.american().unwrap(), s, &[], sid, 1.0, on_audio);
             } else {
                 voice.speak(s, sid, 1.0, on_audio);
             }

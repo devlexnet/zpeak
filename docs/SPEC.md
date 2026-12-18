@@ -49,7 +49,7 @@ Decided 2026-11-06. Zpeak's one window, after the user's reference image of 1980
 ## Pronunciations
 
 - A list in the Console's Pronunciations view: add, edit, remove, and ▶ to hear an entry before saving it. Each entry shows how often it was used and when last.
-- An entry is a word or phrase and a sounds-like spelling; phoneme entries may come later. The word holds letters, digits, spaces and apostrophes only; an entry with symbols ("C#") is refused, because it would match every "C".
+- An entry is a word or phrase and a sounds-like spelling, or phonemes between slashes ("/ˈɔɪnəs/", built 2026-12-18 on `phoneme-pronunciations`): IPA as dictionaries write it, turned into Kokoro's own signs, with an unknown sign refused and named. Text with such an entry is looked up in Kokoro's lexicon by Zpeak, as sherpa-onnx's own lookup takes no phonemes. The word holds letters, digits, spaces and apostrophes only; an entry with symbols ("C#") is refused, because it would match every "C".
 - Matching: whole words only, case-insensitive unless the entry asks to match case; phrases of several words work; when entries overlap, the longest wins. Applied to the text before anything else Read Aloud does to it.
 - Pronunciations never touch Dictation, the clipboard or anything typed.
 
@@ -171,7 +171,7 @@ Grilled and decided 2026-11-07. Everything runs on the user's Mac; v1 had no Mod
 - [x] Decide: accept the measured budget breaks: app about 330 MB (fp32 Kokoro, ADR 0002), first audio about 320 ms, and about 0.6 s more on the first press after an idle unload. Accepted by the user 2026-12-07.
 - [ ] Tray icon states (speaking, working). (Built 2026-12-07 on `tray-states`; see "Before 0.1.0 ships".)
 - [ ] Console (see Console, Voices, Pronunciations, Help and Dictation → History above). Grilled and decided 2026-11-06 and built on the `console` branch; awaiting the user's check of the DMG.
-- [ ] Later: phoneme Pronunciations (British Voices built 2026-12-07 on `british-voices`), and a better male Voice from another permissively licensed model if one is found.
+- [ ] Later: a better male Voice from another permissively licensed model if one is found.
 - [x] History search folds accents ("é" → "e") and letters of their own ("ø" → "o", "æ" → "ae", "ß" → "ss", also ł, đ, ð, þ, œ), on both the index and the query, so either spelling finds the other. Built 2026-12-10 on `history-letters`; an existing History is indexed again once at first open (`PRAGMA user_version` 1).
 - [ ] Open-source release: README, website (`site/`, GitHub Pages), CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, CHANGELOG, THIRD_PARTY_NOTICES, issue templates and CI are in place (2026-11-06). Open: the owner steps in [RELEASING.md](RELEASING.md).
 - [ ] Windows default Hotkey scheme (Ctrl+Alt acts as AltGr on European layouts, e.g. Ctrl+Alt+E types €). Decide in the Windows phase.

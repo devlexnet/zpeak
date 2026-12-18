@@ -152,7 +152,7 @@
             </header>
             <form class="say-form" id="say-form">
               <input id="say-word" placeholder="Word, e.g. Zpeak" autocomplete="off" spellcheck="false" required />
-              <input id="say-as" placeholder="Sounds like" autocomplete="off" spellcheck="false" required />
+              <input id="say-as" placeholder="Sounds like, or /phonemes/" autocomplete="off" spellcheck="false" required />
               <label class="check" title="Only match this exact capitalisation"><input type="checkbox" id="say-case" /> Match case</label>
               <button type="button" id="say-try" aria-label="Hear it">▶</button>
               <button type="submit" id="say-save">Add</button>
@@ -524,7 +524,7 @@
                 </article>
                 <article data-page="pron" hidden>
                   <h3>Pronunciations</h3>
-                  <p>A Pronunciation tells Read Aloud how to say a word or name. Write how it sounds in ordinary letters: "Zpeak" as "speak", "Øines" as "Oy ness". Press ▶ to hear it before you add it. The word can hold letters, digits, spaces and apostrophes; words with symbols, such as "C#", can't be matched yet.</p>
+                  <p>A Pronunciation tells Read Aloud how to say a word or name. Write how it sounds in ordinary letters: "Zpeak" as "speak", "Øines" as "Oy ness". Press ▶ to hear it before you add it. When ordinary letters don't get there, write phonemes between slashes, as dictionaries do: "/ˈɔɪnəs/". The word can hold letters, digits, spaces and apostrophes; words with symbols, such as "C#", can't be matched yet.</p>
                   <ul>
                     <li>Only whole words match: "Zpeak" changes "Zpeak's" but not "Zpeaks".</li>
                     <li>Capitals don't matter unless you tick Match case, for words like "US" and "us".</li>
