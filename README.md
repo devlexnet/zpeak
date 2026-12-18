@@ -45,7 +45,7 @@ Every Hotkey can be changed, and a side mouse button works too. <kbd>⌃⌥Z</kb
 
 Zpeak needs macOS 13 or later on Apple Silicon.
 
-1. Download `Zpeak_<version>_aarch64.dmg` from [Releases](https://github.com/devlexnet/zpeak/releases/latest).
+1. Download `Zpeak_<version>_aarch64.dmg` from the [latest release](https://github.com/devlexnet/zpeak/releases/latest). Older versions are under [all releases](https://github.com/devlexnet/zpeak/releases).
 2. Open it and drag **Zpeak** into **Applications**, then open it from Applications.
 3. Setup walks you through Accessibility, the microphone, the speech model (a download of about 490 MB) and a check of each Hotkey.
 

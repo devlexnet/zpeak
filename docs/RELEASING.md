@@ -9,7 +9,8 @@ These are done once. Items marked **(owner)** need the repository owner, because
 - [ ] **(owner)** Make the repository public: Settings → General → Danger Zone → Change visibility.
 - [ ] **(owner)** Add a description, the website and topics (macos, text-to-speech, dictation, speech-recognition, tauri, rust, on-device) under About on the repository page.
 - [ ] **(owner)** Upload a social preview image (Settings → General → Social preview); `site/images/console-read.png` fits.
-- [ ] **(owner)** Turn on Pages: Settings → Pages → Source: GitHub Actions. The Website workflow publishes `site/` to https://devlexnet.github.io/zpeak/.
+- [ ] **(owner)** Turn on Pages: Settings → Pages → Source: GitHub Actions. The Website workflow then publishes https://devlexnet.github.io/zpeak/ when the site changes or a release is published. Run it once by hand (Actions → Website → Run workflow) after turning Pages on.
+- [ ] **(owner)** Turn on release immutability: Settings → General → Releases. A published release's files and tag can then never be changed, by anyone; a mistake is fixed with a new version.
 - [ ] **(owner)** Turn on private vulnerability reporting: Settings → Security → Private vulnerability reporting, which [SECURITY.md](../SECURITY.md) relies on.
 - [ ] **(owner)** Turn on Dependabot alerts and security updates: Settings → Advanced Security. Version updates (`.github/dependabot.yml`) run without this.
 - [ ] **(owner)** Protect `main`: Settings → Rules → Rulesets → New branch ruleset for the default branch, with "Require a pull request before merging" and "Require status checks to pass": `check` and `lint workflows` (CI), and `cargo-deny` and `pnpm audit` (Dependencies). CodeQL's `analyze (…)` checks can be added once it runs.
@@ -17,14 +18,19 @@ These are done once. Items marked **(owner)** need the repository owner, because
 
 ## Every release
 
-1. Update the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
-2. Move the Unreleased notes in [CHANGELOG.md](../CHANGELOG.md) under the new version and date.
-3. Build and test the DMG locally (`CI=true pnpm tauri build --bundles dmg`); install it in /Applications and run through Setup and both Hotkeys.
-4. Update the screenshots in `site/images/` if the windows changed.
-5. Optional: run the Release workflow by hand (Actions → Release → Run workflow) on `main`. It builds the DMG without releasing it and keeps it as a workflow artifact, to check the CI build before tagging.
-6. Commit, then tag: `git tag v0.1.0 && git push origin main v0.1.0`. **(owner)**
-7. The Release workflow checks that the tag matches the app's version, builds the DMG and creates a **draft** release with the version's CHANGELOG section, the signed and notarized DMG, its `.sha256`, the signed update archive and `latest.json` (with the updater key), and the crate licences (`THIRD_PARTY_LICENSES.md`), and, while the repository is public, a build attestation. Check the draft and publish it. **(owner)**
+1. Update the screenshots in `site/images/` if the windows changed.
+2. On a branch, run `node scripts/release.mjs 0.2.0`. It puts the version in `package.json`, `Cargo.toml`, `Cargo.lock` and `tauri.conf.json`, and moves the Unreleased notes in [CHANGELOG.md](../CHANGELOG.md) under it with today's date. These notes are what users read, on the release and on the website.
+3. Optional: run the Release workflow by hand on that branch (Actions → Release → Run workflow). It builds the same signed DMG without a release and keeps it as a workflow artifact, to test before merging.
+4. Merge the branch into `main`. **(owner)** The Release workflow sees a dated version without a release, and creates a **draft** with the notes, the signed and notarized DMG, its `.sha256`, the signed update archive and `latest.json` (with the updater key), the crate licences (`THIRD_PARTY_LICENSES.md`), and, while the repository is public, a build attestation. Other merges build nothing.
+5. Install the draft's DMG and run through Setup and both Hotkeys.
+6. Publish the draft. **(owner)** This makes the tag `v0.2.0`, makes it the version installed copies update to, and starts the Website workflow, which points the Download button at the new DMG and adds the version to the [Releases page](https://devlexnet.github.io/zpeak/releases.html).
 
-Installed copies see a release only once it is published (they read `releases/latest/download/latest.json`), so a draft never reaches them.
+If the draft isn't right, delete it, merge the fix, and run the Release workflow by hand on `main` with "Create the draft release" ticked. Don't push tags yourself: publishing makes them.
+
+Installed copies see a release only once it is published (they read `releases/latest/download/latest.json`), so a draft never reaches them. Neither does one published as a pre-release: the website lists it as a test version and keeps the Download button on the latest full one.
+
+## Where the DMGs live
+
+On GitHub Releases in this repository, outside the git history, so old versions never make cloning slower. Every version stays there for download unless its release is deleted. A separate repository for them would need a token that can write to it, one more secret to protect, and would part the DMGs from the source they are built from (decided 2026-12-19).
 
 Signing uses the Developer ID Application certificate of team AA4BN76SVR and an App Store Connect API key, stored in the repository as secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_API_KEY_P8`) and variables (`APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID`, `APPLE_API_KEY`, `APPLE_API_ISSUER`). The certificate expires in December 2027: make a new one on developer.apple.com, export it as .p12 and replace the two certificate secrets. If the key leaks, revoke it in App Store Connect → Users and Access → Integrations and store a new one.

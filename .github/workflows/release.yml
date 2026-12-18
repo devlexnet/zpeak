@@ -1,23 +1,95 @@
-# Builds the macOS DMG. On a tag like v0.1.0 it creates a draft GitHub Release with the DMG, its
-# SHA-256, the Rust crate licences and the version's CHANGELOG section as notes (docs/RELEASING.md); the owner checks the
-# draft and publishes it. Run by hand (Actions → Release → Run workflow), it only builds the DMG and
-# keeps it as a workflow artifact, to check a build before tagging.
+# Builds the macOS DMG. When main gets a version whose CHANGELOG section is dated and that has no
+# release yet (scripts/release.mjs prepares that), it creates a draft GitHub Release with the DMG, its
+# SHA-256, the Rust crate licences and the CHANGELOG section as notes (docs/RELEASING.md). The owner
+# checks the draft and publishes it, which makes the tag, updates the website and reaches installed
+# copies. Not started by tags: publishing makes one, and would build the release a second time.
+# Run by hand (Actions → Release → Run workflow), it only builds the DMG and keeps it as a workflow
+# artifact, unless "draft" is ticked.
 # Both sign the app with the Developer ID certificate and have Apple notarize it (SPEC: Distribution;
 # the secrets and variables are listed in docs/RELEASING.md).
 name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [CHANGELOG.md, src-tauri/tauri.conf.json]
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Create the draft release (again, after deleting it)
+        type: boolean
+        default: false
 
-permissions:
-  contents: write
-  id-token: write
-  attestations: write
+permissions: {}
+
+# One at a time, so two merges close together can't both draft the same version.
+concurrency:
+  group: release-${{ github.event_name }}
 
 jobs:
+  # Decides whether this run makes a release, and writes its notes.
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # reading drafts needs it
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      notes: ${{ steps.plan.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ github.event_name == 'push' || inputs.draft }}
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          # By hand, a release that can't be made is an error; on main, it is just not a release.
+          skip() {
+            if [[ "$BY_HAND" == true ]]; then echo "::error::$1"; exit 1; fi
+            echo "::notice::No release: $1"
+            exit 0
+          }
+          if [[ "$WANTED" != true ]]; then echo "Building a DMG only."; exit 0; fi
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then skip "releases are made from main."; fi
+          version="$(jq -r .version src-tauri/tauri.conf.json)"
+          tag="v$version"
+          if ! grep -qE "^## \\[${version//./\\.}\\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md; then
+            skip "CHANGELOG.md has no dated section for $version."
+          fi
+          # Listed rather than looked up, so that a failing GitHub stops the run instead of passing
+          # for "no release yet". Drafts are listed too.
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')"
+          if grep -qxF "$tag" <<< "$existing"; then skip "$tag already has a release or a draft."; fi
+          notes="$(awk -v v="$version" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }' CHANGELOG.md)"
+          if [[ -z "${notes//[[:space:]]/}" ]]; then
+            echo "::error::CHANGELOG.md says nothing about $version."
+            exit 1
+          fi
+          {
+            echo "tag=$tag"
+            echo "notes<<ZPEAK_NOTES"
+            echo "$notes"
+            echo
+            # The website shows the notes above this line only (scripts/build-site.mjs).
+            echo "<!-- install -->"
+            echo "### Install"
+            echo
+            echo "Download the DMG, open it and drag Zpeak into Applications. Zpeak needs macOS 13 or later on Apple Silicon; it is signed and notarized by Apple."
+            echo
+            echo "Check the download against the \`.sha256\` file: \`shasum -a 256 -c Zpeak_${version}_aarch64.dmg.sha256\`."
+            echo "ZPEAK_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
   macos:
+    needs: plan
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.plan.outputs.tag }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
@@ -47,39 +119,6 @@ jobs:
       - run: scripts/fetch-runtime.sh
       # llama.cpp (the Language Model, ADR 0007) builds with CMake; GitHub's macOS images include it.
       - run: cmake --version
-
-      # The tag's version must match the app's, or the DMG and the release would disagree.
-      - name: Release notes
-        id: notes
-        if: github.ref_type == 'tag'
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          version="${TAG#v}"
-          app_version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
-          if [[ "$version" != "$app_version" ]]; then
-            echo "::error::Tag $TAG doesn't match the app's version $app_version (src-tauri/tauri.conf.json)."
-            exit 1
-          fi
-          notes="$(awk -v v="$version" '
-            $0 ~ "^## \\[" v "\\]" { on = 1; next }
-            on && /^## \[/ { exit }
-            on { print }' CHANGELOG.md)"
-          if [[ -z "${notes//[[:space:]]/}" ]]; then
-            echo "::error::CHANGELOG.md has no section for $version."
-            exit 1
-          fi
-          {
-            echo "body<<ZPEAK_NOTES"
-            echo "$notes"
-            echo
-            echo "### Install"
-            echo
-            echo "Download the DMG, open it and drag Zpeak into Applications. Zpeak needs macOS 13 or later on Apple Silicon; it is signed and notarized by Apple."
-            echo
-            echo "Check the download against the \`.sha256\` file: \`shasum -a 256 -c Zpeak_${version}_aarch64.dmg.sha256\`."
-            echo "ZPEAK_NOTES"
-          } >> "$GITHUB_OUTPUT"
 
       # Tauri notarizes with an App Store Connect API key, which it reads from a file.
       - name: Notarization key
@@ -119,11 +158,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: Zpeak ${{ github.ref_name }}
-          releaseBody: ${{ steps.notes.outputs.body }}
+          tagName: ${{ needs.plan.outputs.tag }}
+          releaseName: Zpeak ${{ needs.plan.outputs.tag }}
+          releaseBody: ${{ needs.plan.outputs.notes }}
           releaseDraft: true
-          uploadWorkflowArtifacts: ${{ github.ref_type != 'tag' }}
+          uploadWorkflowArtifacts: ${{ !needs.plan.outputs.tag }}
           args: ${{ steps.updater.outputs.args }}
 
       - name: SHA-256
@@ -156,16 +195,16 @@ jobs:
         run: scripts/licenses.sh THIRD_PARTY_LICENSES.md
 
       - name: Attach the SHA-256 and the licences to the release
-        if: github.ref_type == 'tag'
+        if: needs.plan.outputs.tag
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.plan.outputs.tag }}
         run: gh release upload "$TAG" "${{ steps.sum.outputs.dmg }}.sha256" THIRD_PARTY_LICENSES.md --clobber
 
       # A signed statement that this workflow built the DMG from this commit, checked with
       # `gh attestation verify Zpeak_….dmg -R devlexnet/zpeak`. Free for public repositories only.
       - name: Build provenance
-        if: github.ref_type == 'tag' && !github.event.repository.private
+        if: needs.plan.outputs.tag && !github.event.repository.private
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: ${{ steps.sum.outputs.dmg }}
