@@ -34,6 +34,17 @@ unsafe extern "C" {
     ) -> AXError;
     fn AXUIElementSetAttributeValue(element: AXUIElementRef, attribute: CFStringRef, value: CFTypeRef) -> AXError;
     fn AXUIElementSetMessagingTimeout(element: AXUIElementRef, seconds: f32) -> AXError;
+    fn AXValueGetValue(value: CFTypeRef, kind: u32, out: *mut c_void) -> bool;
+}
+
+/// `kAXValueCFRangeType`.
+const AX_VALUE_CF_RANGE: u32 = 4;
+
+#[repr(C)]
+#[derive(Default)]
+struct CfRange {
+    location: isize,
+    length: isize,
 }
 
 /// Whether Zpeak may read other apps and send key presses. With `prompt`,
@@ -133,6 +144,84 @@ fn selected_text(app: &CFType, app_name: &str) -> Option<String> {
         return None;
     }
     owned(value)?.downcast::<CFString>().map(|s| s.to_string())
+}
+
+/// The text field the user is typing in, held to read its text again later (Learning from
+/// corrections). Its text is read only into memory, never logged or stored.
+pub struct Field(CFType);
+
+// SAFETY: an AXUIElement is a CoreFoundation object the Accessibility API may be called on from
+// any thread; Field only reads attributes.
+unsafe impl Send for Field {}
+
+impl Field {
+    /// The focused element of the frontmost app, when it has text.
+    pub fn focused() -> Option<Field> {
+        let (pid, _, _) = frontmost()?;
+        let app = owned(unsafe { AXUIElementCreateApplication(pid) })?;
+        unsafe { AXUIElementSetMessagingTimeout(app.as_CFTypeRef(), 0.2) };
+        enable_manual_accessibility(&app);
+        let focused = attribute(&app, "AXFocusedUIElement").ok()?;
+        // Never a password field.
+        let secure = attribute(&focused, "AXSubrole")
+            .ok()
+            .and_then(|s| s.downcast::<CFString>())
+            .is_some_and(|s| s == "AXSecureTextField");
+        let field = Field(focused);
+        (!secure && field.text().is_some()).then_some(field)
+    }
+
+    /// All of its text.
+    pub fn text(&self) -> Option<String> {
+        attribute(&self.0, "AXValue")
+            .ok()?
+            .downcast::<CFString>()
+            .map(|s| s.to_string())
+    }
+
+    /// Up to `before` characters before the Insertion Point and `after` after it.
+    pub fn around_cursor(&self, before: usize, after: usize) -> Option<String> {
+        let text = self.text()?;
+        let utf16: Vec<u16> = text.encode_utf16().collect();
+        let at = attribute(&self.0, "AXSelectedTextRange")
+            .ok()
+            .and_then(|range| {
+                let mut r = CfRange::default();
+                let ok = unsafe {
+                    AXValueGetValue(
+                        range.as_CFTypeRef(),
+                        AX_VALUE_CF_RANGE,
+                        &mut r as *mut CfRange as *mut c_void,
+                    )
+                };
+                ok.then_some(r.location.max(0) as usize)
+            })
+            .unwrap_or(utf16.len())
+            .min(utf16.len());
+        let head = String::from_utf16_lossy(&utf16[..at]);
+        let tail = String::from_utf16_lossy(&utf16[at..]);
+        let head: String = head
+            .chars()
+            .rev()
+            .take(before)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        let tail: String = tail.chars().take(after).collect();
+        Some(format!("{head}{tail}"))
+    }
+}
+
+/// The frontmost window's title (a mail's subject, a document's name), for names to spell.
+pub fn window_title() -> Option<String> {
+    let (pid, _, _) = frontmost()?;
+    let app = owned(unsafe { AXUIElementCreateApplication(pid) })?;
+    unsafe { AXUIElementSetMessagingTimeout(app.as_CFTypeRef(), 0.2) };
+    attribute(&attribute(&app, "AXFocusedWindow").ok()?, "AXTitle")
+        .ok()?
+        .downcast::<CFString>()
+        .map(|s| s.to_string())
 }
 
 fn enable_manual_accessibility(app: &CFType) {

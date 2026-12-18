@@ -255,6 +255,44 @@ async function setPhrases(on: boolean) {
   renderPhrases(next);
 }
 
+interface Provider {
+  kind: "ollama" | "anthropic" | "open_ai" | null;
+  url: string;
+  model: string;
+  cleanup: boolean;
+  answers: boolean;
+  nearby_text: boolean;
+}
+let provider: Provider;
+
+/** The writing step: what is on now, and the models Ollama has on this Mac. */
+async function renderWriting() {
+  const s = await invoke<{ screen_context: boolean; learn_words: boolean; provider: Provider }>("get_settings");
+  provider = s.provider;
+  $<HTMLInputElement>("screen-on").checked = s.screen_context;
+  $<HTMLInputElement>("learn-on").checked = s.learn_words;
+  const online = provider.kind === "anthropic" || provider.kind === "open_ai";
+  const pick = $<HTMLSelectElement>("tidy-model");
+  const names = online ? [] : await invoke<string[]>("ollama_models", { url: provider.url }).catch(() => []);
+  const chosen = provider.kind === "ollama" && provider.cleanup ? provider.model : "";
+  if (chosen && !names.includes(chosen)) names.unshift(chosen);
+  pick.replaceChildren(new Option("Off", ""), ...names.map((n) => new Option(n, n)));
+  pick.value = chosen;
+  // An online provider is set up, key and all, in Settings; Setup leaves it alone.
+  pick.disabled = online || !names.length;
+  $("tidy-note").textContent = online
+    ? "You already use an online Model Provider; change it in Settings → Model Provider."
+    : names.length
+      ? "Runs in Ollama on this Mac and fixes false starts and misheard words. Bigger models fix more; skipped if over 1.3 s."
+      : "Needs Ollama (ollama.com) running with a model. Zpeak works well without it; you can add it later in Settings → Model Provider.";
+  const tidying = provider.kind !== null && provider.cleanup;
+  $("nearby-row").hidden = !tidying;
+  $("nearby-label").textContent = online
+    ? "Also send the text around my cursor to the online provider"
+    : "Also show it the text around my cursor (stays on this Mac)";
+  $<HTMLInputElement>("nearby-on").checked = provider.nearby_text;
+}
+
 /** Permissions Setup has asked for by itself, so going Back doesn't ask again. */
 const asked = new Set<"accessibility" | "microphone">();
 
@@ -300,6 +338,7 @@ async function enter(name: string | undefined) {
   if (name === "done") {
     $<HTMLInputElement>("updates-on").checked = (await invoke<{ check_updates: boolean }>("get_settings")).check_updates;
   }
+  if (name === "writing") await renderWriting();
   if (name === "phrases") {
     phrases = (await invoke<{ phrases: Record<PhraseName, string> }>("get_settings")).phrases;
     renderPhrases(await invoke<Skills>("skills_status"));
@@ -357,6 +396,25 @@ listen<PhraseName>("phrase-heard", async ({ payload }) => {
   if (sections[step].dataset.step === "phrases") renderPhrases(await invoke<Skills>("skills_status"));
 });
 $("try-sample").addEventListener("click", () => invoke("speak_sample"));
+$<HTMLInputElement>("screen-on").addEventListener("change", (e) =>
+  invoke("set_screen_context", { on: (e.target as HTMLInputElement).checked }),
+);
+$<HTMLInputElement>("learn-on").addEventListener("change", (e) =>
+  invoke("set_learn_words", { on: (e.target as HTMLInputElement).checked }),
+);
+$<HTMLSelectElement>("tidy-model").addEventListener("change", async (e) => {
+  const model = (e.target as HTMLSelectElement).value;
+  // Off keeps Ollama when it also answers Summarize and Explain.
+  const next: Provider = model
+    ? { ...provider, kind: "ollama", model, cleanup: true }
+    : { ...provider, kind: provider.answers ? provider.kind : null, cleanup: false, nearby_text: false };
+  await invoke("set_provider", { provider: next });
+  await renderWriting();
+});
+$<HTMLInputElement>("nearby-on").addEventListener("change", async (e) => {
+  await invoke("set_provider", { provider: { ...provider, nearby_text: (e.target as HTMLInputElement).checked } });
+  await renderWriting();
+});
 $<HTMLInputElement>("updates-on").addEventListener("change", (e) =>
   invoke("set_check_updates", { on: (e.target as HTMLInputElement).checked }),
 );

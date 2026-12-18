@@ -8,7 +8,7 @@ const URLS: Record<ProviderKind, string> = {
   open_ai: "https://api.openai.com/v1",
 };
 const MODELS: Record<ProviderKind, string> = {
-  ollama: "e.g. qwen3.5:2b",
+  ollama: "e.g. qwen3:4b-instruct",
   anthropic: "claude-opus-5-5",
   open_ai: "e.g. gpt-5-mini",
 };
@@ -24,6 +24,7 @@ function current(): Provider {
     model: $<HTMLInputElement>("mp-model").value.trim(),
     cleanup: $<HTMLInputElement>("mp-cleanup").checked,
     answers: $<HTMLInputElement>("mp-answers").checked,
+    nearby_text: $<HTMLInputElement>("mp-nearby").checked,
   };
 }
 
@@ -68,6 +69,7 @@ export function renderProvider() {
   $<HTMLInputElement>("mp-model").value = p.model;
   $<HTMLInputElement>("mp-cleanup").checked = p.cleanup;
   $<HTMLInputElement>("mp-answers").checked = p.answers;
+  $<HTMLInputElement>("mp-nearby").checked = p.nearby_text;
   shape();
 }
 
@@ -93,12 +95,14 @@ export function initProvider() {
       $<HTMLInputElement>("mp-model").value = k === "anthropic" ? "claude-opus-5-5" : "";
       $<HTMLInputElement>("mp-cleanup").checked = true;
       $<HTMLInputElement>("mp-answers").checked = true;
+      // Allowed for one provider is not allowed for another.
+      $<HTMLInputElement>("mp-nearby").checked = false;
     }
     shape();
     await save();
   });
   for (const id of ["mp-url", "mp-model"]) $(id).addEventListener("change", save);
-  for (const id of ["mp-cleanup", "mp-answers"]) $(id).addEventListener("change", save);
+  for (const id of ["mp-cleanup", "mp-answers", "mp-nearby"]) $(id).addEventListener("change", save);
   $("mp-url").addEventListener("change", () => kind().value && suggestModels(kind().value as ProviderKind));
   $("mp-key-form").addEventListener("submit", async (e) => {
     e.preventDefault();

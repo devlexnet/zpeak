@@ -70,6 +70,10 @@ pub struct Settings {
     pub dictation_language: String,
     /// How formally Dictation writes in each group of apps.
     pub styles: crate::polish::Styles,
+    /// Spell names and terms like the text around the Insertion Point (read on this Mac only).
+    pub screen_context: bool,
+    /// Add a word the user corrects after Dictation typed it to the Vocabulary.
+    pub learn_words: bool,
 }
 
 /// A corner or edge of the screen's usable area (inside the menu bar and the Dock).
@@ -190,6 +194,8 @@ impl Default for Settings {
             languages: vec!["en".into()],
             dictation_language: "en".into(),
             styles: crate::polish::Styles::default(),
+            screen_context: true,
+            learn_words: true,
         }
     }
 }
@@ -510,6 +516,21 @@ pub fn set_read_copied(store: tauri::State<'_, Store>, on: bool) {
 #[tauri::command]
 pub fn set_type_live(store: tauri::State<'_, Store>, on: bool) {
     store.update(|s| s.type_live = on);
+}
+
+#[tauri::command]
+pub fn set_styles(store: tauri::State<'_, Store>, styles: crate::polish::Styles) {
+    store.update(|s| s.styles = styles);
+}
+
+#[tauri::command]
+pub fn set_screen_context(store: tauri::State<'_, Store>, on: bool) {
+    store.update(|s| s.screen_context = on);
+}
+
+#[tauri::command]
+pub fn set_learn_words(store: tauri::State<'_, Store>, on: bool) {
+    store.update(|s| s.learn_words = on);
 }
 
 /// Saves the Voice Phrases after checking the keyword spotter can listen for them.

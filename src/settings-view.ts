@@ -1,6 +1,7 @@
 // The Console's Settings view: Hotkeys, Read Aloud, Dictation, History and Vocabulary
 // (Skills are in skills-view.ts).
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { LABELS, pretty, recordHotkey, type Target } from "./keys";
 import { microphonePicker } from "./microphones";
 
@@ -20,6 +21,9 @@ export interface Settings {
   history: boolean;
   retention: "week" | "month" | "year" | "forever";
   type_live: boolean;
+  screen_context: boolean;
+  learn_words: boolean;
+  styles: Record<AppGroup, "formal" | "casual" | "very_casual">;
   read_copied: boolean;
   check_updates: boolean;
   commands: OwnCommand[];
@@ -30,6 +34,9 @@ export interface Settings {
   indicator: string;
 }
 
+const APP_GROUPS = ["messages", "mail", "terminals", "other"] as const;
+type AppGroup = (typeof APP_GROUPS)[number];
+
 export type ProviderKind = "ollama" | "anthropic" | "open_ai";
 
 export interface Provider {
@@ -38,6 +45,7 @@ export interface Provider {
   model: string;
   cleanup: boolean;
   answers: boolean;
+  nearby_text: boolean;
 }
 
 export type CommandKind = "link" | "app" | "file" | "shortcut" | "type";
@@ -235,6 +243,29 @@ export function initSettings(voices: VoiceInfo[]) {
     await reload();
   });
 
+  const screenContext = $<HTMLInputElement>("screen-context");
+  screenContext.addEventListener("change", async () => {
+    await invoke("set_screen_context", { on: screenContext.checked });
+    await reload();
+  });
+
+  const learnWords = $<HTMLInputElement>("learn-words");
+  learnWords.addEventListener("change", async () => {
+    await invoke("set_learn_words", { on: learnWords.checked });
+    await reload();
+  });
+  // A learned word joins the list at once, so editing the Vocabulary here can't drop it.
+  listen("vocabulary-learned", reload);
+
+  const styleOf = (group: AppGroup) => $<HTMLSelectElement>(`style-${group}`);
+  for (const group of APP_GROUPS) {
+    styleOf(group).addEventListener("change", async () => {
+      const styles = Object.fromEntries(APP_GROUPS.map((g) => [g, styleOf(g).value]));
+      await invoke("set_styles", { styles });
+      await reload();
+    });
+  }
+
   document.addEventListener("settings-changed", () => {
     renderHotkeys();
     renderVocabulary();
@@ -243,6 +274,9 @@ export function initSettings(voices: VoiceInfo[]) {
     fillVoices(voice, voices, true);
     historyOn.checked = settings.history;
     typeLive.checked = settings.type_live;
+    screenContext.checked = settings.screen_context;
+    learnWords.checked = settings.learn_words;
+    for (const group of APP_GROUPS) styleOf(group).value = settings.styles[group];
     readCopied.checked = settings.read_copied;
     checkUpdates.checked = settings.check_updates;
     place.value = settings.indicator;

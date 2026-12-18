@@ -231,6 +231,33 @@
                 <span>Type as I speak <span class="sub">each phrase is typed when you pause</span></span>
                 <input type="checkbox" id="type-live" />
               </label>
+              <label class="row">
+                <span>Spell names like the text on screen <span class="sub">reads the text around your cursor when Dictation starts; never saved</span></span>
+                <input type="checkbox" id="screen-context" />
+              </label>
+              <label class="row">
+                <span>Learn words I correct <span class="sub">fix a word Zpeak typed and it joins your Vocabulary; not in terminals</span></span>
+                <input type="checkbox" id="learn-words" />
+              </label>
+              <div class="row">
+                <span>Writing style <span class="sub">Formal: as you say it. Casual: no full stop at the end. Very casual: also no capitals starting sentences</span></span>
+              </div>
+              <label class="row">
+                <span>Messages <span class="sub">Slack, Messages, Teams, Discord, WhatsApp…</span></span>
+                <select id="style-messages"><option value="formal">Formal</option><option value="casual">Casual</option><option value="very_casual">Very casual</option></select>
+              </label>
+              <label class="row">
+                <span>Mail <span class="sub">Mail, Outlook, Superhuman…</span></span>
+                <select id="style-mail"><option value="formal">Formal</option><option value="casual">Casual</option><option value="very_casual">Very casual</option></select>
+              </label>
+              <label class="row">
+                <span>Terminals <span class="sub">Ghostty, Terminal, iTerm…</span></span>
+                <select id="style-terminals"><option value="formal">Formal</option><option value="casual">Casual</option><option value="very_casual">Very casual</option></select>
+              </label>
+              <label class="row">
+                <span>Everything else</span>
+                <select id="style-other"><option value="formal">Formal</option><option value="casual">Casual</option><option value="very_casual">Very casual</option></select>
+              </label>
               <div class="row">
                 <span>Languages <span class="sub">the first is your main one; the second has its own Hotkey</span></span>
               </div>
@@ -365,6 +392,10 @@
                 <label class="row">
                   <span>Tidy Dictation <span class="sub">drops false starts and fixes misheard Vocabulary words; skipped if it takes over 1.3 s or strays from what you said</span></span>
                   <input type="checkbox" id="mp-cleanup" />
+                </label>
+                <label class="row">
+                  <span>Send nearby text too <span class="sub">up to 800 characters around your cursor and the window's title, so it spells names right; an online provider then sees them</span></span>
+                  <input type="checkbox" id="mp-nearby" />
                 </label>
                 <label class="row">
                   <span>Answer Summarize and Explain <span class="sub">instead of the Language Model on this Mac; the answer also shows as text</span></span>
@@ -502,7 +533,7 @@
                 </article>
                 <article data-page="privacy" hidden>
                   <h3>Privacy and data</h3>
-                  <p>Audio is never saved: only the last Dictation's recording stays in memory, until the next one, for Transcribe Again in the menu-bar menu. What you read aloud, and its summaries and explanations, are never saved. Commands are never kept in History. With Voice Phrases on, the microphone is open all the time, but what it hears is only checked for the phrases and never kept. Contacts is read only when a Command names someone to email, for their address, and nothing from it is kept. Zpeak works offline unless you set a Model Provider in Settings: with Ollama everything still stays on this Mac; with Anthropic or another online provider, each Dictation (when Tidy Dictation is on) and what you ask to summarize or explain (when Answer is on) is sent to that provider under its own privacy terms. Your API key stays in the macOS Keychain.</p>
+                  <p>Audio is never saved: only the last Dictation's recording stays in memory, until the next one, for Transcribe Again in the menu-bar menu. What you read aloud, and its summaries and explanations, are never saved. Commands are never kept in History. With Voice Phrases on, the microphone is open all the time, but what it hears is only checked for the phrases and never kept. To spell names, Zpeak reads the text around your cursor when Dictation starts, and to learn a word you correct it reads the same text box again within about a minute; neither is ever saved, except the corrected word in your Vocabulary, and both can be turned off in Settings. Contacts is read only when a Command names someone to email, for their address, and nothing from it is kept. Zpeak works offline unless you set a Model Provider in Settings: with Ollama everything still stays on this Mac; with Anthropic or another online provider, each Dictation (when Tidy Dictation is on), the text around your cursor (only when you also turn on Send nearby text) and what you ask to summarize or explain (when Answer is on) is sent to that provider under its own privacy terms. Your API key stays in the macOS Keychain.</p>
                   <p>Every Skill runs on this Mac. Nothing you mark, say or read is sent anywhere; the network is used only to download models and, once a day unless you turn it off in Settings → Updates, to ask GitHub whether a newer Zpeak is out.</p>
                   <p>History is off unless you turn it on in Settings. Then it keeps each Dictation's text, time, the app it went into, and what Cleanup changed, for as long as you choose. Pronunciations record how often each one is used.</p>
                   <p>Zpeak keeps its data here:</p>
