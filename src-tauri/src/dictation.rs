@@ -869,6 +869,7 @@ fn finish_live(
 ) {
     let settings = app.state::<Store>().get();
     let mut heard = heard;
+    let mut left = None;
     let (cleaned, mut changes) = if rest.trim().is_empty() {
         (String::new(), Vec::new())
     } else {
@@ -884,7 +885,7 @@ fn finish_live(
             },
         );
         if out.scratch_previous {
-            scratch(&mut heard.last_paste, &heard.typed_into, &mut heard.typed);
+            left = scratch(&mut heard.last_paste, &heard.typed_into, &mut heard.typed);
         }
         let mut changes = out.changes;
         let cleaned = model_pass(&settings, out.text, &mut changes, &heard.screen, heard.style);
@@ -909,6 +910,7 @@ fn finish_live(
         rescue(app, &cleaned, &held_or(&err, "Couldn't type the end of it"));
         return;
     }
+    let note = left.as_deref().or(note);
     if text.is_empty() {
         log::info!("Dictation: all of it was taken back");
         return;
@@ -1502,7 +1504,9 @@ fn type_settled(typing: &Typing, early: &Mutex<Early>, stop: &AtomicBool) {
         return;
     }
     if erase_last {
-        scratch_last(&mut early);
+        if let Some(hint) = scratch_last(&mut early) {
+            indicator::preview(&typing.app, &hint);
+        }
     }
     early.list_next = list_next;
     if parts.is_empty() {
@@ -1530,29 +1534,39 @@ fn type_settled(typing: &Typing, early: &Mutex<Early>, stop: &AtomicBool) {
 
 /// Takes back the last paste typed while talking, for "scratch that" said at the start of the
 /// next phrase: erased only while the app it went into is still in front.
-fn scratch_last(early: &mut Early) {
-    scratch(&mut early.last_paste, &early.typed_into, &mut early.typed_text);
+fn scratch_last(early: &mut Early) -> Option<String> {
+    scratch(&mut early.last_paste, &early.typed_into, &mut early.typed_text)
 }
 
-fn scratch(last_paste: &mut Option<String>, typed_into: &Option<String>, typed_text: &mut Vec<String>) {
-    let Some(text) = last_paste.take() else { return };
+/// Returns a hint when nothing was erased, so the user knows the phrase is still there.
+fn scratch(
+    last_paste: &mut Option<String>,
+    typed_into: &Option<String>,
+    typed_text: &mut Vec<String>,
+) -> Option<String> {
+    const LEFT: &str = "Left the last phrase in place";
+    let text = last_paste.take()?;
     if selection::frontmost().map(|(_, _, bundle)| bundle) != *typed_into {
         log::info!("Dictation: \"scratch that\" after the app changed; nothing erased");
-        return;
+        return Some(format!("{LEFT}: another app is in front"));
     }
     // Where the app shows its text, erase only what is really still before the cursor: the user
     // may have typed or clicked elsewhere since.
     let before = selection::Field::focused().and_then(|f| f.around_cursor(text.chars().count(), 0));
     if before.is_some_and(|b| b.trim() != text.trim()) {
         log::info!("Dictation: \"scratch that\" after the text changed; nothing erased");
-        return;
+        return Some(format!("{LEFT}: the text or cursor changed"));
     }
     match paste::erase(text.chars().count()) {
         Ok(()) => {
             typed_text.pop();
             log::info!("Dictation: \"scratch that\" erased {} chars", text.chars().count());
+            None
         }
-        Err(err) => log::warn!("Dictation: couldn't erase for \"scratch that\": {err}"),
+        Err(err) => {
+            log::warn!("Dictation: couldn't erase for \"scratch that\": {err}");
+            Some(format!("{LEFT}: {}", held_or(&err, "couldn't erase it")))
+        }
     }
 }
 

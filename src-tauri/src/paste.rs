@@ -68,22 +68,7 @@ impl Batch {
         if unsafe { IsSecureEventInputEnabled() } {
             return Err("a password field has secure input on".into());
         }
-        // A modifier still down from the Hotkey (⌃⌥ after letting go of S) would turn ⌘V into
-        // ⌃⌥⌘V, which a window manager or the app takes, and the text would vanish unnoticed.
-        match wait_for_release(modifiers_held, KEYS_UP_WITHIN, Duration::from_millis(20)) {
-            Some(waited) if waited >= Duration::from_millis(20) => {
-                log::info!("Paste: waited {} ms for modifier keys to be let go", waited.as_millis());
-            }
-            Some(_) => {}
-            None if stuck(seconds_since_modifier_change()) => {
-                log::info!(
-                    "Paste: {} read as held but unchanged for {:.0} s; stuck, so pasting",
-                    held_modifiers().join(""),
-                    seconds_since_modifier_change()
-                );
-            }
-            None => return Err(format!("a modifier key was held down ({})", held_modifiers().join(""))),
-        }
+        keys_up()?;
         if let Some(gap) = self.pasted_at.and_then(|at| PASTE_GAP.checked_sub(at.elapsed())) {
             std::thread::sleep(gap);
         }
@@ -120,6 +105,27 @@ impl Batch {
             }
         });
     }
+}
+
+/// Waits for the modifier keys to be let go before Zpeak sends a key press of its own.
+fn keys_up() -> Result<(), String> {
+    // A modifier still down from the Hotkey (⌃⌥ after letting go of S) would turn ⌘V into
+    // ⌃⌥⌘V, which a window manager or the app takes, and the text would vanish unnoticed.
+    match wait_for_release(modifiers_held, KEYS_UP_WITHIN, Duration::from_millis(20)) {
+        Some(waited) if waited >= Duration::from_millis(20) => {
+            log::info!("Paste: waited {} ms for modifier keys to be let go", waited.as_millis());
+        }
+        Some(_) => {}
+        None if stuck(seconds_since_modifier_change()) => {
+            log::info!(
+                "Paste: {} read as held but unchanged for {:.0} s; stuck, so pasting",
+                held_modifiers().join(""),
+                seconds_since_modifier_change()
+            );
+        }
+        None => return Err(format!("a modifier key was held down ({})", held_modifiers().join(""))),
+    }
+    Ok(())
 }
 
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -230,8 +236,10 @@ fn press_paste() -> Result<(), String> {
 const KEY_DELETE: u16 = 51;
 
 /// Deletes `count` characters before the Insertion Point, as Backspace would: "scratch that"
-/// taking back what Dictation just typed.
+/// taking back what Dictation just typed. Waits for the modifier keys as a paste does: with ⌥
+/// held, each Backspace would delete a whole word.
 pub fn erase(count: usize) -> Result<(), String> {
+    keys_up()?;
     for _ in 0..count {
         press(KEY_DELETE, CGEventFlags::CGEventFlagNull)?;
         std::thread::sleep(Duration::from_millis(3));

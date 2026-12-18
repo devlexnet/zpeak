@@ -46,21 +46,37 @@ pub fn read() -> Screen {
 /// The words in `text` that look like names or terms rather than ordinary words: not in the
 /// English word list (`is_word`), with a capital, a digit or an underscore in them ("GitHub",
 /// "Anna", "v0.1", "fetch_models"). Ordinary words never join, so "locker" can't become "Docker".
+/// A capital only at the start of a sentence or line says nothing, as any word has one there: in
+/// other languages than English the word list can't tell ("Jeg", "Hvis").
 pub fn terms(text: &str, is_word: &dyn Fn(&str) -> bool) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    // Nearest the Insertion Point last in the text, so first here.
-    for raw in text
-        .split(|c: char| c.is_whitespace() || ",;:()[]{}<>\"“”!?|*`".contains(c))
-        .rev()
-    {
-        let word = raw.trim_matches(|c: char| ".'’-/".contains(c));
-        let count = word.chars().count();
-        if !(3..=32).contains(&count) || word.contains('/') || !word.chars().any(char::is_alphabetic) {
-            continue;
+    let mut found: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        let mut opens = true;
+        for chunk in line.split_whitespace() {
+            for raw in chunk.split(|c: char| ",;:()[]{}<>\"“”«»!?|*`".contains(c)) {
+                let word = raw.trim_matches(|c: char| ".'’-–/".contains(c));
+                if word.is_empty() {
+                    // After an opening quote or bracket, a sentence may start.
+                    opens = true;
+                    continue;
+                }
+                let first_only = !word.chars().skip(1).any(char::is_uppercase)
+                    && !word.chars().any(|c| c.is_ascii_digit() || c == '_');
+                let marked = !first_only || word.chars().next().is_some_and(char::is_uppercase) && !opens;
+                let fits = (3..=32).contains(&word.chars().count());
+                if marked && fits && !word.contains('/') && word.chars().any(char::is_alphabetic) {
+                    found.push(word);
+                }
+                opens = false;
+            }
+            opens = chunk.ends_with(['.', '!', '?', ':', '-', '–', '•', '*', '#', '>']);
         }
-        let marked = word.chars().any(|c| c.is_uppercase() || c.is_ascii_digit() || c == '_');
+    }
+    // Nearest the Insertion Point first.
+    let mut out: Vec<String> = Vec::new();
+    for word in found.into_iter().rev() {
         let key = word.to_lowercase();
-        if marked && !is_word(&key) && !out.iter().any(|t| t.to_lowercase() == key) {
+        if !is_word(&key) && !out.iter().any(|t| t.to_lowercase() == key) {
             out.push(word.to_owned());
             if out.len() == MAX_TERMS {
                 break;
@@ -78,9 +94,11 @@ const LOOK_AFTER: [Duration; 3] = [Duration::from_secs(8), Duration::from_secs(2
 const MAX_WORDS: usize = 1500;
 
 /// Watches the field Dictation just typed `typed` into, and adds a word the user puts in place
-/// of one it typed to the Vocabulary, with a hint saying so.
+/// of one it typed to the Vocabulary, with a hint saying so. English only: in another language
+/// every corrected word is missing from the English word list, so all would look like names.
 pub fn watch(app: &AppHandle, typed: &str) {
-    if !app.state::<Store>().get().learn_words || typed.trim().is_empty() {
+    let on = app.state::<Store>().get().learn_words;
+    if !on || typed.trim().is_empty() || !crate::cleanup::is_english(None, typed) {
         return;
     }
     let (app, typed) = (app.clone(), typed.to_owned());
@@ -244,6 +262,13 @@ mod tests {
         for never in ["Thanks", "The", "locker", "Re"] {
             assert!(!t.contains(&never.to_string()), "{never} in {t:?}");
         }
+    }
+
+    #[test]
+    fn a_capital_that_only_starts_a_sentence_makes_no_term() {
+        assert!(terms("Jeg kommer. Det er fint.\nHvis du kan", &|_| false).is_empty());
+        let t = terms("Jeg traff Anna. GitHub er nede.", &|_| false);
+        assert_eq!(t, ["GitHub", "Anna"]);
     }
 
     #[test]

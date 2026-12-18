@@ -12,7 +12,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - **Line breaks and lists**: "new line" and "new paragraph", and three or more sentences opened by "First", "Second", "Third" (or "Number one", …) become a numbered list.
 - **Writing style per app** in Settings → Dictation: Formal, Casual (no full stop at the end) or Very casual (also no capitals starting sentences), for Messages, Mail, Terminals and everything else. Messages starts as Casual, the rest as Formal.
 - **Names from the screen**: Dictation spells names and terms like the text around your cursor. It is read on your Mac when Dictation starts and never saved. Not in terminals that share no text, such as Ghostty.
-- **Learns words you correct**: fix a word Zpeak typed within about a minute and it joins your Vocabulary, with a hint saying so. Ordinary English words never do.
+- **Learns words you correct**: fix a word Zpeak typed within about a minute and it joins your Vocabulary, with a hint saying so. Ordinary English words never do. English Dictations only.
 - Setup asks about both, and about tidying each Dictation with a local model in Ollama. A Model Provider gets the text around your cursor only if you turn on "Send nearby text too".
 - **Transcribe Again** in the menu-bar menu: the last Dictation with speech is kept in memory (never on disk, and only until the next one), so when it made no words or failed, you can transcribe it again instead of saying it all again. It tries Whisper too when it is downloaded. Failure hints point to it.
 
