@@ -3,3 +3,6 @@
 [env]
 SHERPA_ONNX_LIB_DIR = { value = "vendor/sherpa-onnx-v2.0.1-osx-arm64-static-lib/lib", relative = true }
 ORT_LIB_LOCATION = { value = "vendor/sherpa-onnx-v2.0.1-osx-arm64-static-lib/lib", relative = true }
+# llama.cpp would link its unused HTTP client to whatever OpenSSL Homebrew has, and a cached
+# build then breaks when Homebrew moves it.
+CMAKE_DISABLE_FIND_PACKAGE_OpenSSL = "TRUE"

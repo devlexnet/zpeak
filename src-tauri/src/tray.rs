@@ -19,6 +19,7 @@ const SETTLE: Duration = Duration::from_secs(3);
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let console = MenuItem::with_id(app, "console", "Open Console…", true, None::<&str>)?;
     let paste_last = MenuItem::with_id(app, "paste-last", "Paste Last Dictation", true, None::<&str>)?;
+    let again = MenuItem::with_id(app, "transcribe-again", "Transcribe Again", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("Cmd+,"))?;
     let help = MenuItem::with_id(app, "help", "Help…", true, None::<&str>)?;
     let setup = MenuItem::with_id(app, "setup", "Set Up Zpeak…", true, None::<&str>)?;
@@ -30,6 +31,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         &[
             &console,
             &paste_last,
+            &again,
             &separator,
             &settings,
             &help,
@@ -73,6 +75,10 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             "paste-last" => {
                 let app = app.clone();
                 std::thread::spawn(move || crate::dictation::paste_last(&app));
+            }
+            "transcribe-again" => {
+                let app = app.clone();
+                std::thread::spawn(move || crate::dictation::transcribe_again(&app));
             }
             "update" => crate::updater::install(app),
             id if id.starts_with("language:") => {
@@ -216,7 +222,7 @@ fn set_icon(app: &AppHandle, png: &[u8]) {
 /// The Tray's menu, to add the Update item to when an update is found.
 struct TrayMenu(Menu<tauri::Wry>);
 
-/// The Dictation Language submenu, under Paste Last Dictation, while the user has more than one
+/// The Dictation Language submenu, under Transcribe Again, while the user has more than one
 /// language: each language and auto-detect, the current one ticked.
 pub fn sync_languages(app: &AppHandle) {
     let menu = &app.state::<TrayMenu>().0;
@@ -244,7 +250,7 @@ pub fn sync_languages(app: &AppHandle) {
         let at = menu
             .items()?
             .iter()
-            .position(|i| i.id() == "paste-last")
+            .position(|i| i.id() == "transcribe-again")
             .map_or(0, |i| i + 1);
         menu.insert(&submenu, at)
     })();

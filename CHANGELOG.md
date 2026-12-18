@@ -8,6 +8,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - **Dictation languages**: add any of 100 languages in Settings → Dictation → Languages. Parakeet's 25 European languages, English among them, are built in; the rest (Norwegian, Japanese, Turkish and others) use OpenAI's Whisper, a 770 MB download. Choose the Dictation Hotkey's language in Settings or the menu-bar menu, or let it detect the language: it listens to your first seconds, so English stays as fast as before and Whisper takes over only for its languages. A second Hotkey (⌃⌥N) dictates in your second language.
 
+- **Transcribe Again** in the menu-bar menu: the last Dictation with speech is kept in memory (never on disk, and only until the next one), so when it made no words or failed, you can transcribe it again instead of saying it all again. It tries Whisper too when it is downloaded. Failure hints point to it.
+
 ### Changed
 
 - English questions end with a question mark even when said flat: "what is left to build" types "What is left to build?". A short sentence is also heard as a whole before typing, so a question cut by a pause keeps its sense.
@@ -16,6 +18,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Dictation never ends with "Didn't catch that" while there was sound to hear without trying once more: when no words came out, all of the recording is decoded again before giving up, and if that makes no words either, the hint says so and that the recording is kept for Transcribe Again.
+- While you talk, the Listening Indicator warns "Hearing sound but no words" once two phrases in a row had sound but made no words, so you can stop and check the microphone instead of losing a long thought.
+- Steady talking, or talking over steady background sound, is no longer taken for silence and skipped: a phrase this loud is always decoded.
 - A failed Whisper download shows its error under the Whisper row in Settings → Dictation → Languages, where you pressed Download, instead of under the Skills further down.
 - History search finds "Tromsø" when you type "tromso", "Ærlend" for "aerlend" and "Straße" for "strasse", as it already found "café" for "cafe". Past entries are indexed again the first time History opens.
 - Starting and stopping Dictation without saying anything, or saying only the stop phrase, ends quietly instead of saying "Didn't catch that".

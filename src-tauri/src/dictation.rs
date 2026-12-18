@@ -9,6 +9,8 @@
 //! What the user said is never lost silently: if typing it fails, it goes on the clipboard and a
 //! hint says so; if the microphone stops sending sound, Dictation finishes with what it heard;
 //! and the last transcript stays in memory (never on disk) for the menu's Paste Last Dictation.
+//! The last recording with speech stays in memory too, never on disk and only until the next
+//! one, for the menu's Transcribe Again: what was said is never gone after a failure.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -53,6 +55,12 @@ const FAILURE_HINT: Duration = Duration::from_secs(8);
 
 const MIC_STOPPED: &str = "The microphone stopped: typed what it heard until then";
 const MIC_SILENT: &str = "No sound from the microphone";
+/// Shown while listening when what the microphone sends makes no words.
+const NO_WORDS: &str = "⚠ Hearing sound but no words. Check the microphone, then stop with your Hotkey";
+/// After finishing, when a recording with sound made no words even decoded again.
+const NO_WORDS_AT_ALL: &str = "Heard sound but no words. It is kept: Zpeak menu → Transcribe Again";
+/// When decoding failed and the recording is kept.
+const KEPT: &str = "Your recording is kept: Zpeak menu → Transcribe Again";
 
 pub struct Dictation {
     state: Mutex<State>,
@@ -64,6 +72,19 @@ pub struct Dictation {
     /// The last transcript, for Paste Last Dictation and for rescue when typing fails. Memory only,
     /// so it respects History being off.
     last: Mutex<Option<String>>,
+    /// The last recording with speech, for Transcribe Again. Memory only, never written to disk,
+    /// and replaced by the next recording with speech.
+    kept: Mutex<Option<Kept>>,
+}
+
+/// A recording kept for Transcribe Again, and the model that heard it.
+struct Kept {
+    audio: Vec<f32>,
+    rate: u32,
+    /// Where its phrases settled, to decode it in the same pieces.
+    starts: Vec<usize>,
+    /// The Whisper language it was decoded with ("" to tell it); None for Parakeet.
+    whisper: Option<String>,
 }
 
 impl Default for Dictation {
@@ -74,6 +95,7 @@ impl Default for Dictation {
             whisper: Arc::new(Cached::new("Whisper")),
             detector: Arc::new(Cached::new("Language ID")),
             last: Mutex::new(None),
+            kept: Mutex::new(None),
         }
     }
 }
@@ -390,13 +412,17 @@ fn finish(app: &AppHandle, state: &mut State, note: Option<&'static str>) {
         let mut ending = Ending {
             app: app.clone(),
             done: false,
+            kept: false,
         };
         // A stopped microphone has nothing more to send.
         if note.is_none() {
             std::thread::sleep(TAIL);
         }
         let recording = mic.stop();
-        complete(&app, &recording, &early, &stop_early, early_thread, finished_at, note);
+        // Kept before decoding, so even a failure while decoding leaves it to transcribe again.
+        ending.kept = keep(&app, &recording, &early);
+        let kept = ending.kept;
+        complete(&app, &recording, &early, early_thread, finished_at, note, kept);
         ending.done = true;
     });
 }
@@ -406,6 +432,8 @@ fn finish(app: &AppHandle, state: &mut State, note: Option<&'static str>) {
 struct Ending {
     app: AppHandle,
     done: bool,
+    /// This Dictation's recording is kept for Transcribe Again.
+    kept: bool,
 }
 
 impl Drop for Ending {
@@ -415,7 +443,14 @@ impl Drop for Ending {
             log::error!("Dictation: failed while finishing");
             match lock(&dictation.last).clone() {
                 Some(text) => rescue(&self.app, &text, "Something went wrong"),
-                None => indicator::hint_for(&self.app, "Dictation failed before it was transcribed", FAILURE_HINT),
+                None => indicator::hint_for(
+                    &self.app,
+                    &match self.kept {
+                        true => format!("Dictation failed before it was transcribed. {KEPT}"),
+                        false => "Dictation failed before it was transcribed".into(),
+                    },
+                    FAILURE_HINT,
+                ),
             }
         }
         *lock(&dictation.state) = State::Idle;
@@ -438,26 +473,54 @@ fn complete(
     app: &AppHandle,
     recording: &Recording,
     early: &Mutex<Early>,
-    stop_early: &AtomicBool,
     early_thread: JoinHandle<Option<Arc<Recognizer>>>,
     finished_at: Instant,
     note: Option<&str>,
+    kept: bool,
 ) {
     let speech_ms = (recording.len() as u64 * 1000 / u64::from(recording.rate().max(1))) as i64;
-    let heard = transcribe_rest(app, recording, early, stop_early, early_thread);
+    let heard = transcribe_rest(app, recording, early, early_thread);
     let language = lock(early).language.clone();
+    if kept {
+        heard_with(app, &heard);
+    }
     let stop = stop_phrase(app);
     let unstopped = |text: &str| match &stop {
         Some(phrase) => listen::strip_end(text, phrase).to_string(),
         None => text.to_string(),
     };
-    if let Ok(heard) = &heard {
+    let mut heard = heard;
+    if let Ok(heard) = &mut heard {
+        let audio = recording.slice(0, recording.len());
+        if heard.all.trim().is_empty() && has_speech(&audio, recording.rate() as usize) {
+            if let Some(model) = &heard.model {
+                let started = Instant::now();
+                let again = decode_all_again(model, recording, &heard.starts);
+                log::warn!(
+                    "Dictation: no words from {:.1} s with sound; decoded all of it again in {} ms: {} chars",
+                    audio.len() as f32 / recording.rate().max(1) as f32,
+                    started.elapsed().as_millis(),
+                    again.chars().count()
+                );
+                if again.is_empty() {
+                    let hint = match (note, kept) {
+                        (Some(note), true) => format!("{note}. {KEPT}"),
+                        (Some(note), false) => note.into(),
+                        (None, _) => NO_WORDS_AT_ALL.into(),
+                    };
+                    indicator::hint_for(app, &hint, FAILURE_HINT);
+                    return;
+                }
+                heard.all = again.clone();
+                heard.rest = again;
+                heard.typed.clear();
+            }
+        }
         if !heard.all.is_empty() {
             *lock(&app.state::<Dictation>().last) = Some(heard.all.clone());
         }
         // Started and stopped without a word, or only the stop phrase: nothing went wrong, so
         // Dictation ends quietly. "Didn't catch that" is for speech that made no words.
-        let audio = recording.slice(0, recording.len());
         let silent = heard.all.is_empty() && !has_speech(&audio, recording.rate() as usize);
         let only_stop = !heard.all.is_empty() && heard.typed.is_empty() && unstopped(&heard.all).trim().is_empty();
         if note.is_none() && (silent || only_stop) {
@@ -556,7 +619,147 @@ fn complete(
         Err(Failure::Said(err)) => {
             log::warn!("Dictation: {err}");
             // A stopped microphone explains an empty transcript better than "Didn't catch that".
-            indicator::hint_for(app, note.unwrap_or(&err), FAILURE_HINT);
+            let said = note.unwrap_or(&err);
+            let hint = match kept {
+                true => format!("{said}. {KEPT}"),
+                false => said.to_string(),
+            };
+            indicator::hint_for(app, &hint, FAILURE_HINT);
+        }
+    }
+}
+
+/// Keeps `recording` for Transcribe Again when it has speech, replacing the one kept before,
+/// and says whether it did. A quick press or a silent one after a failure never replaces the
+/// recording worth having.
+fn keep(app: &AppHandle, recording: &Recording, early: &Mutex<Early>) -> bool {
+    let audio = recording.slice(0, recording.len());
+    let rate = recording.rate();
+    if !worth_keeping(&audio, rate as usize) {
+        return false;
+    }
+    let early = lock(early);
+    *lock(&app.state::<Dictation>().kept) = Some(Kept {
+        audio,
+        rate,
+        starts: early.starts.clone(),
+        whisper: early.whisper.then(|| early.language.clone().unwrap_or_default()),
+    });
+    true
+}
+
+/// Notes on the kept recording where its phrases settled and which model heard it.
+fn heard_with(app: &AppHandle, heard: &Result<Heard, Failure>) {
+    let Ok(heard) = heard else { return };
+    if let Some(kept) = lock(&app.state::<Dictation>().kept).as_mut() {
+        kept.starts = heard.starts.clone();
+        if let Some(model) = &heard.model {
+            kept.whisper = model.whisper_language().map(str::to_owned);
+        }
+    }
+}
+
+/// Long enough not to be an accidental press, and with speech in it.
+fn worth_keeping(audio: &[f32], rate: usize) -> bool {
+    audio.len() >= rate * MIN_SPEECH.as_millis() as usize / 1000 && has_speech(audio, rate)
+}
+
+/// The menu's Transcribe Again: decodes the kept recording again with no speech gate, with
+/// Whisper too when Parakeet makes no words of it and Whisper is downloaded, then types it like
+/// a Dictation. For getting the words back, so the Wake Word is not carried out.
+pub fn transcribe_again(app: &AppHandle) {
+    let dictation = app.state::<Dictation>();
+    {
+        let mut state = lock(&dictation.state);
+        if !matches!(&*state, State::Idle) {
+            indicator::hint(app, "Finish the Dictation first");
+            return;
+        }
+        if lock(&dictation.kept).is_none() {
+            indicator::hint(app, "No recording kept since Zpeak started");
+            return;
+        }
+        // No Dictation starts while the model decodes this.
+        *state = State::Finishing;
+    }
+    let mut ending = Ending {
+        app: app.clone(),
+        done: false,
+        kept: true,
+    };
+    // The menu closes first, so the app the user was in gets the text.
+    std::thread::sleep(Duration::from_millis(150));
+    console::status(app, Status::Working);
+    indicator::working(app);
+    let started = Instant::now();
+    let guard = lock(&dictation.kept);
+    let Some(kept) = guard.as_ref() else {
+        ending.done = true;
+        return;
+    };
+    let speech_ms = (kept.audio.len() as u64 * 1000 / u64::from(kept.rate.max(1))) as i64;
+    let mut text = match decoder(app, kept.whisper.as_deref()) {
+        Ok(model) => decode_pieces(&model, &kept.audio, kept.rate, &kept.starts),
+        Err(err) => {
+            log::error!("Dictation: transcribe again: {err}");
+            String::new()
+        }
+    };
+    let parakeet_empty = text.is_empty() && kept.whisper.is_none();
+    if parakeet_empty && skills::installed(app, skills::Model::Whisper) {
+        match decoder(app, Some("")) {
+            Ok(model) => text = decode_pieces(&model, &kept.audio, kept.rate, &kept.starts),
+            Err(err) => log::error!("Dictation: transcribe again: {err}"),
+        }
+    }
+    let seconds = kept.audio.len() as f32 / kept.rate.max(1) as f32;
+    drop(guard);
+    log::info!(
+        "Dictation: transcribed {seconds:.1} s again in {} ms: {} chars",
+        started.elapsed().as_millis(),
+        text.chars().count()
+    );
+    if text.is_empty() {
+        indicator::hint_for(
+            app,
+            "Still no words in it: the microphone likely sent noise. Check it in the Console",
+            FAILURE_HINT,
+        );
+        ending.done = true;
+        return;
+    }
+    let settings = app.state::<Store>().get();
+    let english = cleanup::is_english(None, &text);
+    let (cleaned, mut changes) = cleanup::clean_in(&text, &settings.vocabulary, english);
+    let cleaned = model_pass(&settings, cleaned, &mut changes);
+    *lock(&dictation.last) = Some(cleaned.clone());
+    indicator::hide(app);
+    if type_or_rescue(app, &cleaned).is_ok() {
+        let process_ms = started.elapsed().as_millis() as i64;
+        let typed_into = selection::frontmost().map(|(_, name, _)| name).unwrap_or_default();
+        log::info!(
+            "Dictation: typed {} chars into {typed_into} after transcribing again",
+            cleaned.chars().count()
+        );
+        history::record(app, &typed_into, &cleaned, speech_ms, process_ms, &changes);
+    }
+    ending.done = true;
+}
+
+/// Parakeet, or Whisper in `whisper` ("" to tell the language), loaded or from the cache.
+fn decoder(app: &AppHandle, whisper: Option<&str>) -> Result<Arc<Recognizer>, String> {
+    let dictation = app.state::<Dictation>();
+    match whisper {
+        Some(language) => load_whisper(
+            &dictation.whisper,
+            models::locate(app, WHISPER_DIR).as_deref(),
+            language,
+        ),
+        None => {
+            let root = models::locate(app, PARAKEET_DIR);
+            dictation
+                .recognizer
+                .get_or_load(|| Recognizer::load(&root.ok_or("Parakeet model not found; run scripts/fetch-models.sh")?))
         }
     }
 }
@@ -715,17 +918,20 @@ struct Heard {
     /// The part not typed yet, as Parakeet wrote it.
     rest: String,
     batch: Option<paste::Batch>,
+    /// The model that decoded it, to decode it all again when it made no words.
+    model: Option<Arc<Recognizer>>,
+    /// Where each settled phrase starts in the recording.
+    starts: Vec<usize>,
 }
 
 fn transcribe_rest(
     app: &AppHandle,
     recording: &Recording,
     early: &Mutex<Early>,
-    stop_early: &AtomicBool,
     early_thread: JoinHandle<Option<Arc<Recognizer>>>,
 ) -> Result<Heard, Failure> {
+    // `finish` has already told the early decoder to stop.
     let rate = recording.rate() as usize;
-    stop_early.store(true, Ordering::Relaxed);
     log::info!(
         "Dictation: heard {:.1} s, peak level {:.4}",
         recording.len() as f32 / rate.max(1) as f32,
@@ -751,14 +957,14 @@ fn transcribe_rest(
         })
     };
     let mut early = lock(early);
-    if let Some(model) = model {
+    if let Some(model) = &model {
         // What isn't typed yet is decoded again in one piece when it is short: a phrase cut at
         // a pause loses its sense ("What is left" | "to build" came out without its "?").
         let typed = early.typed.min(early.text.len());
         let from = whole_from(&early.starts, typed, early.cut, recording.len(), rate);
         let rest = recording.slice(from, recording.len());
         let started = Instant::now();
-        let tail = transcribe_speech(&model, &rest, recording.rate());
+        let tail = transcribe_speech(model, &rest, recording.rate());
         log::info!(
             "Dictation: decoded the last {:.1} s in {} ms ({} parts decoded while talking, {} typed{})",
             rest.len() as f32 / rate.max(1) as f32,
@@ -793,7 +999,50 @@ fn transcribe_rest(
         typed: std::mem::take(&mut early.typed_text),
         changes: std::mem::take(&mut early.changes),
         batch: early.batch.take(),
+        model,
+        starts: early.starts.clone(),
     })
+}
+
+/// Decodes all of `recording` again with no speech gate, in pieces of at most `MAX_SEGMENT`
+/// split where its phrases settled: the last try before saying it made no words.
+fn decode_all_again(model: &Recognizer, recording: &Recording, starts: &[usize]) -> String {
+    decode_pieces(model, &recording.slice(0, recording.len()), recording.rate(), starts)
+}
+
+fn decode_pieces(model: &Recognizer, audio: &[f32], rate: u32, starts: &[usize]) -> String {
+    pieces(starts, audio.len(), rate as usize * MAX_SEGMENT.as_secs() as usize)
+        .into_iter()
+        .map(|(from, to)| model.transcribe(&audio[from..to], rate))
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `0..len` cut at `starts` into pieces no longer than `max` where the cuts allow, and cut at
+/// `max` where a phrase is longer than that.
+fn pieces(starts: &[usize], len: usize, max: usize) -> Vec<(usize, usize)> {
+    let mut cuts: Vec<usize> = starts.iter().copied().filter(|&s| s > 0 && s < len).collect();
+    cuts.push(len);
+    let mut out = Vec::new();
+    let mut from = 0;
+    let mut end = 0;
+    for cut in cuts {
+        if cut - from > max && end > from {
+            out.push((from, end));
+            from = end;
+        }
+        while cut - from > max {
+            out.push((from, from + max));
+            from += max;
+        }
+        end = cut;
+    }
+    if end > from {
+        out.push((from, end));
+    }
+    out
 }
 
 /// What auto-detect needs to switch a Dictation from Parakeet to Whisper.
@@ -885,6 +1134,9 @@ fn decode_while_talking(
     let mut previewed = Instant::now();
     let mut preview_took = Duration::ZERO;
     let mut shown = false;
+    // Settled phrases in a row that had sound but made no words: past two, the user is told
+    // while still talking, not after a long thought is gone.
+    let mut wordless = 0;
     let decide = |model: &mut Arc<Recognizer>, detect: &mut Option<Detect>, shown: bool| {
         if let Some(d) = detect.take() {
             let Some((chosen, heard)) = d.decide(model, rec) else {
@@ -910,7 +1162,20 @@ fn decode_while_talking(
         let audio = rec.slice(cut, rec.len());
         if let Some(mid) = settle_point(&audio, rate) {
             decide(&mut model, &mut detect, shown);
-            let text = transcribe_speech(&model, &audio[..mid], rec.rate());
+            let part = &audio[..mid];
+            let text = transcribe_speech(&model, part, rec.rate());
+            let loud = crate::recognizer::loud_frames(part, rate);
+            // Counts only: what was said is never logged.
+            log::info!(
+                "Dictation: phrase {:.1} s, {loud} loud frames, {} chars",
+                part.len() as f32 / rate.max(1) as f32,
+                text.trim().chars().count()
+            );
+            wordless = if text.trim().is_empty() && loud >= 12 {
+                wordless + 1
+            } else {
+                0
+            };
             {
                 let mut early = lock(early);
                 early.text.push(text);
@@ -928,8 +1193,14 @@ fn decode_while_talking(
             // The phrase stays in view, typed or not: the panel shows the last sentences heard.
             if !stop.load(Ordering::Relaxed) {
                 let text = heard_so_far(&lock(early), "");
-                indicator::preview(&typing.app, &text);
-                shown = !text.is_empty();
+                if wordless >= 2 {
+                    log::warn!("Dictation: {wordless} phrases with sound made no words");
+                    indicator::preview(&typing.app, NO_WORDS);
+                    shown = true;
+                } else {
+                    indicator::preview(&typing.app, &text);
+                    shown = !text.is_empty();
+                }
             }
             continue;
         }
@@ -960,6 +1231,13 @@ fn decode_while_talking(
             stop_by_voice(typing);
         }
         let text = heard_so_far(&lock(early), &words);
+        // The warning stays until words come again.
+        if wordless >= 2 && words.trim().is_empty() {
+            continue;
+        }
+        if !words.trim().is_empty() {
+            wordless = 0;
+        }
         indicator::preview(&typing.app, &text);
         shown = !text.is_empty();
     }
@@ -1151,6 +1429,31 @@ mod tests {
         assert!(!has_speech(&noise, RATE));
         assert!(!has_speech(&silence(2.0), RATE));
         assert!(has_speech(&[noise.clone(), speech(0.6), noise].concat(), RATE));
+    }
+
+    #[test]
+    fn decoding_again_cuts_where_phrases_settled_and_never_past_the_limit() {
+        // Phrases at 0, 4, 9 and 15 s of 30 s, pieces up to 10 s.
+        assert_eq!(pieces(&[0, 4, 9, 15], 30, 10), [(0, 9), (9, 15), (15, 25), (25, 30)]);
+        // One long phrase.
+        assert_eq!(pieces(&[0], 25, 10), [(0, 10), (10, 20), (20, 25)]);
+        assert_eq!(pieces(&[], 5, 10), [(0, 5)]);
+        assert!(pieces(&[], 0, 10).is_empty());
+    }
+
+    #[test]
+    fn keeps_speech_but_never_a_quick_or_silent_press_over_it() {
+        assert!(worth_keeping(&speech(2.0), RATE));
+        assert!(!worth_keeping(&silence(5.0), RATE));
+        assert!(!worth_keeping(&speech(0.2), RATE));
+    }
+
+    #[test]
+    fn hears_a_phrase_of_steady_talking_as_speech() {
+        // A settled phrase is mostly talking, with little pause: its own quietest frames are
+        // speech, so it can't be its own measure of quiet.
+        assert!(has_speech(&speech(3.0), RATE));
+        assert!(has_speech(&[speech(3.5), silence(0.3)].concat(), RATE));
     }
 
     #[test]
