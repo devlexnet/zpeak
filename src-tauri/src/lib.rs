@@ -74,7 +74,11 @@ pub fn run() {
             }
         }))
         .plugin(
+            // The default keeps one 40 KB file, a single long day of Dictation: a problem the user
+            // reports was often gone from the log before anyone looked. 2 MB files, the last three.
             tauri_plugin_log::Builder::new()
+                .max_file_size(2_000_000)
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(3))
                 .level(log::LevelFilter::Info)
                 .level_for(
                     "zpeak_lib",
