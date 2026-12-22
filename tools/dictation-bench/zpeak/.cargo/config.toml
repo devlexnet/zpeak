@@ -1,0 +1,5 @@
+# The same static ONNX Runtime as the app (src-tauri/.cargo/config.toml).
+[env]
+SHERPA_ONNX_LIB_DIR = { value = "../../../src-tauri/vendor/sherpa-onnx-v2.0.1-osx-arm64-static-lib/lib", relative = true }
+ORT_LIB_LOCATION = { value = "../../../src-tauri/vendor/sherpa-onnx-v2.0.1-osx-arm64-static-lib/lib", relative = true }
+CMAKE_DISABLE_FIND_PACKAGE_OpenSSL = "TRUE"

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>net.devlex.zpeak.dictation-bench</string>
+  <key>CFBundleName</key><string>Dictation Bench</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Compares Apple's speech recognition with Zpeak's on test recordings.</string>
+</dict>
+</plist>
