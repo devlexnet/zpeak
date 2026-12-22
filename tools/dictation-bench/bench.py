@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import platform
+import random
 import statistics
 import subprocess
 import sys
@@ -176,6 +177,21 @@ def percentile(values: list[float], p: float) -> float:
     return values[min(len(values) - 1, round(p / 100 * (len(values) - 1)))]
 
 
+def interval(errors: list[int], words: list[int], base: list[int] | None) -> tuple[float, float, float, float]:
+    """95 % bootstrap intervals over clips (1,000 resamples, fixed seed): for the word error rate,
+    and for its difference from `base`'s on the same resampled clips."""
+    rng = random.Random(0)
+    n, wer, diff = len(errors), [], []
+    for _ in range(1000):
+        pick = [rng.randrange(n) for _ in range(n)]
+        total = sum(words[i] for i in pick)
+        wer.append(100 * sum(errors[i] for i in pick) / total)
+        if base:
+            diff.append(100 * (sum(errors[i] for i in pick) - sum(base[i] for i in pick)) / total)
+    lo, hi = percentile(wer, 2.5), percentile(wer, 97.5)
+    return (lo, hi, percentile(diff, 2.5), percentile(diff, 97.5)) if base else (lo, hi, 0.0, 0.0)
+
+
 def score(lang: str) -> None:
     import jiwer
     from whisper_normalizer.basic import BasicTextNormalizer
@@ -184,7 +200,10 @@ def score(lang: str) -> None:
     normalize = EnglishTextNormalizer() if lang.startswith("en") else BasicTextNormalizer()
     out = RESULTS / lang
     references = {c["id"]: c["reference"] for c in json.loads((out / "clips.json").read_text())}
-    rows, live_rows = [], []
+    def against(r: dict) -> str:
+        return f"{r['dlo']:+.1f} to {r['dhi']:+.1f}" if r["vs"] else "—"
+
+    rows, live_rows, per_clip = [], [], {}
     for path in sorted(out.glob("*.jsonl")):
         lines = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
         for system in dict.fromkeys(line["system"] for line in lines):
@@ -193,6 +212,9 @@ def score(lang: str) -> None:
             refs = [normalize(references[i]) for i in ids]
             hyps = [normalize(got[i]["hypothesis"]) for i in ids]
             measures = jiwer.process_words(refs, hyps)
+            clip = [jiwer.process_words(r, h) for r, h in zip(refs, hyps)]
+            per_clip[system] = (ids, [m.substitutions + m.deletions + m.insertions for m in clip],
+                                [len(r.split()) for r in refs])
             if path.name.startswith("live-"):
                 waits = [got[i]["after_end_ms"] for i in ids if "after_end_ms" in got[i]]
                 live_rows.append({
@@ -210,6 +232,17 @@ def score(lang: str) -> None:
                 "empty": sum(1 for h in hyps if not h.strip()),
             })
     rows.sort(key=lambda r: r["wer"])
+    # Each system against Zpeak as it types: with Parakeet, or Whisper where Parakeet doesn't run.
+    base = next((s for s in per_clip if "Parakeet + Cleanup" in s), next((s for s in per_clip if "+ Cleanup" in s), None))
+    for r in rows + live_rows:
+        ids, errors, words = per_clip[r["system"]]
+        theirs = None
+        if base and r["system"] != base:
+            b = dict(zip(per_clip[base][0], per_clip[base][1]))
+            if all(i in b for i in ids):
+                theirs = [b[i] for i in ids]
+        r["lo"], r["hi"], r["dlo"], r["dhi"] = interval(errors, words, theirs)
+        r["vs"] = theirs is not None
     live_rows.sort(key=lambda r: r["wer"])
     chip = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
     memory = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout) // 2**30
@@ -217,9 +250,9 @@ def score(lang: str) -> None:
     lines = [
         f"# Dictation benchmark: FLEURS {lang} test",
         "",
-        "| System | Word error rate | Substitutions / deletions / insertions | Empty | Speed (× real time) | Per clip, median / 95th percentile |",
-        "|---|---:|---:|---:|---:|---:|",
-        *(f"| {r['system']} | {r['wer']:.1f} % | {r['sub']} / {r['del']} / {r['ins']} | {r['empty']} | "
+        f"| System | Word error rate (95 % interval) | Against {base or '—'} | Substitutions / deletions / insertions | Empty | Speed (× real time) | Per clip, median / 95th percentile |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+        *(f"| {r['system']} | {r['wer']:.1f} % ({r['lo']:.1f}–{r['hi']:.1f}) | {against(r)} | {r['sub']} / {r['del']} / {r['ins']} | {r['empty']} | "
           f"{r['speed']:.0f}× | {r['p50']:.0f} / {r['p95']:.0f} ms |" for r in rows),
         "",
         f"{rows[0]['clips'] if rows else 0} clips, one per sentence, the same for every system. Lower word error rate is better. "
@@ -231,15 +264,22 @@ def score(lang: str) -> None:
             "",
             "## Live, through each app",
             "",
-            "| App | Word error rate | Empty | Wait after you stop, median / 95th percentile |",
-            "|---|---:|---:|---:|",
-            *(f"| {r['system']} | {r['wer']:.1f} % ({r['clips']} clips) | {r['empty']} | {r['p50']:.0f} / {r['p95']:.0f} ms |"
+            f"| App | Word error rate (95 % interval) | Against {base or '—'} | Empty | Wait after you stop, median / 95th percentile |",
+            "|---|---:|---:|---:|---:|",
+            *(f"| {r['system']} | {r['wer']:.1f} % ({r['lo']:.1f}–{r['hi']:.1f}, {r['clips']} clips) | {against(r)} | {r['empty']} | {r['p50']:.0f} / {r['p95']:.0f} ms |"
               for r in live_rows),
             "",
             "Each clip played into a virtual microphone (BlackHole) while the app's Hotkey was pressed; the wait is from the "
             "end of the clip until the app's text stopped changing in the benchmark's window, checked every 20 ms. "
             "Apps that rewrite or reformat what you said on purpose score a higher word error rate for it.",
         ] if live_rows else []),
+        "",
+        "The interval is a 95 % bootstrap over the clips (1,000 resamples). \"Against\" is the 95 % interval of the "
+        "difference in word error rate from that Zpeak row on the same clips, in percentage points: when it includes 0, "
+        "these clips don't show a difference. File mode decodes each clip whole, while Zpeak decodes phrase by phrase as "
+        "you talk, so its accuracy in use can differ a little too; live mode measures that. Every system decodes one clip "
+        "unscored first, to load its model. SFSpeechRecognizer starts over after a pause in longer clips and then reports "
+        "only the last stretch; the runner keeps the earlier text (apple/main.swift). SpeechTranscriber has no Norwegian.",
         "",
         f"{chip}, {memory} GB, macOS {platform.mac_ver()[0]}. Zpeak {commit}. FLEURS at {FLEURS_COMMIT[:12]}.",
     ]

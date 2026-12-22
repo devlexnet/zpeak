@@ -25,6 +25,9 @@ func fail(_ message: String) -> Never {
 let args = CommandLine.arguments
 guard args.count >= 4 else { fail("Usage: apple-speech <transcriber|recognizer> <locale> <wav>...") }
 let (mode, locale, files) = (args[1], Locale(identifier: args[2]), Array(args[3...]))
+/// The first file is decoded once more before scoring, unscored, so the first clip doesn't pay
+/// for loading the model (Zpeak's runner warms up the same way).
+let runs = [(files[0], false)] + files.map { ($0, true) }
 let id = { (path: String) in URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent }
 
 func duration(_ url: URL) throws -> Double {
@@ -42,7 +45,7 @@ func transcriber() async throws {
         FileHandle.standardError.write("Downloading Apple's speech model for \(locale.identifier)…\n".data(using: .utf8)!)
         try await request.downloadAndInstall()
     }
-    for path in files {
+    for (path, scored) in runs {
         let url = URL(fileURLWithPath: path)
         let seconds = try duration(url)
         let file = try AVAudioFile(forReading: url)
@@ -58,8 +61,8 @@ func transcriber() async throws {
             await analyzer.cancelAndFinishNow()
         }
         let heard = try await text
-        emit(id(path), "Apple Speech (SpeechTranscriber)", heard.trimmingCharacters(in: .whitespacesAndNewlines),
-             Date().timeIntervalSince(started) * 1000, seconds)
+        if scored { emit(id(path), "Apple Speech (SpeechTranscriber)", heard.trimmingCharacters(in: .whitespacesAndNewlines),
+             Date().timeIntervalSince(started) * 1000, seconds) }
     }
 }
 
@@ -69,7 +72,7 @@ func recognizer() async throws {
     guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition else {
         fail("No on-device SFSpeechRecognizer for \(locale.identifier)")
     }
-    for path in files {
+    for (path, scored) in runs {
         let url = URL(fileURLWithPath: path)
         let seconds = try duration(url)
         let request = SFSpeechURLRecognitionRequest(url: url)
@@ -78,23 +81,34 @@ func recognizer() async throws {
         let started = Date()
         let heard: String = try await withCheckedThrowingContinuation { done in
             var finished = false
-            // On longer clips the final result is sometimes empty after full partial ones (macOS
-            // 26.6): the last partial stands in for it then.
-            var last = ""
+            // On macOS 26.6 this recognizer starts over after a pause in a longer clip: its partial
+            // results then hold only the new stretch, with no timestamps, and the final result only
+            // the last stretch, or nothing. So a partial much shorter than the one before, starting
+            // with another word, keeps the earlier text, and an empty final result falls back on the
+            // last partial.
+            var kept = "", current = ""
+            func restarted(_ new: String) -> Bool {
+                let (old, now) = (current.split(separator: " "), new.split(separator: " "))
+                return !old.isEmpty && !now.isEmpty && now.count * 2 < old.count && now.first != old.first
+            }
+            func whole(_ last: String) -> String {
+                (kept + " " + last).trimmingCharacters(in: .whitespaces)
+            }
             recognizer.recognitionTask(with: request) { result, error in
                 if finished { return }
                 if let result {
                     let text = result.bestTranscription.formattedString
-                    if !text.isEmpty { last = text }
-                    if result.isFinal { finished = true; done.resume(returning: text.isEmpty ? last : text) }
+                    if !text.isEmpty, restarted(text) { kept = whole(current) }
+                    if !text.isEmpty { current = text }
+                    if result.isFinal { finished = true; done.resume(returning: whole(current)) }
                 } else if let error {
                     finished = true
                     // "No speech detected" is an answer, not a failure.
-                    if (error as NSError).code == 1110 { done.resume(returning: last) } else { done.resume(throwing: error) }
+                    if (error as NSError).code == 1110 { done.resume(returning: whole(current)) } else { done.resume(throwing: error) }
                 }
             }
         }
-        emit(id(path), "Apple Speech (SFSpeechRecognizer)", heard, Date().timeIntervalSince(started) * 1000, seconds)
+        if scored { emit(id(path), "Apple Speech (SFSpeechRecognizer)", heard, Date().timeIntervalSince(started) * 1000, seconds) }
     }
 }
 

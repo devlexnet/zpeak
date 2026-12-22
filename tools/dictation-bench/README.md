@@ -28,7 +28,17 @@ These are read sentences, not dictated thoughts: no "um"s, false starts or "scra
 
 Both the reference and each system's text go through Whisper's normalizer (`whisper-normalizer`; English for English, basic otherwise), so punctuation, capitals and spellings like "Mr"/"mister" don't count, then [jiwer](https://github.com/jitsi/jiwer) computes the word error rate over all clips together. "Empty" counts clips with no words at all.
 
+The report gives each word error rate a 95 % bootstrap interval over the clips, and the interval of its difference from Zpeak's (Parakeet + Cleanup, or Whisper + Cleanup where Parakeet doesn't run) on the same clips: only a difference whose interval leaves out 0 is one these clips show.
+
 Speed from files is seconds of audio per second of work (× real time), each file decoded whole with the model already loaded and warmed, one system at a time; the per-clip median and 95th percentile are in milliseconds.
+
+## Known limits
+
+- **SFSpeechRecognizer starts over** after a pause in longer clips (macOS 26.6): its results then hold only the stretch after the pause, and its final result only the last stretch, or nothing. The runner keeps the earlier text when a result is much shorter than the one before and starts with another word, and counts "no speech detected" as no words. Without this it scored about 50 % on a first trial of 10 clips, which would be unfair to it.
+- **SpeechTranscriber has no Norwegian**, so the Norwegian table has no row for it.
+- **File mode decodes each clip whole.** Zpeak decodes phrase by phrase while you talk, so its accuracy in use can differ a little from file mode as well as its speed.
+- **Live mode hasn't been run yet**: it needs BlackHole, which wasn't installed when this was written. Check its first results by hand before trusting them.
+- `zpeak/Cargo.lock` is a copy of the app's, and `sherpa-onnx` is pinned to the app's version: the runner links the app's static speech library, which only fits that version. Copy the lock file again when the app's changes.
 
 ## Running it
 
@@ -37,7 +47,7 @@ Needs Xcode's command-line tools, Rust, and [uv](https://docs.astral.sh/uv/). Zp
 ```sh
 cd tools/dictation-bench
 uv run bench.py fetch en_us             # 290 MB, into data/ (not in git)
-uv run bench.py run en_us --limit 100   # about 2 minutes
+uv run bench.py run en_us --limit 100   # about 2 minutes; 6 more with Whisper
 uv run bench.py score en_us             # prints results/en_us/report.md
 ```
 
