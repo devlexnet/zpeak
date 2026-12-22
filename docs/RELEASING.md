@@ -2,7 +2,7 @@
 
 ## Before the first public release
 
-These are done once. Items marked **(owner)** need the repository owner, because they publish something or change repository settings.
+These are done once. After making the repository public, `scripts/after-public.sh` does the release environment (and moves the secrets into it), the `main` ruleset, private vulnerability reporting and Pages in one go; the About box, Dependabot and release immutability were set on 2026-12-22. Items marked **(owner)** need the repository owner, because they publish something or change repository settings.
 
 - [ ] Decide the open "Decide:" items in [SPEC.md](SPEC.md#open-items), at least the budget breaks.
 - [ ] **(owner)** Make the updater's signing key: run `scripts/updater-key.sh`. It makes the key pair, writes the public key into `src-tauri/tauri.conf.json`, stores the private key and its password as the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets, and asks you to back them up. Commit the config change. Without it the Release workflow refuses to draft a release, since whoever installed it could never update from inside Zpeak.
