@@ -10,7 +10,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutSt
 
 use crate::read_aloud::Skill;
 use crate::settings::{Store, Target};
-use crate::{dictation, instruction, mouse, read_aloud, skills};
+use crate::{dictation, instruction, mouse, power, read_aloud, skills};
 
 /// Keys without modifiers that Zpeak takes only while it needs them: Esc while dictating,
 /// and Return, Esc and 1–3 while an Instruction asks first.
@@ -62,6 +62,7 @@ pub fn dispatch(app: &AppHandle, target: Target, pressed: bool) {
         (Target::Dictation, false) => dictation::release(app),
         (Target::DictationOther, true) => dictation::press_other(app),
         (Target::DictationOther, false) => dictation::release(app),
+        (Target::Power, true) => power::toggle(app),
         _ => {}
     }
 }
@@ -129,14 +130,27 @@ pub fn set_hotkey(app: AppHandle, target: Target, accelerator: String) -> Result
 /// Registers or drops each Skill's Hotkey after a Skill switch or model changes.
 pub fn sync_skills(app: &AppHandle) {
     for (target, accelerator) in app.state::<Store>().get().hotkeys {
-        if matches!(target, Target::ReadAloud | Target::Dictation) {
-            continue;
+        if !matches!(target, Target::ReadAloud | Target::Dictation | Target::Power) {
+            sync(app, target, &accelerator);
         }
-        unbind(app, target, &accelerator);
-        if skills::target_on(app, target) {
-            if let Err(err) = bind(app, target, &accelerator) {
-                log::error!("could not register Hotkey {accelerator} for {target:?}: {err}");
-            }
+    }
+}
+
+/// Gives every Hotkey but the one for power back to other apps when Zpeak is turned off, and
+/// takes them again when it is turned on.
+pub fn sync_power(app: &AppHandle) {
+    for (target, accelerator) in app.state::<Store>().get().hotkeys {
+        if target != Target::Power {
+            sync(app, target, &accelerator);
+        }
+    }
+}
+
+fn sync(app: &AppHandle, target: Target, accelerator: &str) {
+    unbind(app, target, accelerator);
+    if skills::target_on(app, target) {
+        if let Err(err) = bind(app, target, accelerator) {
+            log::error!("could not register Hotkey {accelerator} for {target:?}: {err}");
         }
     }
 }
@@ -195,5 +209,6 @@ fn label(target: Target) -> &'static str {
         Target::Explain => "Explain",
         Target::Translate => "Translate",
         Target::DictationOther => "Dictation in your second language",
+        Target::Power => "Zpeak on or off",
     }
 }

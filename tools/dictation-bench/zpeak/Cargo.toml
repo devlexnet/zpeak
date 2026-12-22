@@ -1,0 +1,15 @@
+# Runs Zpeak's own speech recognition and Cleanup on WAV files for the Dictation benchmark
+# (../README.md). Kept outside Zpeak's crate, like tools/decision/rust: it links Zpeak, and
+# nothing here ships in the app.
+[package]
+name = "zpeak-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+zpeak = { path = "../../../src-tauri" }
+sherpa-onnx = "=2.0.1"
+serde_json = "1"
+
+[workspace]

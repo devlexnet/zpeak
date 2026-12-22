@@ -1,35 +1,58 @@
-# Publishes site/ to GitHub Pages when it changes on main. GitHub's free plan has no Pages for
-# private repositories, so the job is skipped until the repository is public; then turn Pages on
-# with "GitHub Actions" as the source (Settings → Pages).
+# Publishes the website to GitHub Pages: site/, with the Download button and releases.html filled in
+# from the published GitHub Releases (scripts/build-site.mjs). Runs when the site changes on main and
+# when a release is published, edited or removed. GitHub's free plan has no Pages for private
+# repositories, so the jobs are skipped until the repository is public; then turn Pages on with
+# "GitHub Actions" as the source (Settings → Pages).
 name: Website
 
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "scripts/build-site.mjs", ".github/workflows/pages.yml"]
+  release:
+    types: [published, edited, unpublished, deleted]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
+permissions: {}
 
 jobs:
-  deploy:
-    if: ${{ !github.event.repository.private }}
+  # A release event runs on the release's tag, which the github-pages environment refuses (it takes
+  # only main), and which may hold an older site. So it starts this workflow again, on main.
+  release:
+    if: ${{ github.event_name == 'release' && !github.event.repository.private }}
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run pages.yml --ref main
+
+  deploy:
+    if: ${{ github.event_name != 'release' && !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: true
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/build-site.mjs _site
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v5

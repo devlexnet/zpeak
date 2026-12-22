@@ -4,40 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-### Added
-
-- **Dictation languages**: add any of 100 languages in Settings → Dictation → Languages. Parakeet's 25 European languages, English among them, are built in; the rest (Norwegian, Japanese, Turkish and others) use OpenAI's Whisper, a 770 MB download. Choose the Dictation Hotkey's language in Settings or the menu-bar menu, or let it detect the language: it listens to your first seconds, so English stays as fast as before and Whisper takes over only for its languages. A second Hotkey (⌃⌥N) dictates in your second language.
-
-- **Corrections said aloud**: "Meet at 3, no wait, 4" types "Meet at 4" (numbers, days and months). "Scratch that" takes back the sentence before it, or erases the phrase just typed while you talk.
-- **Line breaks and lists**: "new line" and "new paragraph", and three or more sentences opened by "First", "Second", "Third" (or "Number one", …) become a numbered list.
-- **Writing style per app** in Settings → Dictation: Formal, Casual (no full stop at the end) or Very casual (also no capitals starting sentences), for Messages, Mail, Terminals and everything else. Messages starts as Casual, the rest as Formal.
-- **Names from the screen**: Dictation spells names and terms like the text around your cursor. It is read on your Mac when Dictation starts and never saved. Not in terminals that share no text, such as Ghostty.
-- **Learns words you correct**: fix a word Zpeak typed within about a minute and it joins your Vocabulary, with a hint saying so. Ordinary English words never do. English Dictations only.
-- Setup asks about both, and about tidying each Dictation with a local model in Ollama. A Model Provider gets the text around your cursor only if you turn on "Send nearby text too".
-- **Transcribe Again** in the menu-bar menu: the last Dictation with speech is kept in memory (never on disk, and only until the next one), so when it made no words or failed, you can transcribe it again instead of saying it all again. It tries Whisper too when it is downloaded. Failure hints point to it.
-
-### Changed
-
-- English questions end with a question mark even when said flat: "what is left to build" types "What is left to build?". A short sentence is also heard as a whole before typing, so a question cut by a pause keeps its sense.
-- Email and web addresses said aloud are written as addresses: "anna at example dot com" types anna@example.com, "example dot com slash docs" types example.com/docs.
-- While you dictate, the Listening Indicator keeps showing your last two sentences until you finish, instead of clearing at each pause as the words are typed.
-
-### Fixed
-
-- Dictation never ends with "Didn't catch that" while there was sound to hear without trying once more: when no words came out, all of the recording is decoded again before giving up, and if that makes no words either, the hint says so and that the recording is kept for Transcribe Again.
-- While you talk, the Listening Indicator warns "Hearing sound but no words" once two phrases in a row had sound but made no words, so you can stop and check the microphone instead of losing a long thought.
-- Steady talking, or talking over steady background sound, is no longer taken for silence and skipped: a phrase this loud is always decoded.
-- A failed Whisper download shows its error under the Whisper row in Settings → Dictation → Languages, where you pressed Download, instead of under the Skills further down.
-- History search finds "Tromsø" when you type "tromso", "Ærlend" for "aerlend" and "Straße" for "strasse", as it already found "café" for "cafe". Past entries are indexed again the first time History opens.
-- Starting and stopping Dictation without saying anything, or saying only the stop phrase, ends quietly instead of saying "Didn't catch that".
-- Dictation no longer refuses to type with "a key was still held down" when no key is: a modifier that macOS still reports as down but that hasn't changed for 2.5 s is taken as stuck. When a key really is held, the hint names it.
-- Dictation without the Accessibility permission no longer looks typed while nothing arrives: the text goes on the clipboard and the Indicator says why.
-- Cleanup no longer drops words that look like English fillers from other languages: Norwegian and Danish "er", Portuguese "um".
-- The Skills section no longer stops drawing its controls when it opens before Settings has loaded.
-
 ## [0.1.0] - not yet released
 
-First public release, for macOS on Apple Silicon. Read Aloud speaks American and British English, Spanish, French, Italian and Brazilian Portuguese; Dictation understands English.
+First public release, for macOS on Apple Silicon. Read Aloud speaks American and British English, Spanish, French, Italian and Brazilian Portuguese; Dictation understands about 100 languages, 25 of them with no extra download.
 
 ### Added
 
@@ -66,6 +35,19 @@ First public release, for macOS on Apple Silicon. Read Aloud speaks American and
 - Setup's last step asks whether Zpeak may check for a new version once a day.
 - Dictation waits for you to let go of ⌃, ⌥, ⇧ and ⌘ before it pastes, so the end of a held-Hotkey Dictation can't turn into another shortcut.
 - Dictation never drops what you said without saying so. Text it can't type goes on the clipboard, with a hint. If the microphone stops sending sound, Dictation finishes with what it heard. **Paste Last Dictation** in the menu types the last Dictation again; it's kept in memory only, even with History off.
+- **Dictation languages**: add any of 100 languages in Settings → Dictation → Languages. Parakeet's 25 European languages, English among them, are built in; the rest (Norwegian, Japanese, Turkish and others) use OpenAI's Whisper, a 770 MB download. Choose the Dictation Hotkey's language in Settings or the menu-bar menu, or let it detect the language: it listens to your first seconds, so English stays as fast as before and Whisper takes over only for its languages. A second Hotkey (⌃⌥N) dictates in your second language.
+- **Turn Zpeak off and on** with a Hotkey (⌃⌥Z), from the menu-bar menu or with the power key in the Console. Off, Zpeak never opens the microphone, Voice Phrases included, and its other Hotkeys go back to your apps; the menu-bar icon is struck through. A Dictation going on is typed first. It stays off, also after a restart, until you turn it on.
+- **Corrections said aloud**: "Meet at 3, no wait, 4" types "Meet at 4" (numbers, days and months). "Scratch that" takes back the sentence before it, or erases the phrase just typed while you talk.
+- **Line breaks and lists**: "new line" and "new paragraph", and three or more sentences opened by "First", "Second", "Third" (or "Number one", …) become a numbered list.
+- **Writing style per app** in Settings → Dictation: Formal, Casual (no full stop at the end) or Very casual (also no capitals starting sentences), for Messages, Mail, Terminals and everything else. Messages starts as Casual, the rest as Formal.
+- **Names from the screen**: Dictation spells names and terms like the text around your cursor. It is read on your Mac when Dictation starts and never saved. Not in terminals that share no text, such as Ghostty.
+- **Learns words you correct**: fix a word Zpeak typed within about a minute and it joins your Vocabulary, with a hint saying so. Ordinary English words never do. English Dictations only.
+- Setup asks about names from the screen and learning, and about tidying each Dictation on this Mac: with Zpeak's own language model (a 2.5 GB download, now also in Settings → Dictation) or one in Ollama. Off by default. A Model Provider gets the text around your cursor only if you turn on "Send nearby text too".
+- **Pronunciations in phonemes**: write them between slashes ("/ˈɔɪnəs/") when a sounds-like spelling doesn't get there.
+- **Transcribe Again** in the menu-bar menu, and in the Console for when a notch hides the icon: the last Dictation with speech is kept in memory (never on disk, and only until the next one), so when it made no words or failed, you can transcribe it again instead of saying it all again. It tries Whisper too when it is downloaded. Failure hints point to it.
+- **Questions**: English questions end with a question mark even when said flat: "what is left to build" types "What is left to build?". A short sentence is also heard as a whole before typing, so a question cut by a pause keeps its sense.
+- **Addresses**: email and web addresses said aloud are written as such: "anna at example dot com" types anna@example.com, "example dot com slash docs" types example.com/docs.
+- While you dictate, the Listening Indicator shows your last two sentences.
 
 ### Skills
 

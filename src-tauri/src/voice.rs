@@ -25,6 +25,8 @@ pub struct Voice {
     dir: std::path::PathBuf,
     /// Read at the first British sentence, and dropped with the Voice when idle.
     british: std::sync::OnceLock<Result<british::Lexicon, String>>,
+    /// The US lexicon with its phonemes, read at the first Pronunciation in phonemes.
+    american: std::sync::OnceLock<Result<british::Lexicon, String>>,
     /// The phonemes Kokoro knows; others are dropped before it sees them.
     tokens: HashSet<char>,
 }
@@ -70,6 +72,7 @@ impl Voice {
             lexicon,
             dir,
             british: std::sync::OnceLock::new(),
+            american: std::sync::OnceLock::new(),
             tokens,
         })
     }
@@ -125,15 +128,23 @@ impl Voice {
         }
     }
 
-    /// Speaks English `text` with a British Voice: British phonemes from Kokoro's British
-    /// lexicon, through the one loaded model.
-    pub fn speak_british<F>(&self, lexicon: &british::Lexicon, text: &str, speaker: i32, speed: f32, mut on_audio: F)
-    where
+    /// Speaks English `text` with the phonemes of `lexicon`, through the one loaded model: for a
+    /// British Voice, and for text with a Pronunciation in phonemes (`marks`, see
+    /// `pronounce::marked`).
+    pub fn speak_by_lexicon<F>(
+        &self,
+        lexicon: &british::Lexicon,
+        text: &str,
+        marks: &[String],
+        speaker: i32,
+        speed: f32,
+        mut on_audio: F,
+    ) where
         F: FnMut(&[f32]) -> bool + 'static,
     {
         for chunk in chunks(text) {
             let spoken = pronounce::respell(&chunk, |w| lexicon.contains(w));
-            for sentence in lexicon.sentences(&spoken) {
+            for sentence in lexicon.sentences(&spoken, marks) {
                 if !self.speak_phonemes(&sentence, speaker, speed, &mut on_audio) {
                     return;
                 }
@@ -144,9 +155,25 @@ impl Voice {
     /// The British lexicon, read the first time a British Voice speaks.
     pub fn british(&self) -> Result<&british::Lexicon, String> {
         self.british
-            .get_or_init(|| british::Lexicon::load(&self.dir))
+            .get_or_init(|| british::Lexicon::load(&self.dir, british::LEXICON))
             .as_ref()
             .map_err(Clone::clone)
+    }
+
+    /// The US lexicon's phonemes, for American text with a Pronunciation in phonemes.
+    pub fn american(&self) -> Result<&british::Lexicon, String> {
+        self.american
+            .get_or_init(|| british::Lexicon::load(&self.dir, british::AMERICAN))
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
+    /// Speaks `phonemes` as they are, for hearing a Pronunciation before it is saved.
+    pub fn speak_sounds<F>(&self, phonemes: &str, speaker: i32, speed: f32, mut on_audio: F)
+    where
+        F: FnMut(&[f32]) -> bool + 'static,
+    {
+        self.speak_phonemes(phonemes, speaker, speed, &mut on_audio);
     }
 
     /// Speaks one sentence of phonemes, cut to Kokoro's limit. False once `on_audio` asks to stop.

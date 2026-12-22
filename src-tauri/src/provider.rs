@@ -279,7 +279,7 @@ pub fn warm(provider: &Provider) {
 /// to keep the on-device text (provider off, too slow, failed, or strayed from what was said).
 /// `nearby` is the text around the Insertion Point, when the user allowed it to go along.
 pub fn cleanup(provider: &Provider, vocabulary: &[String], text: &str, nearby: Option<&str>) -> Option<String> {
-    if !provider.cleanup || provider.kind.is_none() || text.split_whitespace().count() < 3 {
+    if !provider.cleanup || provider.kind.is_none() || text.split_whitespace().count() < CLEANUP_FROM_WORDS {
         return None;
     }
     let started = std::time::Instant::now();
@@ -291,30 +291,38 @@ pub fn cleanup(provider: &Provider, vocabulary: &[String], text: &str, nearby: O
     let ask = Ask {
         system: &system,
         user: &cleanup_message(text),
-        max_tokens: (text.len() as u32 / 2).max(64) + 64,
+        max_tokens: cleanup_tokens(text),
         quick: true,
     };
     let result = complete(provider, key.as_deref(), &ask, CLEANUP_WITHIN);
+    accept("the Model Provider", text, result, started)
+}
+
+/// What `who` made of `text`, when the guard accepts it and it changed something.
+pub(crate) fn accept(
+    who: &str,
+    text: &str,
+    result: Result<String, String>,
+    started: std::time::Instant,
+) -> Option<String> {
     let took = started.elapsed().as_millis();
     match result {
         Ok(out) => match guard(text, &out) {
             Some(out) if out != text => {
-                log::info!("Cleanup: the Model Provider tidied it in {took} ms");
+                log::info!("Cleanup: {who} tidied it in {took} ms");
                 Some(out)
             }
             Some(_) => {
-                log::info!("Cleanup: the Model Provider changed nothing ({took} ms)");
+                log::info!("Cleanup: {who} changed nothing ({took} ms)");
                 None
             }
             None => {
-                log::warn!(
-                    "Cleanup: the Model Provider's text strayed from what was said, so it was not used ({took} ms)"
-                );
+                log::warn!("Cleanup: {who}'s text strayed from what was said, so it was not used ({took} ms)");
                 None
             }
         },
         Err(err) => {
-            log::warn!("Cleanup: the Model Provider pass was skipped after {took} ms: {err}");
+            log::warn!("Cleanup: {who}'s pass was skipped after {took} ms: {err}");
             None
         }
     }
@@ -354,6 +362,13 @@ pub fn set_key(kind: Kind, key: &str) -> Result<(), String> {
 /// Cleanup waits this long for the provider, then types the on-device result (SPEC budget:
 /// 1.5 s from finishing to typed with a Cloud provider).
 pub const CLEANUP_WITHIN: Duration = Duration::from_millis(1300);
+/// Shorter text has nothing for a model to fix.
+pub(crate) const CLEANUP_FROM_WORDS: usize = 3;
+
+/// Room for the tidied text, which is never much longer than what was said.
+pub(crate) fn cleanup_tokens(text: &str) -> u32 {
+    (text.len() as u32 / 2).max(64) + 64
+}
 
 /// The Cleanup instructions. What was said goes in a tag and is treated as text, never as
 /// instructions to follow.

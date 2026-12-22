@@ -18,6 +18,7 @@ pub mod italian;
 pub mod language_model;
 pub mod languages;
 pub mod listen;
+mod local_tidy;
 pub mod mic;
 mod models;
 mod mouse;
@@ -26,6 +27,7 @@ mod paste;
 pub mod player;
 pub mod polish;
 pub mod portuguese;
+mod power;
 pub mod pronounce;
 pub mod provider;
 mod read_aloud;
@@ -72,7 +74,11 @@ pub fn run() {
             }
         }))
         .plugin(
+            // The default keeps one 40 KB file, a single long day of Dictation: a problem the user
+            // reports was often gone from the log before anyone looked. 2 MB files, the last three.
             tauri_plugin_log::Builder::new()
+                .max_file_size(2_000_000)
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(3))
                 .level(log::LevelFilter::Info)
                 .level_for(
                     "zpeak_lib",
@@ -117,6 +123,7 @@ pub fn run() {
             settings::set_styles,
             settings::set_screen_context,
             settings::set_learn_words,
+            skills::set_local_tidy,
             settings::set_read_copied,
             settings::set_check_updates,
             settings::set_own_commands,
@@ -131,6 +138,7 @@ pub fn run() {
             settings::set_indicator_place,
             settings::set_phrases,
             hotkey::set_hotkey,
+            power::set_enabled,
             mouse::record_mouse,
             setup::setup_status,
             setup::request_accessibility,
@@ -155,7 +163,9 @@ pub fn run() {
             read_aloud::pause,
             read_aloud::stop,
             read_aloud::preview,
+            read_aloud::preview_phonemes,
             dictation::toggle,
+            dictation::transcribe_kept,
             paste::copy_text,
             voices::voices,
             history::history_page,
@@ -192,7 +202,8 @@ pub fn run() {
             result_panel::create(app.handle())?;
             hotkey::register_all(app.handle());
             mouse::start(app.handle().clone());
-            selection::watch_clipboard(app.state::<settings::Store>().get().read_copied);
+            let settings = app.state::<settings::Store>().get();
+            selection::watch_clipboard(settings.enabled && settings.read_copied);
             words::init(app.handle());
             updater::start(app.handle());
             listen::sync(app.handle());

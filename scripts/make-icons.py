@@ -47,6 +47,15 @@ render(1024, plate).save("src-tauri/icons/app-icon.png")
 # speed lines, or they vanish at menu-bar size.
 render(44, lambda d, s: glyph(d, 0.5 * s, 8.5 * s, 0.36 * s, (0, 0, 0, 255), 5)).save("src-tauri/icons/tray.png")
 
+# Off: the same Z, struck through, with a clear edge so the stroke reads against it.
+def off(d, s):
+    glyph(d, 0.5 * s, 8.5 * s, 0.36 * s, (0, 0, 0, 255), 5)
+    for width, color in ((8, (0, 0, 0, 0)), (3, (0, 0, 0, 255))):
+        d.line([(9 * s, 4 * s), (35 * s, 36 * s)], fill=color, width=round(width * s))
+
+
+render(44, off).save("src-tauri/icons/tray-off.png")
+
 # Tray states (SPEC → Tray icon), a few frames each, cycled by tray.rs.
 # Speaking: the speed lines pulse like a level meter, each a step behind the one above.
 LEVELS = [1.0, 0.55, 0.8, 0.35]

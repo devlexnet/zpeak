@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::mic::Mic;
 use crate::settings::{Phrases, Store};
 use crate::skills::{self, Skill};
-use crate::{dictation, models, read_aloud};
+use crate::{dictation, models, power, read_aloud};
 
 pub const KEYWORDS_DIR: &str = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01";
 const MODEL: &str = "epoch-12-avg-2-chunk-16-left-64.int8.onnx";
@@ -31,9 +31,9 @@ const SILENT: Duration = Duration::from_secs(3);
 #[derive(Default)]
 pub struct Listener(Mutex<Option<Arc<AtomicBool>>>);
 
-/// Starts or stops listening to match the Voice Phrases switch and its model.
+/// Starts or stops listening to match the Voice Phrases switch, its model and the off switch.
 pub fn sync(app: &AppHandle) {
-    let want = skills::on(app, Skill::VoicePhrases);
+    let want = power::on(app) && skills::on(app, Skill::VoicePhrases);
     let listener = app.state::<Listener>();
     let mut running = listener.0.lock().unwrap();
     match (want, running.is_some()) {

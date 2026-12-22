@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::download::{self, Archive, DECISION, KEYWORDS, LANGUAGE, LANGUAGE_ID, WHISPER};
 use crate::settings::{Skills, Store, Target, Translation};
 use crate::summarize::Length;
-use crate::{hotkey, listen, models, translate};
+use crate::{hotkey, listen, models, power, translate};
 
 /// A model a Skill downloads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, serde::Deserialize)]
@@ -88,14 +88,18 @@ pub enum Skill {
     VoicePhrases,
 }
 
-/// Whether a Hotkey's target is on. Read Aloud and Dictation always are.
+/// Whether a Hotkey's target is on. While Zpeak is on, Read Aloud and Dictation always are;
+/// while it is off, only the Hotkey that turns it on again is.
 pub fn target_on(app: &AppHandle, target: Target) -> bool {
+    if target != Target::Power && !power::on(app) {
+        return false;
+    }
     match target {
         Target::Summarize => on(app, Skill::Summarize),
         Target::Explain => on(app, Skill::Explain),
         Target::Translate => on(app, Skill::Translate),
         Target::DictationOther => app.state::<Store>().get().languages.len() > 1,
-        Target::ReadAloud | Target::Dictation => true,
+        Target::ReadAloud | Target::Dictation | Target::Power => true,
     }
 }
 
@@ -142,12 +146,15 @@ pub struct Status {
     pub downloading: Vec<Progress>,
     pub translation: Translation,
     pub languages: Vec<LanguageStatus>,
+    /// Dictation's model pass on the Language Model.
+    pub local_tidy: bool,
 }
 
 #[tauri::command]
 pub fn skills_status(app: AppHandle) -> Status {
     let settings = app.state::<Store>().get();
     Status {
+        local_tidy: settings.local_tidy,
         switches: settings.skills,
         summary_length: settings.summary_length,
         language_installed: installed(&app, Model::Language),
@@ -179,6 +186,21 @@ pub fn set_skills(app: AppHandle, skills: Skills) -> Status {
     log::info!("Skills: {skills:?}");
     hotkey::sync_skills(&app);
     listen::sync(&app);
+    changed(&app)
+}
+
+/// Turning it on turns the Language Model on too; the web view starts the download if needed.
+#[tauri::command]
+pub fn set_local_tidy(app: AppHandle, on: bool) -> Status {
+    app.state::<Store>().update(|s| {
+        s.local_tidy = on;
+        s.skills.language_model |= on;
+    });
+    log::info!(
+        "Cleanup: tidying with the Language Model {}",
+        if on { "on" } else { "off" }
+    );
+    hotkey::sync_skills(&app);
     changed(&app)
 }
 

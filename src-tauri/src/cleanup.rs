@@ -520,11 +520,19 @@ fn drop_fillers(tokens: Vec<Token>, changes: &mut Vec<Change>) -> Vec<Token> {
 }
 
 /// Drops immediate repeats: "the, the review" → "the review".
+/// Words that never end a phrase, so said twice across a comma they are a stutter ("the, the",
+/// "I, I think"). Any other word repeated across a comma is kept: "who wrote it, it is known"
+/// (found by the Dictation benchmark, tools/dictation-bench).
+const LEADING: &[&str] = &[
+    "a", "an", "and", "but", "he", "i", "my", "of", "or", "our", "she", "the", "their", "they", "to", "we", "your",
+];
+
 fn drop_stutters(tokens: Vec<Token>, changes: &mut Vec<Change>) -> Vec<Token> {
     let mut out: Vec<Token> = Vec::with_capacity(tokens.len());
     for t in tokens {
         if let Some(prev) = out.last_mut() {
-            if !t.word.is_empty() && prev.key() == t.key() && !prev.ends_sentence() {
+            let across_comma = prev.trail.contains(',') && !LEADING.contains(&prev.key().as_str());
+            if !t.word.is_empty() && prev.key() == t.key() && !prev.ends_sentence() && !across_comma {
                 changes.push(Change::Repeat { word: t.word });
                 prev.trail = t.trail;
                 continue;
@@ -789,6 +797,16 @@ mod tests {
     fn leaves_clean_text_alone() {
         let text = "Hey team, quick update on the scaffold. The tray icon works.";
         assert_eq!(clean_plain(text), text);
+    }
+
+    #[test]
+    fn keeps_a_word_repeated_across_a_comma_that_can_end_a_phrase() {
+        assert_eq!(
+            clean_plain("While no one knows who wrote it, it is known."),
+            "While no one knows who wrote it, it is known."
+        );
+        assert_eq!(clean_plain("I, I think so."), "I think so.");
+        assert_eq!(clean_plain("Put it in the, the box."), "Put it in the box.");
     }
 
     #[test]

@@ -21,11 +21,15 @@ pub enum Target {
     Translate,
     /// Dictation in the user's second language (SPEC → Languages); on while there is one.
     DictationOther,
+    /// Turns Zpeak off and on (SPEC → Off switch); the one Hotkey that works while it is off.
+    Power,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Off: no microphone, and no Hotkeys but the one that turns Zpeak on again.
+    pub enabled: bool,
     pub hotkeys: Vec<(Target, String)>,
     pub vocabulary: Vec<String>,
     /// Read Aloud speed, 1.0 = natural.
@@ -74,6 +78,8 @@ pub struct Settings {
     pub screen_context: bool,
     /// Add a word the user corrects after Dictation typed it to the Vocabulary.
     pub learn_words: bool,
+    /// Tidy Dictation with this Mac's Language Model, when no Model Provider does it.
+    pub local_tidy: bool,
 }
 
 /// A corner or edge of the screen's usable area (inside the menu bar and the Dock).
@@ -163,6 +169,7 @@ impl Default for Skills {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            enabled: true,
             hotkeys: vec![
                 (Target::ReadAloud, "Control+Alt+KeyR".into()),
                 (Target::Dictation, "Control+Alt+KeyS".into()),
@@ -170,6 +177,7 @@ impl Default for Settings {
                 (Target::Explain, "Control+Alt+KeyX".into()),
                 (Target::Translate, "Control+Alt+KeyL".into()),
                 (Target::DictationOther, "Control+Alt+KeyN".into()),
+                (Target::Power, "Control+Alt+KeyZ".into()),
             ],
             vocabulary: vec!["Zpeak".into()],
             speed: 1.0,
@@ -196,6 +204,7 @@ impl Default for Settings {
             styles: crate::polish::Styles::default(),
             screen_context: true,
             learn_words: true,
+            local_tidy: false,
         }
     }
 }
@@ -345,6 +354,11 @@ pub fn set_pronunciations(store: tauri::State<'_, Store>, entries: Vec<Pronuncia
             "\"{}\" has symbols Read Aloud can't match yet. Use letters, digits and spaces.",
             bad.word.trim()
         ));
+    }
+    for p in &entries {
+        if let Some(ipa) = crate::pronounce::in_phonemes(&p.say) {
+            crate::pronounce::phonemes(ipa, false).map_err(crate::pronounce::unknown)?;
+        }
     }
     let entries = entries
         .into_iter()
@@ -510,7 +524,7 @@ pub async fn test_provider(provider: crate::provider::Provider) -> Result<u64, S
 #[tauri::command]
 pub fn set_read_copied(store: tauri::State<'_, Store>, on: bool) {
     store.update(|s| s.read_copied = on);
-    crate::selection::watch_clipboard(on);
+    crate::selection::watch_clipboard(on && store.get().enabled);
 }
 
 #[tauri::command]
@@ -569,6 +583,7 @@ mod tests {
         assert_eq!(s.hotkey(Target::Dictation), Some("Mouse4"));
         assert_eq!(s.vocabulary, ["Zpeak"]);
         assert!(s.set_up);
+        assert!(s.enabled, "an update never turns Zpeak off");
         assert_eq!(s.microphone, None);
         assert_eq!(s.voice, "af_heart");
         assert_eq!(s.volume, 1.0);
@@ -590,7 +605,8 @@ mod tests {
         assert_eq!(s.hotkey(Target::Summarize), None);
         assert_eq!(s.hotkey(Target::Explain), Some("Control+Alt+KeyX"));
         assert_eq!(s.hotkey(Target::DictationOther), Some("Control+Alt+KeyN"));
-        assert_eq!(s.hotkeys.len(), 5);
+        assert_eq!(s.hotkey(Target::Power), Some("Control+Alt+KeyZ"));
+        assert_eq!(s.hotkeys.len(), 6);
     }
 
     #[test]

@@ -9,6 +9,9 @@
     <div class="chassis">
       <header class="titlebar" data-tauri-drag-region>
         <span class="wordmark" data-tauri-drag-region>ZPEAK</span>
+        <button id="power" class="power" role="switch" aria-checked="true" aria-label="Zpeak on">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M7.2 6.6a7.5 7.5 0 1 0 9.6 0" /></svg>
+        </button>
         <nav class="softkeys" aria-label="Views">
           <button data-view="history">History</button>
           <button data-view="pronunciations">Pronunciations</button>
@@ -68,6 +71,10 @@
             <option value="it">Italian</option>
             <option value="pt">Portuguese</option>
           </select>
+          <div class="engraved voice-label" data-for="dictate">
+            <span>Last recording</span>
+            <button class="key sample" id="transcribe-again" title="Transcribe the last recording again into the text box" tabindex="-1">Transcribe</button>
+          </div>
         </aside>
 
         <main class="right">
@@ -148,7 +155,7 @@
             </header>
             <form class="say-form" id="say-form">
               <input id="say-word" placeholder="Word, e.g. Zpeak" autocomplete="off" spellcheck="false" required />
-              <input id="say-as" placeholder="Sounds like" autocomplete="off" spellcheck="false" required />
+              <input id="say-as" placeholder="Sounds like, or /phonemes/" autocomplete="off" spellcheck="false" required />
               <label class="check" title="Only match this exact capitalisation"><input type="checkbox" id="say-case" /> Match case</label>
               <button type="button" id="say-try" aria-label="Hear it">▶</button>
               <button type="submit" id="say-save">Add</button>
@@ -240,6 +247,10 @@
                 <input type="checkbox" id="learn-words" />
               </label>
               <div class="row">
+                <span>Tidy with the local language model <span class="sub" id="tidy-sub"></span></span>
+                <span class="model" id="tidy-control"></span>
+              </div>
+              <div class="row">
                 <span>Writing style <span class="sub">Formal: as you say it. Casual: no full stop at the end. Very casual: also no capitals starting sentences</span></span>
               </div>
               <label class="row">
@@ -310,7 +321,7 @@
                 </select>
               </label>
               <div class="row">
-                <span>Local language model <span class="sub">writes summaries and explains · <span id="lm-size"></span></span></span>
+                <span>Local language model <span class="sub">writes summaries, explains, and tidies Dictation if you turn that on · <span id="lm-size"></span></span></span>
                 <span class="model" id="lm-control"></span>
               </div>
               <div class="confirm" id="lm-off-confirm" hidden>
@@ -330,7 +341,7 @@
                 <span>Voice Phrases <span class="sub">say a phrase instead of pressing a Hotkey · <span id="kw-size"></span></span></span>
                 <span class="model" id="kw-control"></span>
               </div>
-              <p class="muted">While Voice Phrases are on, Zpeak listens to the microphone all the time for these phrases, on this Mac only; nothing is saved or sent. macOS shows the microphone as in use, and a Bluetooth headset may switch to its call sound.</p>
+              <p class="muted">While Voice Phrases are on, Zpeak listens to the microphone all the time for these phrases, on this Mac only; nothing is saved or sent. macOS shows the microphone as in use, and a Bluetooth headset may switch to its call sound. Turn Zpeak off (<kbd data-key="power"></kbd>) to release the microphone for a while.</p>
               <form id="phrases-form">
                 <label class="row"><span>Start Dictation</span><input id="phrase-start" autocomplete="off" spellcheck="false" /></label>
                 <label class="row"><span>Finish Dictation or stop reading</span><input id="phrase-stop" autocomplete="off" spellcheck="false" /></label>
@@ -449,6 +460,7 @@
                   </ul>
                   <p>This window, the Console, does the same with its own text box: Play reads it, and Record dictates into it. Its text is not saved.</p>
                   <p>Skills add more: a summary or an explanation of what you mark, and Commands you speak. See Skills.</p>
+                  <p>To stop Zpeak for a while, turn it off with <kbd data-key="power"></kbd>, with Turn Zpeak Off in the menu-bar menu, or with the power key at the top of the Console. While it is off, Zpeak never opens the microphone, so macOS no longer shows it as in use, and its other Hotkeys go back to your apps. A Dictation you are in the middle of is typed first. Zpeak stays off, also after a restart, until you turn it on the same way.</p>
                   <p>Change Hotkeys, the Voice, the microphone and Vocabulary in Settings. Set Up Zpeak… in the menu bar runs the first-launch steps again.</p>
                 </article>
                 <article data-page="skills" hidden>
@@ -475,6 +487,7 @@
                   <p>"Play reads" under the Voice sets what Play does with the text box: read it as written, as a Summary, Explained, or Translated. The result shows on the screen while it is spoken; click it to get back to your text.</p>
                   <h4>The local language model</h4>
                   <p>Better summaries and Explain use Qwen3 4B, a language model that runs on this Mac. It is a 2.5 GB download, made when you turn it on, and uses about 1.5 GB of memory while in use. Turning it off offers to delete it.</p>
+                  <p>It can also tidy each Dictation when you finish: turn on <b>Tidy with the local language model</b> in Settings → Dictation. It fixes false starts ("on Tuesday, no, Wednesday") and some misheard words, and is left out when it takes over 1.3 s or strays from what you said.</p>
                 </article>
                 <article data-page="faq" hidden>
                   <h3>FAQ</h3>
@@ -496,10 +509,13 @@
                   <h4>Read Aloud or Dictation stopped working after an update</h4>
                   <p>macOS can forget Zpeak's Accessibility permission when Zpeak is replaced, for example by a version built on another Mac or one from before 0.1.0. Open System Settings → Privacy &amp; Security → Accessibility, remove Zpeak with the minus button, and add it again from Applications.</p>
                   <h4>Dictation types nothing, or says "Didn't catch that"</h4>
+                  <p>Your words may still be there: choose <strong>Transcribe Again</strong> from the menu-bar menu, or, if a notch hides Zpeak's icon, open Zpeak from Applications, switch to Dictation and press <strong>Transcribe</strong> next to Last recording. The text goes into the Console's text box. Zpeak keeps the last recording in memory until the next one or until it quits.</p>
                   <p>With a laptop's lid closed, its built-in microphone records only silence. Automatic picks a headset instead; if you chose the built-in mic in Settings, switch to Automatic or your headset.</p>
                   <p>If the text didn't land where you wanted it, for example because another window took the focus, choose <strong>Paste Last Dictation</strong> from Zpeak's menu-bar menu. Zpeak keeps the last Dictation in memory until it quits, even with History off. When Zpeak can't type at all, it puts the text on the clipboard and says so: press ⌘V. If the microphone stops sending sound, Dictation stops and types what it heard until then.</p>
                   <h4>Read Aloud doesn't read text in my terminal</h4>
                   <p>Terminals don't share their Selection through Accessibility. In Ghostty, Zpeak reads Ghostty's own selection. Programs that draw their own selection inside the terminal, such as tmux with the mouse on, need Shift+drag to make a selection Ghostty knows about, or turn on <b>Read what I just copied</b> in Settings → Read Aloud: when nothing is marked, Read Aloud then reads what the terminal copied in the last 10 seconds. iTerm2 is not supported yet.</p>
+                  <h4>Zpeak does nothing at all</h4>
+                  <p>It may be turned off: its menu-bar icon is then struck through, and the Console says Off. Press <kbd data-key="power"></kbd>, or choose Turn Zpeak On in the menu-bar menu.</p>
                   <h4>A Hotkey moves windows instead</h4>
                   <p>Window managers such as Rectangle use many ⌃⌥ keys. Zpeak's defaults avoid Rectangle's, but if a Hotkey still clashes, set a new one in Settings. A side mouse button works too.</p>
                   <h4>"Open Setup to download the speech model"</h4>
@@ -514,7 +530,7 @@
                 </article>
                 <article data-page="pron" hidden>
                   <h3>Pronunciations</h3>
-                  <p>A Pronunciation tells Read Aloud how to say a word or name. Write how it sounds in ordinary letters: "Zpeak" as "speak", "Øines" as "Oy ness". Press ▶ to hear it before you add it. The word can hold letters, digits, spaces and apostrophes; words with symbols, such as "C#", can't be matched yet.</p>
+                  <p>A Pronunciation tells Read Aloud how to say a word or name. Write how it sounds in ordinary letters: "Zpeak" as "speak", "Øines" as "Oy ness". Press ▶ to hear it before you add it. When ordinary letters don't get there, write phonemes between slashes, as dictionaries do: "/ˈɔɪnəs/". The word can hold letters, digits, spaces and apostrophes; words with symbols, such as "C#", can't be matched yet.</p>
                   <ul>
                     <li>Only whole words match: "Zpeak" changes "Zpeak's" but not "Zpeaks".</li>
                     <li>Capitals don't matter unless you tick Match case, for words like "US" and "us".</li>
@@ -533,7 +549,7 @@
                 </article>
                 <article data-page="privacy" hidden>
                   <h3>Privacy and data</h3>
-                  <p>Audio is never saved: only the last Dictation's recording stays in memory, until the next one, for Transcribe Again in the menu-bar menu. What you read aloud, and its summaries and explanations, are never saved. Commands are never kept in History. With Voice Phrases on, the microphone is open all the time, but what it hears is only checked for the phrases and never kept. To spell names, Zpeak reads the text around your cursor when Dictation starts, and to learn a word you correct it reads the same text box again within about a minute; neither is ever saved, except the corrected word in your Vocabulary, and both can be turned off in Settings. Contacts is read only when a Command names someone to email, for their address, and nothing from it is kept. Zpeak works offline unless you set a Model Provider in Settings: with Ollama everything still stays on this Mac; with Anthropic or another online provider, each Dictation (when Tidy Dictation is on), the text around your cursor (only when you also turn on Send nearby text) and what you ask to summarize or explain (when Answer is on) is sent to that provider under its own privacy terms. Your API key stays in the macOS Keychain.</p>
+                  <p>Audio is never saved: only the last Dictation's recording stays in memory, until the next one, for Transcribe Again in the menu-bar menu and the Console. What you read aloud, and its summaries and explanations, are never saved. Commands are never kept in History. With Voice Phrases on, the microphone is open all the time, but what it hears is only checked for the phrases and never kept. To spell names, Zpeak reads the text around your cursor when Dictation starts, and to learn a word you correct it reads the same text box again within about a minute; neither is ever saved, except the corrected word in your Vocabulary, and both can be turned off in Settings. Contacts is read only when a Command names someone to email, for their address, and nothing from it is kept. Zpeak works offline unless you set a Model Provider in Settings: with Ollama everything still stays on this Mac; with Anthropic or another online provider, each Dictation (when Tidy Dictation is on), the text around your cursor (only when you also turn on Send nearby text) and what you ask to summarize or explain (when Answer is on) is sent to that provider under its own privacy terms. Your API key stays in the macOS Keychain.</p>
                   <p>Every Skill runs on this Mac. Nothing you mark, say or read is sent anywhere; the network is used only to download models and, once a day unless you turn it off in Settings → Updates, to ask GitHub whether a newer Zpeak is out.</p>
                   <p>History is off unless you turn it on in Settings. Then it keeps each Dictation's text, time, the app it went into, and what Cleanup changed, for as long as you choose. Pronunciations record how often each one is used.</p>
                   <p>Zpeak keeps its data here:</p>

@@ -17,6 +17,9 @@ import "./selection";
 type Status = "ready" | "speaking" | "paused" | "listening" | "working";
 type View = "panel" | "history" | "pronunciations" | "commands" | "voices" | "settings" | "help";
 
+/** The readout at rest: Zpeak can be turned off (its Hotkey, the menu bar or the power key). */
+const readout = () => (status === "ready" && settings && !settings.enabled ? "Off" : READOUT[status]);
+
 const READOUT: Record<Status, string> = {
   ready: "Ready",
   speaking: "Reading aloud…",
@@ -70,6 +73,11 @@ const keyOf = (t: Target) => {
 function placeholder() {
   const read = keyOf("read_aloud");
   const dictate = keyOf("dictation");
+  if (!settings.enabled) {
+    const key = keyOf("power");
+    tape.placeholder = `Zpeak is off: it doesn't listen, and its other Hotkeys do nothing. Turn it on with the power key above${key ? ` or ${key}` : ""}.`;
+    return;
+  }
   tape.placeholder =
     document.body.dataset.mode === "dictate"
       ? `Press Record and talk: your words are typed here. In any other app, ${dictate} dictates where the cursor is.`
@@ -83,7 +91,7 @@ function setMode(mode: "read" | "dictate") {
     b.setAttribute("aria-checked", String(b.dataset.mode === mode));
   }
   for (const b of document.querySelectorAll<HTMLButtonElement>(".transport [data-for]")) {
-    b.disabled = b.dataset.for !== mode;
+    b.disabled = b.dataset.for !== mode || !settings.enabled;
   }
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>(".mode")) {
@@ -92,7 +100,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>(".mode")) {
 
 function flash(text: string) {
   $("readout-text").textContent = text;
-  setTimeout(() => ($("readout-text").textContent = READOUT[status]), 1800);
+  setTimeout(() => ($("readout-text").textContent = readout()), 1800);
 }
 
 $("play").addEventListener("click", () => {
@@ -111,6 +119,35 @@ record.addEventListener("click", () => {
   if (status !== "listening") tape.focus();
   invoke("toggle");
 });
+// Transcribe Again types into the text box too; the menu types it where the cursor is.
+const again = $("transcribe-again");
+again.addEventListener("mousedown", (e) => e.preventDefault());
+again.addEventListener("click", () => {
+  clearResult();
+  tape.focus();
+  invoke("transcribe_kept");
+});
+
+// ── Power ────────────────────────────────────────────────────────────────
+
+const power = $("power");
+power.addEventListener("click", () => invoke("set_enabled", { on: !settings.enabled }));
+// Also when the Hotkey or the menu bar turned it off.
+listen("power", () => reload());
+
+function renderReadout() {
+  $("readout-text").textContent = readout();
+  $("status-text").textContent = readout();
+}
+
+function renderPower() {
+  const on = settings.enabled;
+  document.body.dataset.power = on ? "on" : "off";
+  power.setAttribute("aria-checked", String(on));
+  power.title = `${on ? "Turn Zpeak off: no microphone, no Hotkeys" : "Turn Zpeak on"}${keyOf("power") ? ` · ${keyOf("power")}` : ""}`;
+  setMode((document.body.dataset.mode as "read" | "dictate") ?? "read");
+  renderReadout();
+}
 
 // ── Status, clock and meters ─────────────────────────────────────────────
 
@@ -121,8 +158,7 @@ listen<Status>("console-status", ({ payload }) => {
   const was = status;
   status = payload;
   document.body.dataset.status = status;
-  $("readout-text").textContent = READOUT[status];
-  $("status-text").textContent = READOUT[status];
+  renderReadout();
   if (status === "ready") clockHeld = clockStart = 0;
   else if (status === "paused") clockHeld += performance.now() - clockStart;
   else if (was === "ready" || was === "paused") clockStart = performance.now();
@@ -312,6 +348,7 @@ async function start() {
   document.addEventListener("settings-changed", () => {
     fillVoices(voice, voices, false);
     hotkeyHints();
+    renderPower();
   });
   microphonePicker($<HTMLSelectElement>("mic"));
 

@@ -40,6 +40,7 @@ interface Status {
   downloading: { model: Model; read: number; total: number }[];
   translation: Translation;
   languages: { language: Lang; name: string; installed: boolean; size: number }[];
+  local_tidy: boolean;
 }
 
 let status: Status;
@@ -60,8 +61,33 @@ async function set(change: Partial<Switches>) {
   render();
 }
 
+/** Dictation's model pass on this Mac: a download button, its progress, or its switch. */
+function tidyControl() {
+  const el = $("tidy-control");
+  const provider = !!settings?.provider.kind && settings.provider.cleanup;
+  $("tidy-sub").textContent = provider
+    ? "your Model Provider does this now; turn off its Tidy Dictation to use this instead"
+    : "fixes false starts and misheard words when you finish; adds about a third of a second and keeps about 1.5 GB of memory in use until ten minutes after you dictate";
+  if (!provider && (!status.language_installed || status.downloading.some((d) => same(d.model, "language")))) {
+    modelControl(el, "language", status.language_installed, false, status.language_size, () => setTidy(true));
+    return;
+  }
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = !provider && status.local_tidy && status.switches.language_model;
+  box.disabled = provider;
+  box.setAttribute("aria-label", "Tidy with the local language model");
+  box.addEventListener("change", () => setTidy(box.checked));
+  el.replaceChildren(box);
+}
+
+async function setTidy(on: boolean) {
+  status = await invoke<Status>("set_local_tidy", { on });
+  render();
+}
+
 /** A model's control: a download button, its progress, or its switch once installed. */
-function modelControl(el: HTMLElement, model: Model, installed: boolean, on: boolean, total: number) {
+function modelControl(el: HTMLElement, model: Model, installed: boolean, on: boolean, total: number, before?: () => Promise<void>) {
   el.replaceChildren();
   const running = status.downloading.find((d) => same(d.model, model));
   if (running) {
@@ -81,7 +107,8 @@ function modelControl(el: HTMLElement, model: Model, installed: boolean, on: boo
     get.textContent = `Download ${size(total)}`;
     get.addEventListener("click", async () => {
       note("", "", model);
-      if (model === "language") await set({ language_model: true });
+      if (before) await before();
+      else if (model === "language") await set({ language_model: true });
       else if (model === "decision") await set({ command: true });
       else if (model === "keywords") await set({ voice_phrases: true });
       invoke("skill_download", { model });
@@ -149,6 +176,7 @@ function render() {
   $("dm-size").textContent = size(status.decision_size);
   $("lm-free").textContent = size(status.language_size);
   modelControl($("lm-control"), "language", status.language_installed, s.language_model, status.language_size);
+  tidyControl();
   modelControl($("dm-control"), "decision", status.decision_installed, s.command, status.decision_size);
   $("kw-size").textContent = size(status.keywords_size);
   $("whisper-size").textContent = size(status.whisper_size);

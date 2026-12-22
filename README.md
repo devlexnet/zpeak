@@ -28,10 +28,10 @@
   - **Explain** (<kbd>⌃⌥X</kbd>): hear briefly what a word, name, command or passage means. Uses a local language model (a 2.5 GB download).
   - **Translate** (<kbd>⌃⌥L</kbd>): translate the Selection between English, Spanish, French, Italian and Portuguese, or say "Zpeak, translate to Spanish:" while dictating. Translations are spoken in all five languages.
   - **Commands**: start a Dictation with "Zpeak" to open an app, change the volume or run a Shortcut. Every built-in Command asks first. Add your own in the Console: "Zpeak, standup" opens a link.
-- **Model Provider** (optional): Ollama on your Mac, Anthropic, or any OpenAI-compatible service, for bigger-model Summaries and Explanations and a Cleanup pass over each Dictation.
+- **Model Provider** (optional): Ollama on your Mac, Anthropic, or any OpenAI-compatible service, for bigger-model Summaries and Explanations and a Cleanup pass over each Dictation. Without one, the local language model can do that pass on your Mac (Settings → Dictation, off by default).
 - **The Console**: a small window in the style of 1980s broadcast gear, opened from the menu bar. Read or dictate into its text box, pick a Voice and a microphone, and reach History, Pronunciations, Settings and Help.
 
-Every Hotkey can be changed, and a side mouse button works too. Zpeak lives in the menu bar; it has no Dock icon unless the Console is open.
+Every Hotkey can be changed, and a side mouse button works too. <kbd>⌃⌥Z</kbd>, the menu-bar menu or the Console's power key turns Zpeak off and on: while it is off, it never opens the microphone and leaves your keys alone. Zpeak lives in the menu bar; it has no Dock icon unless the Console is open.
 
 ## Private by design
 
@@ -41,11 +41,15 @@ Every Hotkey can be changed, and a side mouse button works too. Zpeak lives in t
 - The only downloads are models: the speech model in Setup, and a model when you turn on a Skill or a Dictation language, or first use it. Each comes once from its public host and is checked against a pinned SHA-256.
 - If you allow it in Setup, Zpeak asks GitHub once a day whether a newer version is out.
 
+## How accurate is it
+
+On 100 English recordings from the public FLEURS set, Zpeak's speech recognition got 7.2 % of words wrong, against 9.1 % and 12.3 % for Apple's two on-device speech frameworks, on an M4 Max. The method, the full results with their margins, and the tool to run it yourself are in [tools/dictation-bench](tools/dictation-bench/README.md).
+
 ## Install
 
 Zpeak needs macOS 13 or later on Apple Silicon.
 
-1. Download `Zpeak_<version>_aarch64.dmg` from [Releases](https://github.com/devlexnet/zpeak/releases/latest).
+1. Download `Zpeak_<version>_aarch64.dmg` from the [latest release](https://github.com/devlexnet/zpeak/releases/latest). Older versions are under [all releases](https://github.com/devlexnet/zpeak/releases).
 2. Open it and drag **Zpeak** into **Applications**, then open it from Applications.
 3. Setup walks you through Accessibility, the microphone, the speech model (a download of about 490 MB) and a check of each Hotkey.
 
