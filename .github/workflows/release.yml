@@ -42,7 +42,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WANTED: ${{ github.event_name == 'push' || inputs.draft }}
           BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
-          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
           # By hand, a release that can't be made is an error; on main, it is just not a release.
           skip() {
@@ -62,7 +61,8 @@ jobs:
           existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')"
           if grep -qxF "$tag" <<< "$existing"; then skip "$tag already has a release or a draft."; fi
           # Whoever installs a release built without the updater's key can never update from inside Zpeak.
-          if [[ "$HAS_KEY" != true ]] || ! jq -e '.plugins.updater.pubkey // "" | test("[^ ]")' src-tauri/tauri.conf.json > /dev/null; then
+          # The private key is checked in the build job, where the release environment's secrets are.
+          if ! jq -e '.plugins.updater.pubkey // "" | test("[^ ]")' src-tauri/tauri.conf.json > /dev/null; then
             echo "::error::The updater's key is missing: run scripts/updater-key.sh and commit the change (docs/RELEASING.md)."
             exit 1
           fi
@@ -96,8 +96,22 @@ jobs:
       contents: write
       id-token: write
       attestations: write
+    # The signing keys are secrets of the "release" environment, which can require the owner's
+    # approval before each run (docs/RELEASING.md): someone who can push a workflow still can't
+    # reach them unapproved.
+    environment: release
     runs-on: macos-15
     steps:
+      - name: The updater's private key
+        if: needs.plan.outputs.tag
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [[ "$HAS_KEY" != true ]]; then
+            echo "::error::The updater's private key is missing: run scripts/updater-key.sh (docs/RELEASING.md)."
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v6
