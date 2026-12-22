@@ -245,7 +245,7 @@ mod tests {
     fn ranks_microphones_by_uid() {
         assert_eq!(rank_uid("coreaudio:BuiltInMicrophoneDevice"), Rank::BuiltIn);
         assert_eq!(
-            rank_uid("coreaudio:AppleUSBAudioEngine:GN Netcom A/S:Jabra EVOLVE LINK MS:0000C4E24D660A:1"),
+            rank_uid("coreaudio:AppleUSBAudioEngine:GN Netcom A/S:Jabra EVOLVE LINK MS:000000000000:1"),
             Rank::Headset
         );
         assert_eq!(rank_uid("coreaudio:AC-80-0A-12-34-56:input"), Rank::Headset);
