@@ -41,6 +41,10 @@ Every Hotkey can be changed, and a side mouse button works too. <kbd>⌃⌥Z</kb
 - The only downloads are models: the speech model in Setup, and a model when you turn on a Skill or a Dictation language, or first use it. Each comes once from its public host and is checked against a pinned SHA-256.
 - If you allow it in Setup, Zpeak asks GitHub once a day whether a newer version is out.
 
+## How accurate is it
+
+On 100 English recordings from the public FLEURS set, Zpeak's speech recognition got 7.2 % of words wrong, against 9.1 % and 12.3 % for Apple's two on-device speech frameworks, on an M4 Max. The method, the full results with their margins, and the tool to run it yourself are in [tools/dictation-bench](tools/dictation-bench/README.md).
+
 ## Install
 
 Zpeak needs macOS 13 or later on Apple Silicon.
