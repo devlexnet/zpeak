@@ -46,8 +46,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     app.manage(PowerItems { power, setup });
 
     TrayIconBuilder::with_id("zpeak")
-        .icon(Image::from_bytes(IDLE)?)
-        .icon_as_template(true)
+        .icon_templated(Image::from_bytes(IDLE)?)
         .tooltip("Zpeak")
         .menu(&menu)
         .show_menu_on_left_click(true)
@@ -267,7 +266,7 @@ fn animate(app: &AppHandle) {
 
 fn set_icon(app: &AppHandle, png: &[u8]) {
     if let (Some(tray), Ok(image)) = (app.tray_by_id("zpeak"), Image::from_bytes(png)) {
-        let _ = tray.set_icon_with_as_template(Some(image), true);
+        let _ = tray.set_icon_templated(Some(image));
     }
 }
 
