@@ -183,12 +183,17 @@ fn fetch(
     check(archive, reader.hash.finalize_reset())
 }
 
-fn check(archive: &Archive, digest: impl std::fmt::LowerHex) -> Result<(), String> {
-    let digest = format!("{digest:x}");
+fn check(archive: &Archive, digest: impl AsRef<[u8]>) -> Result<(), String> {
+    let digest = hex(digest.as_ref());
     if digest != archive.sha256 {
         return Err(format!("The download was corrupted (checksum {digest}). Try again."));
     }
     Ok(())
+}
+
+/// Lower-case hex, as `sha256sum` prints it.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 struct Tracked<'a, R, F> {
@@ -223,4 +228,18 @@ fn free_space(path: &Path) -> Result<u64, String> {
 
 fn gb(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / 1e9)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prints_a_sha256_as_sha256sum_does() {
+        // FIPS 180-2's test vector for "abc".
+        assert_eq!(
+            hex(&Sha256::digest(b"abc")),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
 }
