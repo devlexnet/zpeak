@@ -169,6 +169,8 @@ jobs:
       - id: build
         uses: tauri-apps/tauri-action@v1
         env:
+          # Creates the draft release and uploads to it (not needed for a build without a release).
+          GITHUB_TOKEN: ${{ github.token }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
